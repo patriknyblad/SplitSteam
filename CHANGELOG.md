@@ -3,6 +3,10 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.5
+
+- Steam on this PC can use the controllers again when splitsteam exits, without reconnecting them
+
 ## 0.1.4
 
 - Works in Game Mode, when you add splitsteam to Steam yourself

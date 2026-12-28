@@ -30,7 +30,7 @@ class FakeHardware:
         self.pipes = {}
         self.dirs = None
         self.added = []
-        self.modes, self.revoked = {}, []
+        self.modes, self.revoked, self.replugged = {}, [], []
         self.pressed = broker.pressed
 
     def plug(self, pad, number):
@@ -87,6 +87,9 @@ class FakeHardware:
 
     def revoke(self, nodes, uid):
         self.revoked += nodes
+
+    def replug(self, paths):
+        self.replugged += sorted(paths)
 
     def remove_node(self, player, name):
         del self.dirs[player][name]
@@ -199,20 +202,49 @@ class HideTests(unittest.TestCase):
         before = broker.hide(self.node)
         self.assertEqual(self.mode(), 0o600)
         self.assertIsNone(broker.hide(self.node))
-        with mock.patch.object(broker, "announce") as announce:
-            broker.show(self.node, *before)
+        broker.show(self.node, *before)
         self.assertEqual(self.mode(), 0o660)
-        announce.assert_called_once_with(self.node)
 
     def test_replaced_or_missing_file_is_left_alone(self):
         number, mode = broker.hide(self.node)
-        with mock.patch.object(broker, "announce") as announce:
-            broker.show(self.node, number + 1, mode)
-            self.assertEqual(self.mode(), 0o600)
-            self.node.unlink()
-            broker.show(self.node, number, mode)
+        broker.show(self.node, number + 1, mode)
+        self.assertEqual(self.mode(), 0o600)
+        self.node.unlink()
+        broker.show(self.node, number, mode)
         self.assertIsNone(broker.hide(self.node))
-        announce.assert_not_called()
+
+    def replugged(self, sleep):
+        """Replug a fake DualSense with two input devices, and an unplugged pad."""
+        driver = self.dev / "drivers/playstation"
+        driver.mkdir(parents=True)
+        for action in ("bind", "unbind"):
+            (driver / action).touch()
+        device = self.dev / "0005:054C:0CE6.0014"
+        for name in ("input9", "input10"):
+            (device / "input" / name).mkdir(parents=True)
+        (device / "driver").symlink_to(driver)
+        calls = []
+        real = broker.tell_driver
+
+        def tell(*call):
+            calls.append(call[1:])
+            real(*call)
+
+        with mock.patch.object(broker, "tell_driver", tell), \
+                mock.patch.object(broker.time, "sleep", sleep):
+            try:
+                broker.replug([device / "input/input9", device / "input/input10",
+                               self.dev / "gone/input/input3"])
+            finally:
+                self.assertEqual(calls, [("unbind", device.name), ("bind", device.name)])
+                self.assertEqual((driver / "bind").read_text(), device.name)
+
+    def test_replug(self):
+        self.replugged(mock.Mock())
+
+    def test_replug_finishes_when_told_to_stop(self):
+        with self.assertRaises(SystemExit):
+            self.replugged(mock.Mock(side_effect=SystemExit))
 
     def test_hidraw_of_a_physical_pad(self):
         pad = self.dev / "0003:054C/input/input9"
@@ -397,8 +429,10 @@ class SessionTests(unittest.TestCase):
         self.hw.modes["event1"] = 0o660  # udev set it again
         self.tick()
         self.assertEqual(self.hw.revoked, ["event1", "event2", "event1"])
+        self.assertEqual(self.hw.replugged, [])
         self.ask(client, cmd="stop")
         self.assertEqual(set(self.hw.modes.values()), {0o660})
+        self.assertEqual(self.hw.replugged, [self.one.path, self.two.path])
 
     def test_second_client(self):
         self.joined()
