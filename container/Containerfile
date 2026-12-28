@@ -1,17 +1,7 @@
-# One player's session: Gamescope and Steam on Mesa/RADV (AMD).
+# One player's session: our own files on top of the big image in base/.
 # Holds no Steam credentials or player data; those live in the mounted home.
-FROM docker.io/library/archlinux:latest
-
-RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf \
- && echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen \
- && pacman -Syu --noconfirm --needed --disable-sandbox \
-      mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon \
-      vulkan-icd-loader lib32-vulkan-icd-loader vulkan-tools \
-      gamescope xorg-xwayland steam \
-      pipewire lib32-pipewire libpulse lib32-libpulse \
-      dbus ttf-liberation noto-fonts lsof usbutils \
- && locale-gen \
- && pacman -Scc --noconfirm
+ARG BASE
+FROM $BASE
 
 RUN useradd --create-home --uid 1000 player
 

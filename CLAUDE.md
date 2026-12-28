@@ -63,6 +63,9 @@ are in `docs/TESTING.md`.
     make -j4 check  # shellcheck, bash -n, Python unit tests
     make package    # build the release files into dist/
 
+The packages in the player image are in `container/base`. Releases reuse that part,
+so updates stay small. To update Gamescope, Steam or Mesa, change its date.
+
 To release: set `VERSION`, add its notes to `CHANGELOG.md`, merge to `main`, and
 run the `tag` workflow there. It only tags; `release` only reacts to tags.
 

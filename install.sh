@@ -38,7 +38,7 @@ SERVICE_UNIT=$UNITS/splitsteam-broker.service
 
 YES=0 FORCE=0 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
-CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 ARCHIVE_SIZE=0
+CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
 BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
 
 # --- Output -----------------------------------------------------------------
@@ -237,6 +237,23 @@ have_image() { podman image exists "$1" 2>/dev/null 9>&-; }
 # field FILE KEY: read one value from a release.txt. Never sourced as code.
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
 
+# Sets DOWNLOAD_SIZE. Podman only downloads the layers that it doesn't have, and
+# we know it has those of the installed release. Early releases don't list them.
+measure_download() {
+    local layer layers had=""
+    DOWNLOAD_SIZE=$IMAGE_SIZE
+    layers=$(field "$1" image_layers)
+    [[ $layers, =~ ^(sha256:[0-9a-f]{64}:[0-9]{1,15},)+$ ]] || return 0
+    [[ -n $CURRENT && $CURRENT != "$NEW" ]] || return 0
+    if have_image "$(field "$RELEASES/$CURRENT/release.txt" image)"; then
+        had=$(field "$RELEASES/$CURRENT/release.txt" image_layers)
+    fi
+    DOWNLOAD_SIZE=0
+    for layer in ${layers//,/ }; do
+        [[ ,$had, == *",$layer,"* ]] || (( DOWNLOAD_SIZE += 10#${layer##*:} ))
+    done
+}
+
 linked_version() {
     local target
     target=$(readlink "$DATA/$1") || return 0
@@ -298,6 +315,7 @@ fetch_release_info() {
     then
         die "The release information is damaged." "Nothing was changed." "again later"
     fi
+    measure_download "$TMP/release.txt"
 }
 
 show_notes() {
@@ -348,8 +366,8 @@ show_plan() {
     say
     note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
     if (( FORCE )) || ! have_image "$IMAGE"; then
-        (( need += 3 * IMAGE_SIZE ))
-        note "${BOLD}Download$RESET  player image, $(size "$IMAGE_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
+        (( need += 3 * DOWNLOAD_SIZE ))
+        note "${BOLD}Download$RESET  player image, $(size "$DOWNLOAD_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
         note "          It stays inside Podman and adds no packages to your system."
     fi
     if (( FORCE )) || ! broker_unchanged; then
@@ -418,8 +436,10 @@ pull_image() {
         ok "Player image is ready"
         return
     fi
-    (( FANCY )) || note "Downloading the player image, $(size "$IMAGE_SIZE")"
-    spin "Downloading the player image, $(size "$IMAGE_SIZE"). Time for a coffee." \
+    local coffee=""
+    (( DOWNLOAD_SIZE < 100000000 )) || coffee=" Time for a coffee."
+    (( FANCY )) || note "Downloading the player image, $(size "$DOWNLOAD_SIZE")"
+    spin "Downloading the player image, $(size "$DOWNLOAD_SIZE").$coffee" \
         podman pull --quiet "$IMAGE" ||
         die "The player image could not be downloaded." \
             "Nothing was switched, so any previous version still works." "again in a moment"
@@ -586,6 +606,7 @@ rollback() {
     IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
     valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
         die "splitsteam $NEW is damaged." "Nothing was changed."
+    measure_download "$RELEASES/$NEW/release.txt"
     pull_image
     install_broker "$RELEASES/$NEW"
     activate

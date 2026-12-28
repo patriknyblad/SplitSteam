@@ -213,6 +213,7 @@ Example of an update:
     broker/broker.py        root service
     broker/*.in             systemd unit templates
     container/Containerfile
+    container/base/Containerfile
     container/entrypoint.sh
     kwin/                   tiling script
     assets/                 original Steam library artwork
