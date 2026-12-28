@@ -38,6 +38,7 @@ ROOT = Path("/dev/splitsteam")  # devtmpfs: /run is mounted nodev
 PLAYERS = ("p1", "p2")
 SYS_INPUT = Path("/sys/class/input")
 POLL_SECONDS = 0.5
+REPLUG_SECONDS = 1
 IDLE_SECONDS = 30  # exit when unused; systemd starts us again on demand
 MAX_LINE = 1024
 MAX_CLIENTS = 8
@@ -275,20 +276,36 @@ def show(node, number, mode):
             return
         node.chmod(mode)
     except OSError:
-        return
-    announce(node)
+        pass  # just unplugged
 
 
-def announce(node):
-    """Repeat the kernel's message that a device was plugged in.
+def replug(input_dirs):
+    """Let go of physical pads, and pick them up again.
 
-    udev sets its permissions again, and Steam looks at it again.
+    For Steam that's a new controller. It ignores one that only became readable
+    again. The connection itself, such as Bluetooth, stays up.
     """
-    kind = "input" if node.parent.name == "input" else "hidraw"
+    drivers = {}  # device name -> its driver's folder
+    for path in input_dirs:
+        device = path.parents[1]  # <device>/input/inputN
+        if not is_uinput(path) and (device / "driver/unbind").exists():
+            drivers[device.name] = (device / "driver").resolve()
+    if not drivers:
+        return
     try:
-        (Path("/sys/class") / kind / node.name / "uevent").write_text("add")
+        for name, driver in drivers.items():
+            tell_driver(driver, "unbind", name)
+        time.sleep(REPLUG_SECONDS)  # Steam has to notice
+    finally:  # even if we're told to stop now
+        for name, driver in drivers.items():
+            tell_driver(driver, "bind", name)
+
+
+def tell_driver(driver, action, device):
+    try:
+        (driver / action).write_text(device)
     except OSError as error:
-        print(f"can't announce {node.name}: {error.strerror}", flush=True)
+        print(f"can't {action} {device}: {error.strerror}", flush=True)
 
 
 def revoke(nodes, uid):
@@ -325,18 +342,23 @@ def revoke(nodes, uid):
                 fcntl.ioctl(fd, HIDIOCREVOKE if node.name.startswith("hidraw")
                             else EVIOCREVOKE, 0)
             except OSError as error:
-                # Expected for jsN, which can't be revoked. Steam doesn't use it.
-                if not node.name.startswith("js"):
+                # Expected for jsN, which can't be revoked and Steam doesn't use, and
+                # for a pad that was just unplugged.
+                if not node.name.startswith("js") and error.errno != errno.ENODEV:
                     print(f"can't take {node.name} from Steam: {error.strerror}", flush=True)
             finally:
                 os.close(fd)
 
 
-def show_leftovers():
-    """Bring back what a killed broker left hidden."""
-    for pad in physical_pads():
-        for node in host_nodes(pad.path):
-            announce(node)
+def is_hidden(input_dir):
+    # Only event files: udev leaves some hidraw files to root on its own.
+    for node in host_nodes(input_dir):
+        try:
+            if node.name.startswith("event") and not node.stat().st_mode & OTHERS:
+                return True
+        except OSError:
+            pass
+    return False
 
 
 # --- Player directories -----------------------------------------------------
@@ -378,7 +400,7 @@ class Session:
         self.listening = {}  # fd -> Pad, while someone is joining
         self.nodes = {player: {} for player in PLAYERS}  # name -> (path, numbers)
         self.devices = {}    # path -> (player, name, kind)
-        self.hidden = {}     # the PC's device file -> (file number, permissions)
+        self.hidden = {}     # the PC's device file -> (path, file number, permissions)
         hw.reset_dirs()
 
     def close(self):
@@ -398,15 +420,19 @@ class Session:
 
     def _hide(self, paths):
         """Hide exactly these input devices from the PC's own Steam."""
-        nodes = {node for path in paths for node in self.hw.host_nodes(path)}
-        for node in self.hidden.keys() - nodes:
-            self.hw.show(node, *self.hidden.pop(node))
+        nodes = {node: path for path in paths for node in self.hw.host_nodes(path)}
+        released = set()
+        for node in self.hidden.keys() - nodes.keys():
+            path, *before = self.hidden.pop(node)
+            self.hw.show(node, *before)
+            released.add(path)
+        self.hw.replug(released - set(paths))
         fresh = []
-        for node in nodes:
+        for node, path in nodes.items():
             # Every time, because udev can set the permissions again.
             before = self.hw.hide(node)
             if before:
-                self.hidden[node] = before
+                self.hidden[node] = (path, *before)
                 fresh.append(node)
         if fresh:
             self.hw.revoke(fresh, self.uid)
@@ -672,7 +698,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     if ROOT.exists():  # we were killed
         remove_dirs()
-        show_leftovers()
+        replug([pad.path for pad in physical_pads() if is_hidden(pad.path)])
     with socket.socket(fileno=3) as listener:
         broker = Broker(listener, uid)
         try:

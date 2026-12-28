@@ -51,7 +51,8 @@ are in `docs/TESTING.md`.
   (`SDL_JOYSTICK_DISABLE_UDEV=1`).
 - The PC's own Steam would react to the players' pads too. While a pad is a
   player's, the broker takes the PC's device files away from Steam: `hide` for the
-  permissions, `revoke` for files that are already open.
+  permissions, `revoke` for files that are already open. Steam ignores a pad that is
+  only readable again, so `replug` makes its driver let go of it for a second.
 - Bluetooth pads can live under `/devices/virtual/misc/uhid`. Only
   `/devices/virtual/input/` means uinput.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers

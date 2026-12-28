@@ -27,7 +27,7 @@ ProtectHostname=yes
 
 # Left out on purpose:
 #   PrivateDevices, DevicePolicy, ProtectClock   block mknod and /dev/input
-#   ProtectKernelTunables                        makes /sys read-only, and we write to
-#                                                uevent files there
+#   ProtectKernelTunables                        makes /sys read-only, and we tell
+#                                                drivers there to let go of a pad
 #   ProtectProc, PrivatePIDs, PrivateUsers       hide or lock the players' processes
 #   NoNewPrivileges                              can stop SELinux's domain change
