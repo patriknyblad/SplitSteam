@@ -36,7 +36,7 @@ UNITS=$ROOT/etc/systemd/system
 SOCKET_UNIT=$UNITS/splitsteam-broker.socket
 SERVICE_UNIT=$UNITS/splitsteam-broker.service
 
-YES=0 FORCE=0 VERSION_WANTED="" ACTION=install
+YES=0 FORCE=0 STEAM=1 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
 CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
 BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
@@ -579,16 +579,48 @@ install_or_update() {
     install_broker "$RELEASES/$NEW"
     activate
     remove_old_releases
+    (( ! STEAM )) || offer_steam
 
     title ✅ "Done!"
-    note "1. Quit Steam on this PC, so that it leaves the controllers alone."
-    note "2. Connect both controllers."
-    note "3. In Desktop Mode, run: ${BOLD}splitsteam play$RESET"
+    note "1. Connect both controllers."
+    note "2. Start splitsteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
+    note "3. Press a button on one controller, wait two seconds, then on the other."
     note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
     if ! command -v splitsteam >/dev/null; then
         warn "Your PATH doesn't include ~/.local/bin. Open a new terminal, or use"
         note "  $COMMAND play"
     fi
+}
+
+# Exit status: 0 it's there, 3 it can be added, 4 Steam is closed, others: it can't.
+steam_status() { "$COMMAND" add-to-steam --check > /dev/null 2>> "$LOG" 9>&-; }
+
+# Never fatal: splitsteam also works without it. A no is remembered.
+offer_steam() {
+    local status=0 answer
+    steam_status || status=$?
+    (( status == 3 || status == 4 )) || return 0
+    [[ ! -e $STATE/not-in-steam ]] || return 0
+    title 📚 "Your Steam library"
+    if ! confirm "Add splitsteam to your Steam library?" Y; then
+        : > "$STATE/not-in-steam"
+        note "To do it later, run: ${BOLD}splitsteam add-to-steam$RESET"
+        return
+    fi
+    while (( status == 4 && TTY && ! YES )); do
+        note "Steam is closed. Open it, and wait until you see your library."
+        printf '\n   %sPress Enter when it is open, or type s to skip:%s ' "$BOLD" "$RESET" >&3
+        read -r answer <&3 || answer=s
+        [[ $answer != [Ss]* ]] || break
+        status=0
+        steam_status || status=$?
+    done
+    if (( status == 4 )); then
+        note "To do it later, open Steam and run: ${BOLD}splitsteam add-to-steam$RESET"
+        return
+    fi
+    "$COMMAND" add-to-steam 9>&- 2>&1 | sed 's/^/   /' | tee -a "$LOG" ||
+        warn "splitsteam isn't in your Steam library yet."
 }
 
 rollback() {
@@ -625,11 +657,12 @@ uninstall() {
     uninstall_images
     [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
     rm -rf "${RELEASES:?}" "${CONFIG_DIR:?}"
-    rm -f "${DATA:?}/current" "${DATA:?}/previous"
+    rm -f "${DATA:?}/current" "${DATA:?}/previous" "${DATA:?}/splitsteam.desktop"
     ok "Program removed"
     uninstall_players
     rmdir "$DATA" 2>/dev/null
     title ✅ "splitsteam is uninstalled."
+    note "If it's in your Steam library, remove it there: Manage, then Remove."
     LOGGING=0
     rm -rf "${STATE:?}"
 }
@@ -718,7 +751,7 @@ parse_flags() {
                     die "--version needs a version number, such as 0.4.0."
                 shift
                 ;;
-            --no-steam) ;;  # Phase 3 adds the step that this skips
+            --no-steam) STEAM=0 ;;
             --rollback) ACTION=rollback ;;
             --uninstall) ACTION=uninstall ;;
             --help) usage; exit 0 ;;

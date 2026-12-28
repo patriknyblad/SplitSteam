@@ -5,13 +5,17 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from pathlib import Path
 
-from . import inputs, nested, paths, session, tiling
+from . import inputs, library, nested, paths, session, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
+
+
+RELEASES_URL = "https://github.com/patriknyblad/splitsteam"
 
 
 def say(text):
@@ -116,6 +120,39 @@ def cmd_logs(args):
     print(path, file=sys.stderr)
 
 
+def cmd_add_to_steam(args):
+    if args.check:  # for the installer
+        if library.added(paths.HOME / library.games.STEAM):
+            return 0
+        if not shutil.which(library.TOOL):
+            return 5
+        return 3 if library.running(paths.HOME) else 4
+    return library.add(say)
+
+
+def cmd_update(args):
+    """The same as the one-liner in README.md: run the newest installer."""
+    # Another address is for the tests only, as in install.sh.
+    base = os.environ.get("SPLITSTEAM_BASE_URL", RELEASES_URL)
+    protocol = "=https" if base == RELEASES_URL else "=https,http,file"
+    with tempfile.TemporaryFile() as script:
+        try:
+            done = subprocess.run(
+                ["curl", "-fsSL", "--proto", protocol, "--retry", "3",
+                 "--connect-timeout", "20", f"{base}/releases/latest/download/install.sh"],
+                check=False, stdout=script)
+        except FileNotFoundError:
+            raise Problem("curl is missing. Run: splitsteam doctor") from None
+        if done.returncode:
+            raise Problem("can't download the installer. Nothing was changed.\n"
+                          "Check your connection, and try again")
+        script.seek(0)
+        os.dup2(script.fileno(), 0)
+    # Become the installer: it may delete the release that we're running from, and
+    # Ctrl+C must reach only it. Its questions use the terminal, not stdin.
+    os.execvp("bash", ["bash", "-s", "--"] + ["--yes"] * args.yes)
+
+
 def cmd_rollback(args):
     # The installer owns releases, so it also does this.
     command = ["bash", str(paths.RELEASE / "install.sh"), "--rollback"]
@@ -145,6 +182,12 @@ def parser():
     logs = commands.add_parser("logs", help="show a log")
     logs.add_argument("which", choices=["play", *PLAYERS, "kwin", "broker", "install"])
     logs.set_defaults(run=cmd_logs)
+    add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
+    add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
+    add.set_defaults(run=cmd_add_to_steam)
+    update = commands.add_parser("update", help="install the newest version")
+    update.add_argument("--yes", action="store_true", help="don't ask")
+    update.set_defaults(run=cmd_update)
     rollback = commands.add_parser("rollback", help="go back to the previous version")
     rollback.add_argument("--yes", action="store_true", help="don't ask")
     rollback.set_defaults(run=cmd_rollback)

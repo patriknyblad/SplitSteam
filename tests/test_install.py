@@ -475,6 +475,59 @@ class InstallerTest(unittest.TestCase):
 
     # --- Rollback and uninstall
 
+    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    def test_adds_itself_to_steam_once(self):
+        (self.home / ".steam").mkdir()
+        steam = subprocess.Popen(["python3", "-c", "open('/proc/self/comm', 'w').write('steam');"
+                                  "import sys; print(flush=True); sys.stdin.read()"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(steam.communicate)
+        steam.stdout.readline()
+        account = self.home / ".local/share/Steam/userdata/42/config"
+        account.mkdir(parents=True)
+        tool = self.stubs / "steamos-add-to-steam"
+        tool.write_text(f'#!/bin/sh\necho add >> "$CALLS"\ncat "$1" >> "{account}/shortcuts.vdf"\n')
+        tool.chmod(0o755)
+
+        again = ("already installed", "r")
+        self.run_script("--yes", "--no-steam")
+        self.assertIn("open Steam and run", self.run_script("--yes"))
+        # Steam is closed, and stays closed.
+        self.run_terminal(answers=[again, ("Steam library?", ""), ("Press Enter", ""),
+                                   ("Press Enter", "s")])
+        self.run_terminal(answers=[again, ("Steam library?", "n")])
+        output = self.run_terminal(answers=[again])  # a no is remembered
+        self.assertNotIn("Your Steam library", output)
+        self.assertFalse((account / "shortcuts.vdf").exists())
+        (self.home / ".local/state/splitsteam/not-in-steam").unlink()
+        (self.home / ".steam/steam.pid").write_text(f"{steam.pid}\n")
+        output = self.run_terminal(answers=[again, ("Steam library?", "")])
+        self.assertIn("splitsteam is in your Steam library", output)
+        self.assertIn(f"Exec={self.home}/.local/bin/splitsteam play\n",
+                      (account / "shortcuts.vdf").read_text())
+        self.run_script("--yes")
+        self.assertEqual(self.calls.read_text().splitlines().count("add"), 1)
+        self.assertFalse((self.data / "splitsteam.desktop").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    def test_update_command(self):
+        self.publish("0.2.0")
+        self.run_script("--yes")
+        self.publish("0.3.0")
+
+        def update(**env):
+            return subprocess.run([self.home / ".local/bin/splitsteam", "update", "--yes"],
+                                  env={**self.env, **env}, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=60, check=False)
+
+        failed = update(SPLITSTEAM_BASE_URL="file:///nowhere")
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("Nothing was changed", failed.stderr)
+        self.assertEqual((self.data / "current").resolve().name, "0.2.0")
+        done = update()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.data / "current").resolve().name, "0.3.0")
+
     def test_rollback(self):
         self.assertIn("no previous", self.run_script("--rollback", "--yes", status=1))
         self.run_script("--yes")

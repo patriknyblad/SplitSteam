@@ -6,7 +6,7 @@ splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
 > **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
-> PC. Game Mode is new and untested there. There is no join screen yet: when you
+> PC. It works in Desktop Mode and in Game Mode. There is no join screen yet: when you
 > start it from Steam, you see nothing until both players have joined.
 
 ## You need
@@ -20,8 +20,8 @@ has their own Steam account, their own games and saves, and their own controller
 
     curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 
-The same line updates and repairs. To uninstall, end it with
-`| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
+The same line updates and repairs, and so does `splitsteam update`. To uninstall,
+end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
 
 ## Play
 
@@ -29,10 +29,10 @@ The same line updates and repairs. To uninstall, end it with
 2. In Desktop Mode, run `splitsteam play`, and press a button on each controller
    when asked.
 
-To start it from Steam instead, add `~/.local/bin/splitsteam` as a non-Steam game.
-In its properties, set the launch options to `play`, and turn Steam Input off. Then
-start it, press a button on one controller, wait two seconds, and press one on the
-other.
+To start it from Steam instead, let the installer add it to your library, or run
+`splitsteam add-to-steam` while Steam is open. In its properties in Steam, disable
+Steam Input. Then start it, press a button on one controller, wait two seconds, and
+press one on the other.
 
 While you play, Steam on the PC can't use the players' controllers. It gets them
 back when splitsteam exits.
@@ -51,6 +51,8 @@ the PC. When both players have shut down, splitsteam exits.
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `play`, `p1`, `p2`, `kwin`, `broker` or `install` |
+| `splitsteam add-to-steam` | add it to your Steam library |
+| `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |
 
 ## Your installed games

@@ -95,7 +95,8 @@ are in `docs/TESTING.md`.
 - Single player: I use Bazzite as normal. splitsteam changes nothing.
 - Multiplayer: I start "splitsteam" from my Steam library in Game Mode. We each
   press a button, and get our own Steam side by side.
-- Install and update: I paste the same one-liner into a terminal.
+- Install and update: I paste the same one-liner into a terminal. To update, I can
+  also run `splitsteam update`.
 
 **Not in version 1**
 
@@ -365,7 +366,8 @@ Verify these instead of assuming, and record the answers in this file.
    a nested session under Game Mode?
    *Bazzite 45 (20261207, `bazzite-deck`) has KWin 6.8.4. The flags are still open.*
 2. Does `steamos-add-to-steam` still work on current Bazzite?
-   *It's there, in `/usr/bin`. Not tried yet.*
+   *It's there, in `/usr/bin`, and passes a `.desktop` file to Steam. That's what
+   `splitsteam add-to-steam` uses. Not tried on real hardware yet.*
 3. Can Steam Input be disabled for one shortcut from a script?
 4. Does the host Steam react to controllers while splitsteam is running,
    especially the Guide button?
