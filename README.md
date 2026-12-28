@@ -41,6 +41,41 @@ window, the players' windows go behind it until you click one of them.
 | `splitsteam logs p1` | show a log: `p1`, `p2`, `broker` or `install` |
 | `splitsteam rollback` | go back to the previous version |
 
+## Your installed games
+
+Each time you start, both players get the games installed on the PC, without
+downloading them. Steam only lets a player play the games they own.
+
+There are three separate libraries: the PC's, player 1's and player 2's. Games
+are only ever copied from the PC to the players, never back or between players.
+On Btrfs, Bazzite's usual file system, a new copy is instant and shares its disk
+space with the original. Only the parts that change later take up extra space.
+
+| What happens | This player | The PC and the other player |
+|---|---|---|
+| **A player plays a game from the PC** | Uses their own copy. Anything the game writes stays with them. | Not affected |
+| **A player installs a game** | Steam downloads it into their library, at full size. | Don't get it. If both players install it, it is downloaded and stored twice. |
+| **A player deletes a game** | It's gone, and splitsteam won't add it again. They can still install it from Steam. | Keep theirs. Disk space is only freed for parts that no other copy uses. |
+| **A player updates a game** | Steam downloads the update. The changed parts now take up space of their own. | Stay on their version until their own Steam updates it |
+| **You install a game on the PC** | Gets it the next time you start, unless they already have it. | The other player gets it too |
+| **You update a game on the PC** | Keeps their version. Their own Steam downloads the update. | Same for the other player |
+| **You delete a game on the PC** | Keeps their copy. | Same for the other player |
+
+So if a game is on neither the PC nor the players, install it on the PC first.
+Then it's downloaded once instead of twice.
+
+Good to know:
+
+- A player must have logged in to Steam in splitsteam once before.
+- Games on another drive or file system than your home folder aren't shared yet.
+- Games that are being installed or updated are skipped until they are done.
+- Only the game's own folder is copied, not Workshop items or Proton's data,
+  where most Windows games keep their saves. If a game keeps saves or mods in its
+  own folder, those come along with the first copy.
+- To turn sharing off, set `share_games=no`. Games already copied stay.
+
+## Settings
+
 Settings go in `~/.config/splitsteam/config`. All are optional:
 
     # or top-bottom
@@ -50,6 +85,8 @@ Settings go in `~/.config/splitsteam/config`. All are optional:
     width=1280
     height=1440
     refresh=60
+    # Give both players the games installed on this PC
+    share_games=yes
 
 ## Security
 

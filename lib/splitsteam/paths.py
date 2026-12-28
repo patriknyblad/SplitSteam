@@ -14,7 +14,7 @@ PLAYERS = ("p1", "p2")
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": ""}
+            "gamescope_args": "", "share_games": "yes"}
 
 
 class Problem(Exception):
@@ -45,6 +45,8 @@ def config(path=CONFIG):
         value = settings[key]
         if value and not (value.isascii() and value.isdigit() and int(value)):
             raise Problem(f"{key} in {path} must be a whole number")
+    if settings["share_games"] not in ("yes", "no"):
+        raise Problem(f"share_games in {path} must be yes or no")
     return settings
 
 
