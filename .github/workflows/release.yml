@@ -18,11 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check
+      # The tag workflow has already run the tests on this commit.
+      - name: Does the tag match VERSION?
         run: |
           [[ $GITHUB_REF == "refs/tags/v$(< VERSION)" ]] ||
             { echo "::error::$GITHUB_REF isn't the tag for VERSION, v$(< VERSION)"; exit 1; }
-          make -j4 --output-sync check
 
       - name: Publish the player image, if it changed
         env:

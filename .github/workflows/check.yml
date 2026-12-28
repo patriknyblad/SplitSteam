@@ -1,8 +1,7 @@
 name: check
 
+# Not again after a merge: the tag workflow checks main before a release.
 on:
-  push:
-    branches: [main, "claude/**"]
   pull_request:
   workflow_dispatch:
 
@@ -26,7 +25,7 @@ jobs:
       - name: Did the image change?
         id: changed
         env:
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BEFORE: ${{ github.event.pull_request.base.sha }}
         run: |
           if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
              git diff --quiet "$BEFORE" HEAD -- container; then
