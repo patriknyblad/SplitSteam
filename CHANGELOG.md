@@ -3,6 +3,12 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.1
+
+- Both players now fill the screen, whatever its size
+- Split it side by side, or top and bottom: splitsteam play --layout top-bottom
+- The player logs now include network errors that were lost before
+
 ## 0.1.0
 
 - First version: two players side by side, in Desktop Mode

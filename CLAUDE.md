@@ -52,6 +52,12 @@ are in `docs/TESTING.md`.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
   keep players apart. They are not a security boundary.
 
+## Windows
+
+- Both windows are called "gamescope". `kwin/tile.js` tells them apart by process
+  ID, which `lib/splitsteam/tiling.py` finds below each container.
+- KWin works in scaled units, and Gamescope's sizes are in real pixels.
+
 ## Commands
 
     make -j4 check  # shellcheck, bash -n, Python unit tests

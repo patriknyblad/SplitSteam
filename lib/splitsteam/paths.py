@@ -12,7 +12,9 @@ LOCK = STATE / "lock"  # held by a running session, and by the installer
 BROKER_SOCKET = "/run/splitsteam/broker.sock"
 PLAYERS = ("p1", "p2")
 
-DEFAULTS = {"width": "960", "height": "1080", "refresh": "60", "gamescope_args": ""}
+# An empty size or refresh rate means: whatever fits the screen.
+DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
+            "gamescope_args": ""}
 
 
 class Problem(Exception):
@@ -40,7 +42,8 @@ def config(path=CONFIG):
         raise Problem(f"unknown setting in {path}: {', '.join(sorted(unknown))}")
     settings = {**DEFAULTS, **pairs}
     for key in ("width", "height", "refresh"):
-        if not (settings[key].isascii() and settings[key].isdigit() and int(settings[key])):
+        value = settings[key]
+        if value and not (value.isascii() and value.isdigit() and int(value)):
             raise Problem(f"{key} in {path} must be a whole number")
     return settings
 

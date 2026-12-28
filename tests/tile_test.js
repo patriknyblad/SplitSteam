@@ -1,0 +1,95 @@
+// Runs kwin/tile.js against a fake KWin. Usage: node tile_test.js path/to/tile.js
+const assert = require("assert");
+const fs = require("fs");
+const code = fs.readFileSync(process.argv[2], "utf8");
+
+function signal() {
+    const slots = [];
+    const emit = (...args) => slots.forEach(slot => slot(...args));
+    emit.connect = slot => slots.push(slot);
+    return emit;
+}
+
+class Window {
+    constructor(pid) {
+        Object.assign(this, {pid, noBorder: false, keepAbove: false, move: false, resize: false});
+        this.geometry = {x: 50, y: 50, width: 300, height: 200};
+        this.changes = 0;
+        this.frameGeometryChanged = signal();
+    }
+    get frameGeometry() { return this.geometry; }
+    set frameGeometry(value) {
+        this.geometry = value;
+        this.changes++;
+        this.frameGeometryChanged();
+    }
+    at() { const g = this.geometry; return [g.x, g.y, g.width, g.height]; }
+}
+
+function load(layout, windows, screens, screen = "DP-1") {
+    const workspace = {
+        windowList: () => windows, screens, activeScreen: screens[0],
+        windowAdded: signal(), windowActivated: signal(), screensChanged: signal(),
+        raised: [], raiseWindow(window) { this.raised.push(window.pid); },
+    };
+    const config = {screen, layout, players: {10: 0, 20: 1}};
+    new Function("config", "workspace", code)(config, workspace);
+    return workspace;
+}
+
+const left = {name: "HDMI-1", geometry: {x: 0, y: 0, width: 1920, height: 1080}};
+const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 1441}};
+
+{   // The right halves of the right screen, and nobody else's windows.
+    const [p1, p2, other] = [new Window(10), new Window(20), new Window(30)];
+    const workspace = load("side-by-side", [p2, other], [left, main]);
+    workspace.windowAdded(p1);
+    assert.deepStrictEqual(p1.at(), [1920, 100, 1280, 1441]);
+    assert.deepStrictEqual(p2.at(), [3200, 100, 1281, 1441]);
+    assert.deepStrictEqual([p1.noBorder, p1.keepAbove], [true, true]);
+    assert.deepStrictEqual([other.changes, other.noBorder, other.keepAbove], [0, false, false]);
+}
+{   // Top and bottom. An unknown screen falls back to the active one.
+    const [p1, p2] = [new Window(10), new Window(20)];
+    load("top-bottom", [p1, p2], [main], "GONE");
+    assert.deepStrictEqual(p1.at(), [1920, 100, 2561, 720]);
+    assert.deepStrictEqual(p2.at(), [1920, 820, 2561, 721]);
+}
+{   // Put back after resizing itself, but not while dragged, and not forever.
+    const p1 = new Window(10);
+    load("side-by-side", [p1], [main]);
+    p1.frameGeometry = {x: 0, y: 0, width: 960, height: 1080};
+    assert.deepStrictEqual(p1.at(), [1920, 100, 1280, 1441]);
+    p1.move = true;
+    p1.frameGeometry = {x: 5, y: 5, width: 1280, height: 1441};
+    assert.strictEqual(p1.geometry.x, 5);
+    p1.move = false;
+    for (let i = 0; i < 100; i++) {
+        p1.frameGeometry = {x: 0, y: 0, width: 1, height: 1};
+    }
+    assert.deepStrictEqual(p1.at(), [0, 0, 1, 1]);
+}
+{   // Close enough is left alone.
+    const p1 = new Window(10);
+    p1.geometry = {x: 1920, y: 100, width: 1279, height: 1440};
+    load("side-by-side", [p1], [main]);
+    assert.strictEqual(p1.changes, 0);
+}
+{   // Out of the way for other windows, and back together.
+    const [p1, p2, other] = [new Window(10), new Window(20), new Window(30)];
+    const workspace = load("side-by-side", [p1, p2, other], [main]);
+    workspace.windowActivated(other);
+    assert.deepStrictEqual([p1.keepAbove, p2.keepAbove], [false, false]);
+    workspace.windowActivated(null);
+    workspace.raised = [];
+    workspace.windowActivated(p2);
+    assert.deepStrictEqual([p1.keepAbove, p2.keepAbove], [true, true]);
+    assert.deepStrictEqual(workspace.raised, [10, 20]);
+}
+{   // Follows a new resolution.
+    const [p1, screen] = [new Window(10), {name: "DP-1", geometry: {...main.geometry}}];
+    const workspace = load("side-by-side", [p1], [screen]);
+    screen.geometry = {x: 0, y: 0, width: 1920, height: 1080};
+    workspace.screensChanged();
+    assert.deepStrictEqual(p1.at(), [0, 0, 960, 1080]);
+}

@@ -7,14 +7,22 @@ installer's logic and the broker's logic, not anything below.
 
 | # | Do this | Expect | Result |
 |---|---|---|---|
-| 1 | Run the one-liner | All system checks pass. It shows the plan, asks once, and asks for your password once. It ends with "Done!" | |
-| 2 | `splitsteam doctor` | Only ticks | |
-| 3 | `splitsteam doctor --gpu` | Your AMD card, with driver name `radv` | |
-| 4 | `sudo ausearch -m avc -ts recent` | Nothing about `splitsteam` or `broker.py` | |
-| 5 | Run the one-liner again, choose `r` | No password prompt. Nothing is downloaded except splitsteam itself | |
-| 6 | Quit Steam. `splitsteam play`, press a button on each controller | Two Steam windows, each showing a login screen | |
-| 7 | Run the one-liner while playing | It refuses, because a session is running | |
-| 8 | Quit Steam in one window | The other keeps running | |
-| 9 | Ctrl+C in the terminal | Both windows close. `ls /dev/splitsteam` says it doesn't exist | |
+| 1 | Run the one-liner | All system checks pass. It shows the plan, asks once, and asks for your password once. It ends with "Done!" | Pass, 2026-12-28, 0.1.0 |
+| 2 | `splitsteam doctor` | Only ticks | Pass, 2026-12-28, 0.1.0 |
+| 3 | `splitsteam doctor --gpu` | Your AMD card, with driver name `radv` | Pass, 2026-12-28, 0.1.0 |
+| 4 | After playing: `sudo ausearch -m avc -ts today -i`, which lists what SELinux blocked | `<no matches>`, or only lines about other programs, such as `tuned-ppd` and `logrotate` | Pass, 2026-12-28, 0.1.0 |
+| 5 | Run the one-liner again, choose `r` | No password prompt. Nothing is downloaded except splitsteam itself | Pass, 2026-12-28, 0.1.0 |
+| 6 | Quit Steam. `splitsteam play`, press a button on each controller | Two Steam windows, each showing a login screen | Pass, 2026-12-28, 0.1.0 |
+| 7 | Run the one-liner while playing | It refuses, because a session is running | Pass, 2026-12-28, 0.1.0 |
+| 8 | Quit Steam in one window | The other keeps running | Pass, 2026-12-28, 0.1.0 |
+| 9 | Ctrl+C in the terminal | Both windows close. `ls /dev/splitsteam` says it doesn't exist | Pass, 2026-12-28, 0.1.0 |
 | 10 | After the next release, run the one-liner | It shows the notes and updates. Both players are still logged in | |
 | 11 | `splitsteam rollback` | `splitsteam version` shows the old version | |
+| 12 | `splitsteam doctor` | It names your main screen, with the right resolution and refresh rate | |
+| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | |
+| 14 | Open another window with Meta or Alt+Tab, then click a player | The players go behind it, and both come back | |
+| 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | |
+
+Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
+to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1
+changes how the logs are written, so repeat test 4: `nft` should be gone.

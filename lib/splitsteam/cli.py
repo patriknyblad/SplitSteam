@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import paths, session
+from . import paths, session, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -20,8 +20,8 @@ def say(text):
         pass  # the terminal is gone; cleaning up matters more
 
 
-def cmd_play(_args):
-    session.play(say)
+def cmd_play(args):
+    session.play(say, args.layout)
 
 
 def cmd_stop(_args):
@@ -58,6 +58,12 @@ def checks():
     except Problem:
         yield "controller service", False, "run the installer again"
     yield "Wayland session", bool(os.environ.get("WAYLAND_DISPLAY")), "use Desktop Mode"
+    try:
+        screen = tiling.main_screen()
+        yield (f"screen {screen.name}, {screen.width}x{screen.height} "
+               f"at {screen.refresh} Hz"), True, ""
+    except Problem as problem:
+        yield "screen", False, str(problem)
     yield ("sound", Path(os.environ.get("XDG_RUNTIME_DIR", "/"), "pulse/native").exists(),
            "check that PipeWire is running")
     yield "/dev/dri", Path("/dev/dri").is_dir(), "no graphics driver is loaded"
@@ -105,7 +111,10 @@ def parser():
     top = argparse.ArgumentParser(prog="splitsteam",
                                   description="Two players. One screen.")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
-    commands.add_parser("play", help="start a two-player session").set_defaults(run=cmd_play)
+    play = commands.add_parser("play", help="start a two-player session")
+    play.add_argument("--layout", choices=tiling.LAYOUTS,
+                      help="how to split the screen (default: side-by-side)")
+    play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")
     doctor.add_argument("--gpu", action="store_true",

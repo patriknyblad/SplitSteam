@@ -29,8 +29,9 @@ The same line updates and repairs. To uninstall, end it with
 3. In Desktop Mode, run `splitsteam play`, and press a button on each controller
    when asked.
 
-The windows have no title bar. Click one, then press Meta+Left or Meta+Right to
-place it.
+The players share your main screen, player 1 on the left. To put player 1 on top
+instead, run `splitsteam play --layout top-bottom`. If you switch to another
+window, the players' windows go behind it until you click one of them.
 
 | Command | |
 |---|---|
@@ -40,10 +41,14 @@ place it.
 | `splitsteam logs p1` | show a log: `p1`, `p2`, `broker` or `install` |
 | `splitsteam rollback` | go back to the previous version |
 
-Window size is set in `~/.config/splitsteam/config`. These are the defaults:
+Settings go in `~/.config/splitsteam/config`. All are optional:
 
-    width=960
-    height=1080
+    # or top-bottom
+    layout=side-by-side
+    # What each player's games run at. Without these, their half of the screen
+    # at its full resolution and refresh rate. Lower is faster.
+    width=1280
+    height=1440
     refresh=60
 
 ## Security
