@@ -3,9 +3,12 @@
 ARG BASE
 FROM $BASE
 
-RUN useradd --create-home --uid 1000 player
+# /run/dbus is for system-bus.sh, which doesn't run as root.
+RUN useradd --create-home --uid 1000 player \
+ && install -d -o player -g player /run/dbus
 
-COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY --chmod=644 system-bus.conf /usr/local/share/splitsteam/system-bus.conf
+COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py /usr/local/bin/
 
 LABEL org.opencontainers.image.source=https://github.com/patriknyblad/splitsteam
 

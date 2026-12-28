@@ -54,6 +54,14 @@ are in `docs/TESTING.md`.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
   keep players apart. They are not a security boundary.
 
+## The containers' system bus
+
+- Steam expects services on the system bus. Each container has a private bus,
+  started by `container/system-bus.sh`. Never mount the host's bus there.
+- Steam's power menu asks `login1` to turn the PC off. `power-menu.sh` listens for
+  that and quits Steam.
+- Steam asks NetworkManager if it's online. `network-status.py` answers yes.
+
 ## Windows
 
 - Both windows are called "gamescope". `kwin/tile.js` tells them apart by process

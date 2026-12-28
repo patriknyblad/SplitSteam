@@ -1,4 +1,4 @@
-SHELL_FILES := install.sh container/entrypoint.sh $(wildcard scripts/*.sh)
+SHELL_FILES := install.sh $(wildcard container/*.sh scripts/*.sh)
 TESTS := $(wildcard tests/test_*.py)
 
 .PHONY: check lint package $(TESTS)

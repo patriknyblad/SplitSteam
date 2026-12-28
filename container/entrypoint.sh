@@ -9,6 +9,9 @@ if (( $# )); then
     exec "$@"
 fi
 
+# Playable without it, so never stop here.
+system-bus.sh || echo "splitsteam: Steam can't see the network, and \"Shut down\" won't work"
+
 # Word splitting is intended: GAMESCOPE_ARGS holds several arguments.
 # shellcheck disable=SC2086
 exec dbus-run-session -- \
