@@ -5,6 +5,7 @@ runs kwin/tile.js for us.
 """
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 from typing import NamedTuple
@@ -13,6 +14,7 @@ from . import paths
 from .paths import PLAYERS, Problem
 
 LAYOUTS = ("side-by-side", "top-bottom")
+SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
 SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
 
 
@@ -46,6 +48,10 @@ def parse_screens(text):
 
 
 def main_screen():
+    # KScreen doesn't know the KWin that we start in Game Mode.
+    given = re.fullmatch(r"(\d+)x(\d+)@(\d+)", os.environ.get(SCREEN_VARIABLE, ""), re.ASCII)
+    if given:
+        return Screen("Game Mode", *map(int, given.groups()))
     try:
         done = subprocess.run(["kscreen-doctor", "--json"], check=True, timeout=10,
                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)

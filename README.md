@@ -43,7 +43,7 @@ the PC. When both players have shut down, splitsteam exits.
 | `splitsteam stop` | end it |
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
-| `splitsteam logs p1` | show a log: `p1`, `p2`, `broker` or `install` |
+| `splitsteam logs p1` | show a log: `play`, `p1`, `p2`, `kwin`, `broker` or `install` |
 | `splitsteam rollback` | go back to the previous version |
 
 ## Your installed games

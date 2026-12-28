@@ -149,7 +149,7 @@ def join(broker, say):
                 break
 
 
-def start_logged(args, log):
+def start_logged(args, log, environ=None):
     """Start a program, and copy its output to a log file.
 
     Through a pipe, because SELinux doesn't let Podman's network helpers write
@@ -157,7 +157,8 @@ def start_logged(args, log):
     """
     # Its own process group, so that Ctrl+C reaches only us.
     process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
+                               stderr=subprocess.STDOUT, bufsize=0, start_new_session=True,
+                               env=environ)
 
     def copy():
         with process.stdout, open(log, "wb", buffering=0) as output:

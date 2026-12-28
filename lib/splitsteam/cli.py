@@ -6,9 +6,10 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 from pathlib import Path
 
-from . import inputs, paths, session, tiling
+from . import inputs, nested, paths, session, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -21,7 +22,23 @@ def say(text):
 
 
 def cmd_play(args):
-    session.play(say, args.layout)
+    """Everything is also logged, because nobody sees our output in Steam."""
+    paths.STATE.mkdir(parents=True, exist_ok=True)
+    outer = nested.needed(os.environ)
+    keep = tiling.SCREEN_VARIABLE in os.environ or session.session_pid()
+    with open(paths.STATE / "play.log", "a" if keep else "w", buffering=1) as log:
+        def tell(text):
+            say(text)
+            log.write(text + "\n")
+
+        try:
+            return (nested if outer else session).play(tell, args.layout)
+        except Problem as problem:
+            tell(f"❌ {problem}")
+            return 1
+        except Exception:
+            tell(traceback.format_exc())
+            return 1
 
 
 def cmd_stop(_args):
@@ -126,7 +143,7 @@ def parser():
                        help="show which player receives each button press")
     doctor.set_defaults(run=cmd_doctor)
     logs = commands.add_parser("logs", help="show a log")
-    logs.add_argument("which", choices=[*PLAYERS, "broker", "install"])
+    logs.add_argument("which", choices=["play", *PLAYERS, "kwin", "broker", "install"])
     logs.set_defaults(run=cmd_logs)
     rollback = commands.add_parser("rollback", help="go back to the previous version")
     rollback.add_argument("--yes", action="store_true", help="don't ask")

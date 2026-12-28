@@ -53,6 +53,20 @@ Ctrl+C in the second terminal to see the result.
 | 24 | Both players play at the same time, with sound | Both games are heard, and run well | Pass, 2026-12-28, 0.1.2 |
 | 25 | Player 1 hosts a LAN game, in a game that both own. Player 2 looks for it | Player 2 sees the game and can join | Pass, 2026-12-28, 0.1.3, Left 4 Dead. Player 2 can join by address, and from the LAN list in the game's server browser |
 
+## Phase 3: Game Mode
+
+Add splitsteam to Steam with the launch option `play`, and turn Steam Input off for it.
+
+| # | Do this | Expect | Result |
+|---|---|---|---|
+| 31 | Start it from Steam on the desktop | Both players can join. The Guide button only opens the player's own menu | Pass, 2026-12-28, 0.1.3 |
+| 32 | Start it in Game Mode, and press a button on controller 1, then on 2 | A black screen, then both players side by side, filling the screen | Fail, 2026-12-28, 0.1.3: it quits at once, because it needed the desktop. Repeat with the next version |
+| 33 | Move around as each player in Game Mode, and press the Guide button | Only that player's half reacts, and nothing behind it | |
+| 34 | Choose "Shut down" for both players | Back in Game Mode, and it reacts to the controllers | |
+| 35 | Start it again, and choose "Exit game" in Game Mode | Both players close, and `podman ps` is empty | |
+
+If something fails: `splitsteam logs play` and `splitsteam logs kwin`.
+
 ## Games with problems
 
 | Game | Problem | What helped |

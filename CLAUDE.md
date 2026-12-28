@@ -66,6 +66,8 @@ are in `docs/TESTING.md`.
 
 - Both windows are called "gamescope". `kwin/tile.js` tells them apart by process
   ID, which `lib/splitsteam/tiling.py` finds below each container.
+- Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
+  `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
 - KWin works in scaled units, and Gamescope's sizes are in real pixels.
 
 ## Commands
