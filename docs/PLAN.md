@@ -362,6 +362,7 @@ Verify these instead of assuming, and record the answers in this file.
    especially the Guide button?
 5. Do Gamescope windows inside nested KWin still receive input when unfocused?
 6. How large is the player image, and what latency does the nesting add?
+   *Size: 2.2 GB unpacked in CI, December 2026. Latency: not measured yet.*
 
 Projects worth studying: PartyDeck (KWin tiling and Game Mode launch), CouchPlay
 (privileged helper and Steam Input handling), Games on Whales/Wolf (Steam in

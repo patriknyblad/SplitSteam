@@ -89,8 +89,9 @@ class InstallerTest(unittest.TestCase):
         cls.bin.mkdir()
         for folder in ("/usr/local/bin", "/usr/bin", "/bin"):
             for command in Path(folder).iterdir():
-                if command.name not in STUBS and not (cls.bin / command.name).exists():
-                    (cls.bin / command.name).symlink_to(command)
+                link = cls.bin / command.name
+                if command.name not in STUBS and not os.path.lexists(link):
+                    link.symlink_to(command)
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
