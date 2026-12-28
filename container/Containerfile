@@ -8,7 +8,8 @@ RUN useradd --create-home --uid 1000 player \
  && install -d -o player -g player /run/dbus
 
 COPY --chmod=644 system-bus.conf /usr/local/share/splitsteam/system-bus.conf
-COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py /usr/local/bin/
+COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py join-screen.py \
+     /usr/local/bin/
 
 LABEL org.opencontainers.image.source=https://github.com/patriknyblad/splitsteam
 
