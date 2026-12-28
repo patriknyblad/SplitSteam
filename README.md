@@ -106,7 +106,7 @@ options. If a game can't handle the shape at all, try a common size such as
 
 Settings go in `~/.config/splitsteam/config`. All are optional:
 
-    # or top-bottom
+    # Or top-bottom. Only used until you choose one on the join screen
     layout=side-by-side
     # What each player's games run at. Without these, their half of the screen
     # at its full resolution and refresh rate. Lower is faster.
