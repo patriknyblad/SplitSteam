@@ -27,6 +27,8 @@ installer's logic and the broker's logic, not anything below.
 | 26 | From 0.1.3: choose "Shut down" in player 1's Steam menu | Player 1's window closes within 30 seconds. Player 2 keeps playing, and the PC stays on | |
 | 27 | Then the same for player 2 | `splitsteam play` ends by itself, and `podman ps` is empty | |
 | 28 | The same as 26, with "Restart" | Player 1's window closes, and the PC doesn't restart | |
+| 29 | From 0.1.3: open Big Picture for both players | Neither says that there is no internet connection | |
+| 30 | Set player 1 to offline mode, then back to online | Player 1 is online again | |
 
 Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
 to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1

@@ -52,7 +52,7 @@ jobs:
             for flag in --backend --output-width --nested-refresh --borderless --steam; do
               grep -m1 -e "$flag" <<< "$help"
             done'
-      - name: Does "Shut down" quit Steam?
+      - name: Does Steam find what it needs on the system bus?
         if: steps.changed.outputs.yes
         run: |
           podman run --rm -e XDG_RUNTIME_DIR=/tmp/xdg player bash -c '
@@ -60,8 +60,17 @@ jobs:
             mkdir /tmp/bin
             printf "#!/bin/bash\necho \"\$@\" > /tmp/called\n" > /tmp/bin/steam
             chmod +x /tmp/bin/steam
-            PATH=/tmp/bin:$PATH power-menu.sh
+            PATH=/tmp/bin:$PATH system-bus.sh
             sleep 1
+            # Steam uses this library to find out if there is a connection.
+            python3 -c "
+          import ctypes
+          nm = ctypes.CDLL(\"libnm.so.0\")
+          nm.nm_client_new.restype = ctypes.c_void_p
+          client = ctypes.c_void_p(nm.nm_client_new(None, None))
+          found = nm.nm_client_get_state(client), nm.nm_client_get_connectivity(client)
+          print(\"state and connectivity:\", *found)
+          assert found == (70, 4)"
             dbus-send --system --print-reply --dest=org.freedesktop.login1 \
               /org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true || true
             sleep 1

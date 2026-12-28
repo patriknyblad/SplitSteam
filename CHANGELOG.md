@@ -7,6 +7,7 @@ about what the player notices.
 
 - "Shut down" and "Restart" in a player's Steam menu now close that player
 - When both players have shut down, splitsteam exits
+- Steam no longer says that there is no internet connection, and can leave offline mode
 
 ## 0.1.2
 

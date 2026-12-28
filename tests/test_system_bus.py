@@ -1,4 +1,5 @@
-"""container/power-menu.sh on a real bus, with the message that Steam sends."""
+"""The services in container/, on a real bus, with the messages that Steam sends."""
+import ctypes.util
 import os
 import shutil
 import signal
@@ -13,7 +14,8 @@ TOOLS = ("dbus-daemon", "dbus-monitor", "dbus-send")
 
 
 @unittest.skipUnless(all(map(shutil.which, TOOLS)), "needs D-Bus")
-class PowerMenuTests(unittest.TestCase):
+@unittest.skipUnless(ctypes.util.find_library("gio-2.0"), "needs GLib")
+class SystemBusTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -28,10 +30,11 @@ class PowerMenuTests(unittest.TestCase):
         text = (REPO / "container/system-bus.conf").read_text()
         config.write_text(text.replace("/run/dbus/system_bus_socket", str(self.bus)))
         self.environ = {**os.environ, "PATH": f"{self.top}:{os.environ['PATH']}",
-                        "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.bus}"}
+                        "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.bus}",
+                        "SPLITSTEAM_QUIT_SECONDS": "0.3"}
         # Its own process group, to stop whatever it leaves running.
         self.script = subprocess.Popen(
-            [REPO / "container/power-menu.sh", config, "0.3"], env=self.environ,
+            [REPO / "container/system-bus.sh", config], env=self.environ,
             start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(self.stop)
         self.assertEqual(self.script.wait(10), 0)
@@ -45,11 +48,14 @@ class PowerMenuTests(unittest.TestCase):
             pass
         subprocess.run(["pkill", "-f", f"dbus-daemon --config-file={self.top}"], check=False)
 
-    def send(self, member, *arguments):
+    def ask(self, name, path, method, *arguments):
         return subprocess.run(
-            ["dbus-send", "--system", "--print-reply", "--dest=org.freedesktop.login1",
-             "/org/freedesktop/login1", f"org.freedesktop.login1.Manager.{member}", *arguments],
+            ["dbus-send", "--system", "--print-reply", f"--dest={name}", path, method, *arguments],
             env=self.environ, check=False, capture_output=True, text=True, timeout=10)
+
+    def send(self, member, *arguments):
+        return self.ask("org.freedesktop.login1", "/org/freedesktop/login1",
+                        f"org.freedesktop.login1.Manager.{member}", *arguments)
 
     def wait_for(self, *calls):
         for _ in range(50):
@@ -71,6 +77,25 @@ class PowerMenuTests(unittest.TestCase):
         self.send("Suspend", "boolean:true")
         time.sleep(0.5)
         self.assertEqual(self.calls.read_text(), "")
+
+    def test_online(self):
+        name, root = "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"
+
+        def get(path, interface, key):
+            return self.ask(name, path, "org.freedesktop.DBus.Properties.Get",
+                            f"string:{interface}", f"string:{key}").stdout
+
+        self.assertIn("uint32 70", get(root, name, "State"))
+        self.assertIn("uint32 4", get(root, name, "Connectivity"))
+        self.assertIn("ActiveConnection/1", get(root, name, "PrimaryConnection"))
+        self.assertIn("uint32 100", get(f"{root}/Devices/1", f"{name}.Device", "State"))
+        everything = self.ask(name, "/org/freedesktop",
+                              "org.freedesktop.DBus.ObjectManager.GetManagedObjects").stdout
+        self.assertEqual(everything.count("object path \"/org/freedesktop/NetworkManager/Devices/1\""),
+                         4)  # itself, and in Devices, AllDevices and the connection
+        refused = self.ask(name, root, f"{name}.Enable", "boolean:false")
+        self.assertIn("UnknownMethod", refused.stderr)
+        self.assertEqual(refused.returncode, 1)
 
 
 if __name__ == "__main__":

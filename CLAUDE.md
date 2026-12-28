@@ -54,11 +54,13 @@ are in `docs/TESTING.md`.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
   keep players apart. They are not a security boundary.
 
-## Shut down
+## The containers' system bus
 
-- Steam's power menu asks `login1` on the system bus to turn the PC off. Each
-  container has a private bus, where `container/power-menu.sh` listens for that and
-  quits Steam. Never mount the host's system bus into a container.
+- Steam expects services on the system bus. Each container has a private bus,
+  started by `container/system-bus.sh`. Never mount the host's bus there.
+- Steam's power menu asks `login1` to turn the PC off. `power-menu.sh` listens for
+  that and quits Steam.
+- Steam asks NetworkManager if it's online. `network-status.py` answers yes.
 
 ## Windows
 
