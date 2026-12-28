@@ -80,16 +80,17 @@ Good to know:
 
 ## If a game doesn't start
 
-Some older games can't handle the resolution they ask for, and say something like
-"failed to create D3D device". Each player only has half of the screen, so a
-full-screen resolution from your PC may not exist there. Set a common one in the
-game's launch options in Steam. For games on Valve's Source engine, such as
-Left 4 Dead:
+Half a screen has an unusual shape, and some older games can't go full-screen on
+it. They may say something like "failed to create D3D device". Run the game in a
+window without borders instead, as large as the player's half. For games on
+Valve's Source engine, such as Left 4 Dead, set this in the game's launch options
+in Steam. The size is for one half of a 4K screen, side by side:
 
-    -windowed -noborder -w 1920 -h 1080
+    -windowed -noborder -w 1920 -h 2160
 
-Other games have other options. You can also give all games a lower resolution
-with `width` and `height`, below.
+`splitsteam doctor` shows the size of your whole screen. Other games have other
+options. If a game can't handle the shape at all, try a common size such as
+1920x1080.
 
 ## Settings
 

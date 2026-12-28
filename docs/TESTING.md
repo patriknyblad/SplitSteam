@@ -57,4 +57,4 @@ Ctrl+C in the second terminal to see the result.
 
 | Game | Problem | What helped |
 |---|---|---|
-| Left 4 Dead (32-bit, DirectX 9), 0.1.3 | "No D3D device" at the start, on a 1920x2160 half of a 4K screen. Works on the PC itself | 1920x1080 in a window, in the launch options. Not known yet: is it the tall screen, or the 4K setting copied from the PC? |
+| Left 4 Dead (32-bit, DirectX 9), 0.1.3 | "No D3D device" at the start, on a 1920x2160 half of a 4K screen. Works on the PC itself. For the players it had chosen full-screen by itself, with an unknown aspect ratio (`aspectratiomode` -1) | `-windowed -noborder -w 1920 -h 2160` in the launch options. It then fills the whole half |
