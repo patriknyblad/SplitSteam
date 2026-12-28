@@ -65,7 +65,7 @@ def layers(version):
     """0.2.0 and 0.3.0 share their big layer."""
     big = "b" if version == "0.4.0" else "a"
     own = version.replace(".", "").ljust(64, "0")
-    return f"sha256:{big * 64}:900000000,sha256:{own}:2000"
+    return f"sha256:{big * 64}:900000000,sha256:{own}:5000000"
 
 
 class InstallerTest(unittest.TestCase):
@@ -294,15 +294,15 @@ class InstallerTest(unittest.TestCase):
 
     def test_download_size(self):
         """Only layers that the installed release doesn't have are downloaded."""
-        self.assertIn("player image, 900.1MB", " ".join(self.run_script("--yes").split()))
+        self.assertIn("player image, 905.0MB", " ".join(self.run_script("--yes").split()))
         self.publish("0.2.0")
-        self.assertIn("player image, 2.0KB", " ".join(self.run_script("--yes").split()))
+        self.assertIn("player image, 5.0MB", " ".join(self.run_script("--yes").split()))
         self.publish("0.4.0")
-        self.assertIn("player image, 900.1MB", " ".join(self.run_script("--yes").split()))
+        self.assertIn("player image, 905.0MB", " ".join(self.run_script("--yes").split()))
         # The layers went with the image, so nothing can be reused.
         self.images.write_text("")
         self.publish("0.3.0")
-        self.assertIn("player image, 900.1MB", " ".join(self.run_script("--yes").split()))
+        self.assertIn("player image, 905.0MB", " ".join(self.run_script("--yes").split()))
 
     def test_installed_release_without_layers(self):
         self.run_script("--yes")
@@ -310,7 +310,7 @@ class InstallerTest(unittest.TestCase):
         release.write_text("".join(line for line in release.read_text().splitlines(True)
                                    if not line.startswith("image_layers=")))
         self.publish("0.2.0")
-        self.assertIn("player image, 900.1MB", " ".join(self.run_script("--yes").split()))
+        self.assertIn("player image, 905.0MB", " ".join(self.run_script("--yes").split()))
 
     def test_update_with_a_new_broker(self):
         self.run_script("--yes")
