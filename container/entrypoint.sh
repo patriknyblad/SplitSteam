@@ -13,6 +13,6 @@ fi
 # shellcheck disable=SC2086
 exec dbus-run-session -- \
     gamescope --backend wayland \
-        -W "$WIDTH" -H "$HEIGHT" -w "$WIDTH" -h "$HEIGHT" -r "$REFRESH" \
+        -W "$OUTPUT_WIDTH" -H "$OUTPUT_HEIGHT" -w "$WIDTH" -h "$HEIGHT" -r "$REFRESH" \
         -b -e ${GAMESCOPE_ARGS:-} \
         -- steam -gamepadui

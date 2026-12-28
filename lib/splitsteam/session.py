@@ -9,7 +9,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from . import paths
+from . import paths, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -32,9 +32,23 @@ def host_socket(name, runtime):
     return name if name.startswith("/") else f"{runtime}/{name}"
 
 
-def podman_args(player, image, settings, data, wayland, runtime, ntsync=False):
-    """The podman command line for one player."""
-    width, height, refresh = (settings[key] for key in ("width", "height", "refresh"))
+def picture(settings, screen):
+    """The sizes for a player's Gamescope, as environment variables.
+
+    OUTPUT is the window. WIDTH and HEIGHT are what games see; Gamescope scales
+    that to the window if the user chose something else.
+    """
+    width, height = tiling.half(screen, settings["layout"])
+    return {
+        "OUTPUT_WIDTH": width, "OUTPUT_HEIGHT": height,
+        "WIDTH": settings["width"] or width, "HEIGHT": settings["height"] or height,
+        "REFRESH": settings["refresh"] or screen.refresh,
+        "GAMESCOPE_ARGS": settings["gamescope_args"],
+    }
+
+
+def podman_args(player, image, sizes, data, wayland, runtime, ntsync=False):
+    """The podman command line for one player. sizes comes from picture()."""
     args = [
         "podman", "run", "--rm", "--replace", "--init", "--pull=never",
         "--name", container(player), "--hostname", container(player),
@@ -61,9 +75,9 @@ def podman_args(player, image, settings, data, wayland, runtime, ntsync=False):
         "-e", "PULSE_SERVER=unix:/hostsock/pulse",
         # udev events don't reach the container, so SDL must watch /dev/input.
         "-e", "SDL_JOYSTICK_DISABLE_UDEV=1",
-        "-e", f"WIDTH={width}", "-e", f"HEIGHT={height}", "-e", f"REFRESH={refresh}",
-        "-e", f"GAMESCOPE_ARGS={settings['gamescope_args']}",
     ]
+    for key, value in sizes.items():
+        args += ["-e", f"{key}={value}"]
     if ntsync:
         args += ["--device", "/dev/ntsync"]
     return args + [image]
@@ -155,7 +169,7 @@ def start_logged(args, log):
     return process
 
 
-def start_players(image, settings):
+def start_players(image, sizes):
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
     if subprocess.run(["podman", "network", "exists", NETWORK], check=False).returncode:
@@ -165,7 +179,7 @@ def start_players(image, settings):
     try:
         for player in PLAYERS:
             prepare_player(paths.PLAYER_DATA / player)
-            args = podman_args(player, image, settings, paths.PLAYER_DATA, wayland,
+            args = podman_args(player, image, sizes, paths.PLAYER_DATA, wayland,
                                runtime, ntsync=Path("/dev/ntsync").exists())
             log = paths.STATE / f"{player}.log"
             if log.exists():
@@ -177,10 +191,15 @@ def start_players(image, settings):
     return running
 
 
-def watch(broker, running, say):
+def watch(broker, running, tiler, say):
     """Return when both players have quit. Return the exit codes."""
     codes = {}
     while len(codes) < len(running):
+        try:
+            tiler.update({player: container(player)
+                          for player in running if player not in codes})
+        except Problem as problem:  # playable without it
+            say(f"   ⚠️  {problem}")
         event = broker.event(timeout=0.5)
         if event and event["event"] in ("connected", "disconnected"):
             say(f"   {event['player']} {event['event']}: {event['name']} ({event['kind']})")
@@ -214,8 +233,11 @@ def interrupt(number, _frame):
     raise SystemExit(128 + number)
 
 
-def play(say):
+def play(say, layout=None):
     image, settings = paths.image(), paths.config()
+    settings["layout"] = layout or settings["layout"]
+    if settings["layout"] not in tiling.LAYOUTS:
+        raise Problem(f"layout in {paths.CONFIG} must be {' or '.join(tiling.LAYOUTS)}")
     clean_environ(os.environ)
     check_ready(image)
     with session_lock():
@@ -224,13 +246,20 @@ def play(say):
         with contextlib.closing(BrokerClient()) as broker:
             broker.ask("start")
             join(broker, say)
-            say("🚀 Starting both players. The first start takes a few minutes.")
-            running = start_players(image, settings)
             try:
-                codes = watch(broker, running, say)
+                screen = tiling.main_screen()
+            except Problem as problem:
+                screen = tiling.FALLBACK
+                say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
+            say("🚀 Starting both players. The first start takes a few minutes.")
+            tiler = tiling.Tiler(screen, settings["layout"])
+            running = start_players(image, picture(settings, screen))
+            try:
+                codes = watch(broker, running, tiler, say)
             finally:
                 say("   Cleaning up")
                 stop_players(running)
+                tiler.close()
         failed = [player for player, code in codes.items() if code]
         if failed:
             raise Problem(f"{' and '.join(failed)} ended with an error. "

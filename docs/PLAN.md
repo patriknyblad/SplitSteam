@@ -310,7 +310,7 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
   tag builds the image, then publishes the tarball, checksums and `install.sh`.
   A separate workflow makes the tag from `main`.
 - Install the broker as a service. `splitsteam play` runs in Desktop Mode with
-  two ordinary windows. Leave out the Steam shortcut for now.
+  two windows that split the main screen. Leave out the Steam shortcut for now.
 - Test the installer in CI against a fake home folder and a local release:
   install, rerun, update, failed download, bad checksum, rollback, uninstall.
 
@@ -333,7 +333,8 @@ This is the biggest risk. Do not start Phase 3 until it passes.
 
 ### Phase 3: Game Mode
 
-- Nested KWin, tiling, the join screen and full cleanup.
+- Nested KWin, the join screen and full cleanup. The tiling script from Phase 1,
+  `kwin/tile.js`, should work there too.
 - Add the Steam library step to the installer, with artwork.
 - Test: launch, join, play, quit normally, choose "Exit game" on the host, press
   the Guide button, and suspend and resume.
@@ -346,7 +347,6 @@ controllers.
 - Copy installed games from the host library with Btrfs reflinks, so they take
   almost no extra space. Never share one writable library between clients.
 - Remember players and preferred controllers.
-- Layout choice: side by side, or top and bottom.
 - Better `doctor` output and a README with screenshots.
 
 ---

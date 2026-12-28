@@ -16,9 +16,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, paths, session  # noqa: E402
+from splitsteam import client, paths, session, tiling  # noqa: E402
 
-SETTINGS = {"width": "960", "height": "1080", "refresh": "60", "gamescope_args": "-F fsr"}
+SIZES = {"WIDTH": 1280, "GAMESCOPE_ARGS": "-F fsr"}
 
 
 class ConfigTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class ConfigTests(unittest.TestCase):
     def test_values(self):
         settings = self.config("# comment\nwidth = 1280\n\ngamescope_args=-F fsr\n")
         self.assertEqual(settings["width"], "1280")
-        self.assertEqual(settings["height"], "1080")
+        self.assertEqual(settings["height"], "")
         self.assertEqual(settings["gamescope_args"], "-F fsr")
 
     def test_mistakes(self):
@@ -45,7 +45,7 @@ class ConfigTests(unittest.TestCase):
 
 class PodmanTests(unittest.TestCase):
     def args(self, player="p1", **more):
-        return session.podman_args(player, "image@x", SETTINGS, Path("/data"),
+        return session.podman_args(player, "image@x", SIZES, Path("/data"),
                                    "/run/user/1000/wayland-0", "/run/user/1000", **more)
 
     def test_players_share_only_the_sockets(self):
@@ -63,6 +63,18 @@ class PodmanTests(unittest.TestCase):
         self.assertEqual(self.args(ntsync=True)[-1], "image@x")
         self.assertIn("/dev/ntsync", self.args(ntsync=True))
         self.assertIn("--pull=never", self.args())
+
+    def test_sizes(self):
+        self.assertIn("WIDTH=1280", self.args())
+        self.assertIn("GAMESCOPE_ARGS=-F fsr", self.args())
+        screen = tiling.Screen("DP-1", 2560, 1440, 144)
+        sizes = session.picture(paths.DEFAULTS, screen)
+        self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (1280, 1440))
+        self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"], sizes["REFRESH"]), (1280, 1440, 144))
+        sizes = session.picture({**paths.DEFAULTS, "layout": "top-bottom", "width": "1280",
+                                 "height": "360", "refresh": "60"}, screen)
+        self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (2560, 720))
+        self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"], sizes["REFRESH"]), ("1280", "360", "60"))
 
     def test_host_socket(self):
         self.assertEqual(session.host_socket("wayland-0", "/run/user/1"), "/run/user/1/wayland-0")
@@ -140,7 +152,10 @@ class SessionTests(unittest.TestCase):
                     running["p2"].wait()
 
         broker.event = event
-        self.assertEqual(session.watch(broker, running, lambda text: None), {"p1": 0, "p2": 0})
+        # The windows can't be placed, which must not end the session.
+        tiler = mock.Mock()
+        tiler.update.side_effect = paths.Problem("no KWin")
+        self.assertEqual(session.watch(broker, running, tiler, lambda text: None), {"p1": 0, "p2": 0})
         self.assertGreaterEqual(len(polls), 3)
 
 
