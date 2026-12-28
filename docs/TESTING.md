@@ -22,8 +22,8 @@ installer's logic and the broker's logic, not anything below.
 | 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV) |
 | 14 | Open another window with Meta or Alt+Tab, then click a player | The players go behind it, and both come back | |
 | 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | |
-| 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | |
-| 17 | Quit Steam from its own menu in both windows | After the second, `splitsteam play` ends by itself, and `podman ps` is empty | |
+| 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | Pass, 2026-12-28, 0.1.2 |
+| 17 | Quit Steam from its own menu in both windows | After the second, `splitsteam play` ends by itself, and `podman ps` is empty | Fail, 2026-12-28, 0.1.2. The menu only has "Shut down", which leaves a black screen. `podman exec splitsteam-p1 steam -shutdown`, and the same for p2, does end everything properly |
 
 Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
 to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1
@@ -39,10 +39,10 @@ Ctrl+C in the second terminal to see the result.
 
 | # | Do this | Expect | Result |
 |---|---|---|---|
-| 18 | Start `splitsteam doctor --input` | A tick for each container: it sees only its own device files | |
+| 18 | Start `splitsteam doctor --input` | A tick for each container: it sees only its own device files | Pass, 2026-12-28, 0.1.2 |
 | 19 | Both players start a game. Put controller 2 down. Press A, B, X, Y and the D-pad on controller 1 | Only `p1` lines: one physical and one virtual for each press. Only player 1's game reacts | Pass, 2026-12-28, 0.1.2 |
 | 20 | The same with controller 2, with controller 1 down | Only `p2` lines, and only player 2's game reacts | Pass, 2026-12-28, 0.1.2 |
-| 21 | Ctrl+C in the second terminal | "Every press reached only the player who made it" | |
+| 21 | Ctrl+C in the second terminal | "Every press reached only the player who made it" | Pass, 2026-12-28, 0.1.2, with two DualSense controllers |
 | 22 | Start it again. Turn controller 1 off and on, then press A on it. The same for controller 2 | `lost`, then `has`, for the same player. Presses still reach only that player | Pass, 2026-12-28, 0.1.2 |
 | 23 | Turn both controllers off, then on in the opposite order, and press A on each | Each controller still belongs to the same player | Pass, 2026-12-28, 0.1.2 |
 | 24 | Both players play at the same time, with sound | Both games are heard, and run well | |
