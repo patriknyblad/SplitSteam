@@ -6,8 +6,8 @@ splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
 > **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
-> PC. It runs in Desktop Mode only, and you start it from a terminal. Starting it
-> from Steam and Game Mode comes next, in Phase 3 of [the plan](docs/PLAN.md).
+> PC. Game Mode is new and untested there. There is no join screen yet: when you
+> start it from Steam, you see nothing until both players have joined.
 
 ## You need
 
@@ -25,10 +25,17 @@ The same line updates and repairs. To uninstall, end it with
 
 ## Play
 
-1. Quit Steam on the PC. Otherwise it reacts to the controllers too.
-2. Connect both controllers.
-3. In Desktop Mode, run `splitsteam play`, and press a button on each controller
+1. Connect both controllers.
+2. In Desktop Mode, run `splitsteam play`, and press a button on each controller
    when asked.
+
+To start it from Steam instead, add `~/.local/bin/splitsteam` as a non-Steam game.
+In its properties, set the launch options to `play`, and turn Steam Input off. Then
+start it, press a button on one controller, wait two seconds, and press one on the
+other.
+
+While you play, Steam on the PC can't use the players' controllers. It gets them
+back when splitsteam exits.
 
 The players share your main screen, player 1 on the left. To put player 1 on top
 instead, run `splitsteam play --layout top-bottom`. If you switch to another
