@@ -1,0 +1,65 @@
+# splitsteam
+
+splitsteam lets two people play on one Bazzite PC with a split screen. You
+launch it from Steam like any other game. Each player gets their own Steam
+client in Big Picture, in their own container, controlled only by their own
+controller. They can play different games, or the same game together over a
+virtual LAN.
+
+The full plan and current phase are in `docs/PLAN.md`. Hardware test results
+are in `docs/TESTING.md`.
+
+## How it works
+
+1. Steam on the host starts `splitsteam play` as a non-Steam game.
+2. The CLI asks the broker, a small root service, for a session.
+3. Players press a button to join, which assigns their controllers.
+4. A nested KWin session opens and tiles two windows side by side.
+5. Each window is a rootless Podman container running Gamescope and Steam.
+6. When both players quit, or the host exits the game, everything is cleaned up.
+
+## Rules
+
+- Target: Bazzite KDE, Wayland, x86_64, AMD GPU. Nothing else for now.
+- Host code is Bash and Python 3 standard library only. No pip packages.
+- Prefer putting a dependency in the container image over the host.
+- Never install a host package without explicit consent. Never run
+  `rpm-ostree install` silently.
+- Only the broker runs as root. Keep it small, and never let root execute a
+  file that the user can write to.
+- Never touch, move or delete `players/`. It holds saves and installed games.
+- Never edit Steam's files while Steam is running, and back them up first.
+- The installer must be safe to run any number of times.
+- All installer output goes through the helpers in `install.sh`, so the style
+  stays consistent.
+
+## Input isolation: the important part
+
+- `/dev/uinput` is not namespaced. Virtual pads made by Steam Input in a
+  container appear on the host, and must reach only the player who made them.
+- The broker finds the owner by copying the process's uinput file descriptor
+  with `pidfd_getfd`, then calling `UI_GET_SYSNAME`. The player is read from the
+  `SPLITSTEAM_PLAYER` environment variable.
+- Each container's `/dev/input` is a bind mount of `/dev/splitsteam/pN`. The
+  broker adds and removes device nodes there live.
+- That folder is on devtmpfs because `/run` is mounted `nodev`.
+- udev events do not reach containers. SDL uses inotify instead
+  (`SDL_JOYSTICK_DISABLE_UDEV=1`).
+- Bluetooth pads can live under `/devices/virtual/misc/uhid`. Only
+  `/devices/virtual/input/` means uinput.
+- Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
+  keep players apart. They are not a security boundary.
+
+## Commands
+
+    make check      # shellcheck, bash -n, Python unit tests
+    make package    # build the release files into dist/
+
+## Working here
+
+- You probably cannot run this for real: it needs Bazzite, an AMD GPU and two
+  controllers. Say clearly what you tested and what you did not.
+- Give me short numbered steps for hardware tests, with the expected result.
+- Verify command flags against documentation or `--help`. Do not guess them.
+- Add a unit test for any logic that does not need hardware.
+- Keep this file short and update it when a rule or design decision changes.
