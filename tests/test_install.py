@@ -476,6 +476,33 @@ class InstallerTest(unittest.TestCase):
     # --- Rollback and uninstall
 
     @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    def test_adds_itself_to_steam_once(self):
+        (self.home / ".steam").mkdir()
+        steam = subprocess.Popen(["python3", "-c", "open('/proc/self/comm', 'w').write('steam');"
+                                  "import sys; print(flush=True); sys.stdin.read()"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(steam.communicate)
+        steam.stdout.readline()
+        (self.home / ".steam/steam.pid").write_text(f"{steam.pid}\n")
+        account = self.home / ".local/share/Steam/userdata/42/config"
+        account.mkdir(parents=True)
+        tool = self.stubs / "steamos-add-to-steam"
+        tool.write_text(f'#!/bin/sh\necho add >> "$CALLS"\ncat "$1" >> "{account}/shortcuts.vdf"\n')
+        tool.chmod(0o755)
+
+        self.run_script("--yes", "--no-steam")
+        self.assertFalse((account / "shortcuts.vdf").exists())
+        self.run_terminal(answers=[("already installed", "r"), ("Steam library?", "n")])
+        self.assertFalse((account / "shortcuts.vdf").exists())
+        output = self.run_terminal(answers=[("already installed", "r"), ("Steam library?", "")])
+        self.assertIn("splitsteam is in your Steam library", output)
+        self.assertIn(f"Exec={self.home}/.local/bin/splitsteam play\n",
+                      (account / "shortcuts.vdf").read_text())
+        self.run_script("--yes")
+        self.assertEqual(self.calls.read_text().splitlines().count("add"), 1)
+        self.assertFalse((self.data / "splitsteam.desktop").exists())
+
+    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
     def test_update_command(self):
         self.publish("0.2.0")
         self.run_script("--yes")

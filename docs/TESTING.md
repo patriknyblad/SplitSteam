@@ -70,6 +70,9 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 39 | From 0.1.4: then "Shut down" for the other player | Big Picture is back, and reacts to both controllers within a few seconds | Fail, 2026-12-28, 0.1.4: the PC's Steam ignores the controllers until they reconnect. Letting go of them in the driver and picking them up again helped, and 0.1.5 does that. Repeat with 0.1.5 |
 | 40 | From 0.1.4: turn a controller off and on while playing | It still only controls its own player, and the PC's Steam ignores it | Pass, 2026-12-28, 0.1.4 |
 
+| 41 | From 0.1.6: remove splitsteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
+| 42 | Run `splitsteam add-to-steam` again | "Already in your Steam library", and no second entry | |
+
 If something fails: `splitsteam logs play` and `splitsteam logs kwin`.
 
 ## Games with problems

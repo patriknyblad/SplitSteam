@@ -10,7 +10,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import inputs, nested, paths, session, tiling
+from . import inputs, library, nested, paths, session, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -120,6 +120,14 @@ def cmd_logs(args):
     print(path, file=sys.stderr)
 
 
+def cmd_add_to_steam(args):
+    if args.check:  # for the installer
+        if library.added(paths.HOME / library.games.STEAM):
+            return 0
+        return 3 if library.running(paths.HOME) else 4
+    return library.add(say)
+
+
 def cmd_update(args):
     """The same as the one-liner in README.md: run the newest installer."""
     # Another address is for the tests only, as in install.sh.
@@ -172,6 +180,9 @@ def parser():
     logs = commands.add_parser("logs", help="show a log")
     logs.add_argument("which", choices=["play", *PLAYERS, "kwin", "broker", "install"])
     logs.set_defaults(run=cmd_logs)
+    add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
+    add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
+    add.set_defaults(run=cmd_add_to_steam)
     update = commands.add_parser("update", help="install the newest version")
     update.add_argument("--yes", action="store_true", help="don't ask")
     update.set_defaults(run=cmd_update)
