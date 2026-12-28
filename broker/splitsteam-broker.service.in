@@ -22,10 +22,12 @@ LockPersonality=yes
 SystemCallArchitectures=native
 ProtectControlGroups=yes
 ProtectKernelModules=yes
-ProtectKernelTunables=yes
+ReadOnlyPaths=/proc/sys
 ProtectHostname=yes
 
 # Left out on purpose:
 #   PrivateDevices, DevicePolicy, ProtectClock   block mknod and /dev/input
+#   ProtectKernelTunables                        makes /sys read-only, and we write to
+#                                                uevent files there
 #   ProtectProc, PrivatePIDs, PrivateUsers       hide or lock the players' processes
 #   NoNewPrivileges                              can stop SELinux's domain change

@@ -29,7 +29,8 @@ class Window {
 function load(layout, windows, screens, screen = "DP-1") {
     const workspace = {
         windowList: () => windows, screens, activeScreen: screens[0],
-        windowAdded: signal(), windowActivated: signal(), screensChanged: signal(),
+        windowAdded: signal(), windowActivated: signal(), windowRemoved: signal(),
+        activeWindow: null, screensChanged: signal(),
         raised: [], raiseWindow(window) { this.raised.push(window.pid); },
     };
     const config = {screen, layout, players: {10: 0, 20: 1}};
@@ -92,4 +93,25 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     screen.geometry = {x: 0, y: 0, width: 1920, height: 1080};
     workspace.screensChanged();
     assert.deepStrictEqual(p1.at(), [0, 0, 960, 1080]);
+}
+{   // When a player quits, the other one gets the focus.
+    const [p1, p2, steam] = [new Window(10), new Window(20), new Window(30)];
+    const windows = [p1, p2, steam];
+    const workspace = load("side-by-side", windows, [main]);
+    workspace.windowActivated(p1);
+    workspace.windowActivated(steam);  // KWin does this first
+    windows.shift();
+    workspace.windowRemoved(p1);
+    assert.strictEqual(workspace.activeWindow, p2);
+}
+{   // But not if you had switched to another window yourself.
+    const [p1, p2, steam] = [new Window(10), new Window(20), new Window(30)];
+    const workspace = load("side-by-side", [p1, p2, steam], [main]);
+    const now = Date.now;
+    workspace.windowActivated(p1);
+    workspace.windowActivated(steam);
+    Date.now = () => now() + 5000;
+    workspace.windowRemoved(p1);
+    Date.now = now;
+    assert.strictEqual(workspace.activeWindow, null);
 }

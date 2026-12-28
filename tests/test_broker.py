@@ -3,10 +3,12 @@ import importlib.util
 import json
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("broker", REPO / "broker/broker.py")
@@ -28,11 +30,13 @@ class FakeHardware:
         self.pipes = {}
         self.dirs = None
         self.added = []
+        self.modes, self.revoked = {}, []
         self.pressed = broker.pressed
 
     def plug(self, pad, number):
         self.pads.append(pad)
         self.numbers[pad.path] = {f"event{number}": (13, 64 + number)}
+        self.modes[f"event{number}"] = 0o660
 
     def unplug(self, pad):
         self.pads.remove(pad)
@@ -69,6 +73,20 @@ class FakeHardware:
         assert not any(name in nodes for nodes in self.dirs.values()), "node in two places"
         self.dirs[player][name] = numbers
         self.added.append(name)
+
+    def host_nodes(self, path):
+        return list(self.nodes_of(path))
+
+    def hide(self, node):
+        mode = self.modes.get(node, 0o600)
+        self.modes[node] = 0o600
+        return (1, mode) if mode != 0o600 else None
+
+    def show(self, node, number, mode):
+        self.modes[node] = mode
+
+    def revoke(self, nodes, uid):
+        self.revoked += nodes
 
     def remove_node(self, player, name):
         del self.dirs[player][name]
@@ -163,6 +181,71 @@ class CommandTests(unittest.TestCase):
                      b'{"cmd":"start","path":"/etc"}', b"[" * 900):
             with self.subTest(line=line), self.assertRaises(broker.ProtocolError):
                 broker.parse_command(line)
+
+
+class HideTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dev = Path(folder.name)
+        self.node = self.dev / "event7"
+        self.node.touch()
+        self.node.chmod(0o660)
+
+    def mode(self):
+        return self.node.stat().st_mode & 0o777
+
+    def test_hide_and_show(self):
+        before = broker.hide(self.node)
+        self.assertEqual(self.mode(), 0o600)
+        self.assertIsNone(broker.hide(self.node))
+        with mock.patch.object(broker, "announce") as announce:
+            broker.show(self.node, *before)
+        self.assertEqual(self.mode(), 0o660)
+        announce.assert_called_once_with(self.node)
+
+    def test_replaced_or_missing_file_is_left_alone(self):
+        number, mode = broker.hide(self.node)
+        with mock.patch.object(broker, "announce") as announce:
+            broker.show(self.node, number + 1, mode)
+            self.assertEqual(self.mode(), 0o600)
+            self.node.unlink()
+            broker.show(self.node, number, mode)
+        self.assertIsNone(broker.hide(self.node))
+        announce.assert_not_called()
+
+    def test_hidraw_of_a_physical_pad(self):
+        pad = self.dev / "0003:054C/input/input9"
+        (pad / "event7").mkdir(parents=True)
+        (pad / "event7/dev").write_text("13:71")
+        (self.dev / "0003:054C/hidraw/hidraw4").mkdir(parents=True)
+        self.assertEqual(broker.host_nodes(pad),
+                         [Path("/dev/input/event7"), Path("/dev/hidraw4")])
+
+    def test_revoke_only_steams_open_host_files(self):
+        players = self.dev / "p1-event7"  # a container's own file for the same pad
+        players.touch()
+        calls = []
+
+        def ioctl(fd, request, argument):
+            calls.append((os.fstat(fd).st_ino, request, argument))
+
+        programs = []
+        for name, path in (("steam", self.node), ("steam", players), ("sunshine", self.node)):
+            code = ("import sys; open('/proc/self/comm', 'w').write(sys.argv[1]);"
+                    "f = open(sys.argv[2]); print(flush=True); sys.stdin.read()")
+            program = subprocess.Popen([sys.executable, "-c", code, name, path],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.addCleanup(program.communicate)
+            program.stdout.readline()
+            programs.append(program)
+        with mock.patch.object(broker.fcntl, "ioctl", ioctl):
+            broker.revoke([self.node], os.getuid())
+        self.assertEqual(calls, [(self.node.stat().st_ino, broker.EVIOCREVOKE, 0)])
+
+    def test_request_numbers(self):
+        # From linux/input.h and linux/hidraw.h
+        self.assertEqual((broker.EVIOCREVOKE, broker.HIDIOCREVOKE), (0x40044591, 0x4004480D))
 
 
 class SessionTests(unittest.TestCase):
@@ -304,6 +387,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.ask(client, cmd="stop"), [{"ok": True}])
         self.assertIsNone(self.hw.dirs)
         self.assertEqual(self.ask(client, cmd="start"), [{"ok": True}])
+
+    def test_owned_pads_are_hidden_until_the_end(self):
+        client = self.joined()
+        self.hw.plug(pad(3, "CC", "usb-3"), 3)  # nobody's
+        self.tick()
+        self.assertEqual(self.hw.modes, {"event1": 0o600, "event2": 0o600, "event3": 0o660})
+        self.assertEqual(self.hw.revoked, ["event1", "event2"])
+        self.hw.modes["event1"] = 0o660  # udev set it again
+        self.tick()
+        self.assertEqual(self.hw.revoked, ["event1", "event2", "event1"])
+        self.ask(client, cmd="stop")
+        self.assertEqual(set(self.hw.modes.values()), {0o660})
 
     def test_second_client(self):
         self.joined()

@@ -3,6 +3,13 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.4
+
+- Works in Game Mode, when you add splitsteam to Steam yourself
+- Steam on this PC no longer reacts to the players' controllers, or the Guide button
+- When one player quits, the other one keeps the screen
+- See what happened when Steam started it: splitsteam logs play
+
 ## 0.1.3
 
 - "Shut down" and "Restart" in a player's Steam menu now close that player

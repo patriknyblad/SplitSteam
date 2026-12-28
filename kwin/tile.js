@@ -5,6 +5,9 @@
 // where players maps a window's process ID to the first or second half. Both
 // windows are called "gamescope", so the process is what tells them apart.
 
+let current = isPlayer(workspace.activeWindow) ? workspace.activeWindow : null;
+let left = null;  // the player's window that last lost the focus, and when
+
 function half(area, index) {
     const last = index === 1;
     if (config.layout === "top-bottom") {
@@ -43,11 +46,29 @@ function stack(active) {
         return;
     }
     const playing = isPlayer(active);
+    if (playing) {
+        current = active;
+    } else if (current) {
+        left = {window: current, time: Date.now()};
+        current = null;
+    }
     for (const window of playerWindows()) {
         window.keepAbove = playing;
         if (playing) {
             workspace.raiseWindow(window);
         }
+    }
+}
+
+// When a player quits, the other one gets the focus, and not Steam on the PC. KWin
+// moves the focus just before it removes the window. If you had switched to another
+// window yourself, longer ago, then you stay there.
+function removed(window) {
+    const closing = window === current
+        || (left && window === left.window && Date.now() - left.time < 500);
+    const other = playerWindows().find(each => each !== window);
+    if (closing && other) {
+        workspace.activeWindow = other;
     }
 }
 
@@ -73,4 +94,5 @@ function adopt(window) {
 playerWindows().forEach(adopt);
 workspace.windowAdded.connect(adopt);
 workspace.windowActivated.connect(stack);
+workspace.windowRemoved.connect(removed);
 workspace.screensChanged.connect(() => playerWindows().forEach(place));
