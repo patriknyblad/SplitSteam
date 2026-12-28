@@ -1,0 +1,312 @@
+"""Shows live which player receives each button press: splitsteam doctor --input.
+
+This reads the device files in /dev/splitsteam/pN, which are exactly what that
+player's container gets as /dev/input. It needs no root, because the broker gives
+those files to the user. It also reads gamepads that no player has.
+"""
+import collections
+import os
+import select
+import struct
+import subprocess
+import time
+from pathlib import Path
+from typing import NamedTuple
+
+from .client import BrokerClient
+from .paths import PLAYERS, Problem
+from .session import container
+
+PLAYER_INPUT = Path("/dev/splitsteam")  # the same as ROOT in the broker
+HOST_INPUT = Path("/dev/input")
+SYS_INPUT = Path("/sys/class/input")
+EVENT = struct.Struct("llHHi")
+EV_KEY, EV_ABS = 1, 3
+BTN_SOUTH = 0x130
+HAT_X, HAT_Y = 0x10, 0x11
+BUTTONS = {0x130: "A", 0x131: "B", 0x133: "X", 0x134: "Y", 0x136: "LB", 0x137: "RB",
+           0x138: "LT", 0x139: "RT", 0x13a: "View", 0x13b: "Menu", 0x13c: "Guide",
+           0x13d: "left stick", 0x13e: "right stick"}
+HATS = {(HAT_X, -1): "left", (HAT_X, 1): "right", (HAT_Y, -1): "up", (HAT_Y, 1): "down"}
+SCAN_SECONDS = 0.5
+# How soon a virtual pad should follow a press. Slower ones count as unexplained,
+# so if this is too short, the result is "no proof" and never a false pass.
+CAUSE_SECONDS = 0.1
+
+
+class Device(NamedTuple):
+    player: str | None  # None: no player has it
+    path: Path
+    file: tuple         # changes when the pad reconnects
+    name: str
+    kind: str           # physical or virtual
+
+
+class Press(NamedTuple):
+    when: float
+    device: Device
+    button: str
+
+
+def read(path):
+    try:
+        return path.read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def is_gamepad(node):
+    words = read(SYS_INPUT / node / "device/capabilities/key").split()[::-1]
+    index, bit = divmod(BTN_SOUTH, 64)
+    return index < len(words) and bool(int(words[index], 16) >> bit & 1)
+
+
+def describe(player, path):
+    """Return the Device at a path, or None if it has just gone."""
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    system = SYS_INPUT / path.name / "device"
+    virtual = "/devices/virtual/input/" in str(system.resolve())
+    return Device(player, path, (info.st_rdev, info.st_ino),
+                  read(system / "name") or path.name, "virtual" if virtual else "physical")
+
+
+def find_devices():
+    """All devices the players have, and the gamepads that nobody has."""
+    found = [describe(player, path) for player in PLAYERS
+             for path in sorted((PLAYER_INPUT / player).glob("event*"))]
+    given = {device.file[0] for device in found if device}
+    for path in sorted(HOST_INPUT.glob("event*")):
+        if is_gamepad(path.name):
+            device = describe(None, path)
+            if device and device.file[0] not in given:
+                found.append(device)
+    return [device for device in found if device]
+
+
+def shared(devices):
+    """Return the devices that more than one player has."""
+    players = collections.defaultdict(set)
+    for device in devices:
+        if device.player:
+            players[device.file[0]].add(device.player)
+    return [device for device in devices if len(players[device.file[0]]) > 1]
+
+
+def presses(device, data):
+    """The button presses in raw input events."""
+    found = []
+    for seconds, micros, kind, code, value in EVENT.iter_unpack(data):
+        button = None
+        if kind == EV_KEY and value == 1:
+            button = BUTTONS.get(code, f"button {code:#x}")
+        elif kind == EV_ABS:
+            button = HATS.get((code, value))
+        if button:
+            found.append(Press(seconds + micros / 1e6, device, button))
+    return found
+
+
+def seen_inside(player):
+    """List the input devices from inside a running container, or None."""
+    script = ('for f in /dev/input/* /dev/hidraw*; do '
+              '[ ! -e "$f" ] || stat -c "%n %t:%T" "$f"; done')
+    try:
+        done = subprocess.run(["podman", "exec", container(player), "sh", "-c", script],
+                              check=False, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return None if done.returncode else sorted(done.stdout.splitlines())
+
+
+def given_to(player):
+    """The same list from outside: what the broker gave the player."""
+    lines = []
+    for path in (PLAYER_INPUT / player).glob("*"):
+        try:
+            number = path.stat().st_rdev
+        except OSError:
+            continue
+        lines.append(f"/dev/input/{path.name} {os.major(number):x}:{os.minor(number):x}")
+    return sorted(lines)
+
+
+class Report:
+    """Counts the presses, and notices the ones that reach the wrong player."""
+
+    def __init__(self, say):
+        self.say = say
+        self.counts = collections.Counter()  # (player, kind, name) -> presses
+        self.latest = {}    # player -> when they last pressed a physical button
+        self.problems = []  # without duplicates
+        self.proven = set()  # players whose virtual pad followed their own press
+        self.unexplained = 0  # virtual presses without a physical one
+
+    def problem(self, text):
+        if text not in self.problems:
+            self.problems.append(text)
+            self.say(f"  ❌ {text}")
+
+    def add(self, batch):
+        """Take the presses from all devices since the last time."""
+        for when, device, button in sorted(batch, key=lambda press: press.when):
+            who = device.player or "nobody"
+            self.counts[who, device.kind, device.name] += 1
+            self.say(f"  {who:<7} {button:<12} {device.name} ({device.kind})")
+            if device.kind == "physical":
+                self.latest[who] = when
+            elif device.player:
+                # A virtual pad only moves because of a physical one. If its
+                # own player did nothing, somebody else's press got through.
+                causes = [player for player, then in self.latest.items()
+                          if 0 <= when - then <= CAUSE_SECONDS]
+                if causes == [who]:
+                    self.proven.add(who)
+                elif not causes:
+                    self.unexplained += 1
+                elif who not in causes:
+                    self.problem(f"a press by {' and '.join(sorted(causes))} "
+                                 f"reached {who}, through {device.name}")
+
+    def check(self, devices):
+        for device in shared(devices):
+            self.problem(f"more than one player has {device.name} ({device.path.name})")
+
+    def doubts(self):
+        """Why the presses so far don't prove that the pads are kept apart."""
+        found = []
+        pressed = {who for who, kind, _ in self.counts if kind == "physical"}
+        for player in PLAYERS:
+            if player not in pressed:
+                found.append(f"{player} pressed nothing")
+            elif player not in self.proven:
+                found.append(f"{player}'s virtual pad never followed a press by {player} alone. "
+                             "Is Steam Input on, and a game running?")
+        if self.unexplained:
+            found.append(f"{self.unexplained} presses on virtual pads had no physical press "
+                         "just before them")
+        if any(who == "nobody" and kind == "virtual" for who, kind, _ in self.counts):
+            found.append("a virtual pad that no player has reacted too. "
+                         "Is Steam running on the PC itself?")
+        return found
+
+    def finish(self):
+        """Print the result. Return the exit code: 0 only if it's proven."""
+        self.say("\nPresses received")
+        for (who, kind, name), count in sorted(self.counts.items()):
+            self.say(f"  {who:<7} {count:>5}  {name} ({kind})")
+        if not self.counts:
+            self.say("  none")
+        if self.problems:
+            self.say("\n❌ The controllers are NOT kept apart:")
+        elif self.doubts():
+            self.say("\n⚠️  No press reached the wrong player, but this isn't proof yet:")
+        else:
+            self.say("\n✅ Every press reached only the player who made it")
+            return 0
+        for text in self.problems or self.doubts():
+            self.say(f"  - {text}")
+        return 1
+
+
+class Monitor:
+    """Keeps all devices open while pads come and go."""
+
+    def __init__(self, report, say):
+        self.report, self.say = report, say
+        self.open = {}       # Device -> fd
+        self.refused = collections.Counter()
+
+    def scan(self):
+        devices = find_devices()
+        self.report.check(devices)
+        for device in self.open.keys() - set(devices):
+            self.forget(device)
+        for device in devices:
+            if device in self.open:
+                continue
+            try:
+                self.open[device] = os.open(device.path, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError as error:
+                # Once is normal: the broker is still handing it over.
+                self.refused[device] += 1
+                if self.refused[device] == 2:
+                    self.say(f"  ⚠️  Can't read {device.name}: {error.strerror}")
+                continue
+            self.say(f"  {device.player or 'nobody':<7} has {device.name} ({device.kind})")
+
+    def forget(self, device):
+        os.close(self.open.pop(device))
+        self.say(f"  {device.player or 'nobody':<7} lost {device.name} ({device.kind})")
+
+    def read(self, timeout):
+        """Wait for input, and report all of it in the order it was made."""
+        by_fd = {fd: device for device, fd in self.open.items()}
+        batch = []
+        for fd in select.select(list(by_fd), [], [], timeout)[0]:
+            try:
+                batch += presses(by_fd[fd], os.read(fd, EVENT.size * 256))
+            except BlockingIOError:
+                pass
+            except OSError:  # unplugged
+                self.forget(by_fd[fd])
+        self.report.add(batch)
+
+    def close(self):
+        for fd in self.open.values():
+            os.close(fd)
+        self.open = {}
+
+
+def check_containers(report, say):
+    """Compare what is inside each container with what the broker gave it."""
+    for player in PLAYERS:
+        for _ in range(3):  # a pad may come or go between the two looks
+            inside, given = seen_inside(player), given_to(player)
+            if inside is None or inside == given:
+                break
+            time.sleep(0.5)
+        if inside is None:
+            say(f"  ⚠️  Can't look inside {player}'s container")
+        elif inside != given:
+            report.problem(f"{player}'s container doesn't see exactly its own devices: "
+                           f"{inside} instead of {given}")
+        else:
+            say(f"  ✓ {player}'s container sees only its own {len(given)} device files")
+
+
+def session_active():
+    broker = BrokerClient()
+    try:
+        return broker.ask("status")["active"]
+    finally:
+        broker.close()
+
+
+def watch(say):
+    if not session_active():
+        raise Problem("no session is running. Start splitsteam play first, "
+                      "then run this in a second terminal")
+    report = Report(say)
+    monitor = Monitor(report, say)
+    say("🔎 Checking the containers")
+    check_containers(report, say)
+    say("\n🎮 Press buttons, one player at a time. The other controller stays still.\n"
+        "   Ctrl+C shows the result. So does ending the session.\n")
+    try:
+        next_scan = 0
+        while PLAYER_INPUT.exists():
+            if time.monotonic() >= next_scan:
+                monitor.scan()
+                next_scan = time.monotonic() + SCAN_SECONDS
+            monitor.read(max(0, next_scan - time.monotonic()))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        monitor.close()
+    if PLAYER_INPUT.exists():
+        say("\n🔎 Checking the containers again")
+        check_containers(report, say)
+    return report.finish()

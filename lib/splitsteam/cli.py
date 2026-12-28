@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import paths, session, tiling
+from . import inputs, paths, session, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -72,6 +72,8 @@ def checks():
 
 
 def cmd_doctor(args):
+    if args.input:
+        return inputs.watch(say)
     if args.gpu:
         command = ["podman", "run", "--rm", "--pull=never",
                    "--userns", "keep-id:uid=1000,gid=1000",
@@ -117,8 +119,11 @@ def parser():
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")
-    doctor.add_argument("--gpu", action="store_true",
-                        help="show the graphics driver the players get")
+    tests = doctor.add_mutually_exclusive_group()
+    tests.add_argument("--gpu", action="store_true",
+                       help="show the graphics driver the players get")
+    tests.add_argument("--input", action="store_true",
+                       help="show which player receives each button press")
     doctor.set_defaults(run=cmd_doctor)
     logs = commands.add_parser("logs", help="show a log")
     logs.add_argument("which", choices=[*PLAYERS, "broker", "install"])

@@ -38,6 +38,7 @@ window, the players' windows go behind it until you click one of them.
 | `splitsteam play` | start a session |
 | `splitsteam stop` | end it |
 | `splitsteam doctor` | check that everything is ready |
+| `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `p1`, `p2`, `broker` or `install` |
 | `splitsteam rollback` | go back to the previous version |
 

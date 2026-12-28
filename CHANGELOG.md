@@ -6,6 +6,7 @@ about what the player notices.
 ## 0.1.2
 
 - Games already installed on this PC show up for both players, without downloading
+- Check that each controller only reaches its own player: splitsteam doctor --input
 
 ## 0.1.1
 
