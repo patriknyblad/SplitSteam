@@ -180,7 +180,7 @@ def parser():
                        help="show which player receives each button press")
     doctor.set_defaults(run=cmd_doctor)
     logs = commands.add_parser("logs", help="show a log")
-    logs.add_argument("which", choices=["play", *PLAYERS, "kwin", "broker", "install"])
+    logs.add_argument("which", choices=["play", "join", *PLAYERS, "kwin", "broker", "install"])
     logs.set_defaults(run=cmd_logs)
     add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)

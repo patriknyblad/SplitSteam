@@ -115,3 +115,10 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     Date.now = now;
     assert.strictEqual(workspace.activeWindow, null);
 }
+{   // The join screen closes: the players come to the front, and not Steam.
+    const [p1, p2, join] = [new Window(10), new Window(20), new Window(30)];
+    Object.assign(join, {caption: "splitsteam", fullScreen: true});
+    const workspace = load("side-by-side", [p1, p2, join], [main]);
+    workspace.windowRemoved(join);
+    assert.strictEqual(workspace.activeWindow, p1);
+}

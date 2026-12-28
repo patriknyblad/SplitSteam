@@ -73,7 +73,14 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 41 | From 0.1.6: remove splitsteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
 | 42 | Run `splitsteam add-to-steam` again | "Already in your Steam library", and no second entry | |
 
-If something fails: `splitsteam logs play` and `splitsteam logs kwin`.
+| 43 | From 0.1.7: start splitsteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | |
+| 44 | Use only a controller: D-pad and left stick to change the layout, then go to Start | The background shows the layout. Both players can do this, and Steam on the PC doesn't react | |
+| 45 | Press B (○) on one controller, then any button | They leave, and join again after about a second | |
+| 46 | Choose Start | "Starting", until both players' Steam appears in the chosen layout | |
+| 47 | Start it again, join with one controller, and choose Exit | Back in Steam within a few seconds, and it reacts to the controllers | |
+| 48 | The same as 43 to 47 in Game Mode | The same | |
+
+If something fails: `splitsteam logs join`, `splitsteam logs play` and `splitsteam logs kwin`.
 
 ## Games with problems
 

@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from .client import BrokerClient
-from .paths import PLAYERS, Problem
-from .session import container
+from .paths import PLAYERS, Problem, container
 
 PLAYER_INPUT = Path("/dev/splitsteam")  # the same as ROOT in the broker
 HOST_INPUT = Path("/dev/input")
@@ -27,7 +26,8 @@ BTN_SOUTH = 0x130
 HAT_X, HAT_Y = 0x10, 0x11
 BUTTONS = {0x130: "A", 0x131: "B", 0x133: "X", 0x134: "Y", 0x136: "LB", 0x137: "RB",
            0x138: "LT", 0x139: "RT", 0x13a: "View", 0x13b: "Menu", 0x13c: "Guide",
-           0x13d: "left stick", 0x13e: "right stick"}
+           0x13d: "left stick", 0x13e: "right stick",
+           0x220: "up", 0x221: "down", 0x222: "left", 0x223: "right"}
 HATS = {(HAT_X, -1): "left", (HAT_X, 1): "right", (HAT_Y, -1): "up", (HAT_Y, 1): "down"}
 SCAN_SECONDS = 0.5
 # How soon a virtual pad should follow a press. Slower ones count as unexplained,
