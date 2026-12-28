@@ -38,7 +38,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings["gamescope_args"], "-F fsr")
 
     def test_mistakes(self):
-        for text in ("width=wide", "refresh=0", "colour=red", "width=-1", "width=²"):
+        for text in ("width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
             with self.subTest(text), self.assertRaises(paths.Problem):
                 self.config(text)
 

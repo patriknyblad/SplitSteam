@@ -27,7 +27,9 @@ are in `docs/TESTING.md`.
   `rpm-ostree install` silently.
 - Only the broker runs as root. Keep it small, and never let root execute a
   file that the user can write to.
-- Never touch, move or delete `players/`. It holds saves and installed games.
+- Never change, move or delete what is in `players/`. It holds saves and installed
+  games. `games.py` may add games there, but never replaces anything.
+- Never let two Steam clients write to one library. Share games as reflinks.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.
 - The installer does everything that can fail before it switches versions.

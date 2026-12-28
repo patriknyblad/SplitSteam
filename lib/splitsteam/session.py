@@ -9,7 +9,7 @@ import threading
 import uuid
 from pathlib import Path
 
-from . import paths, tiling
+from . import games, paths, tiling
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -243,6 +243,9 @@ def play(say, layout=None):
     with session_lock():
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, interrupt)
+        if settings["share_games"] == "yes":
+            for player in PLAYERS:
+                games.share(paths.HOME / games.STEAM, paths.PLAYER_DATA / player, say)
         with contextlib.closing(BrokerClient()) as broker:
             broker.ask("start")
             join(broker, say)

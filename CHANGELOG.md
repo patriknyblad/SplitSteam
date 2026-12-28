@@ -3,6 +3,10 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.2
+
+- Games already installed on this PC show up for both players, without downloading
+
 ## 0.1.1
 
 - Both players now fill the screen, whatever its size

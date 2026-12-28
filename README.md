@@ -41,6 +41,20 @@ window, the players' windows go behind it until you click one of them.
 | `splitsteam logs p1` | show a log: `p1`, `p2`, `broker` or `install` |
 | `splitsteam rollback` | go back to the previous version |
 
+## Your installed games
+
+Each time you start, both players get the games that are installed on the PC,
+without downloading them. Steam only shows a player the games they own. Each
+player has their own copy, but on Bazzite's Btrfs file system the copies share
+their space on the disk until one of them is updated.
+
+- A player must have logged in to Steam once before.
+- Games on another drive can't be shared this way yet.
+- A game that a player removes stays removed. Your own library is never changed.
+- To turn this off, set `share_games=no`.
+
+## Settings
+
 Settings go in `~/.config/splitsteam/config`. All are optional:
 
     # or top-bottom
@@ -50,6 +64,8 @@ Settings go in `~/.config/splitsteam/config`. All are optional:
     width=1280
     height=1440
     refresh=60
+    # Give both players the games installed on this PC
+    share_games=yes
 
 ## Security
 

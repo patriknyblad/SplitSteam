@@ -16,12 +16,14 @@ installer's logic and the broker's logic, not anything below.
 | 7 | Run the one-liner while playing | It refuses, because a session is running | Pass, 2026-12-28, 0.1.0 |
 | 8 | Quit Steam in one window | The other keeps running | Pass, 2026-12-28, 0.1.0 |
 | 9 | Ctrl+C in the terminal | Both windows close. `ls /dev/splitsteam` says it doesn't exist | Pass, 2026-12-28, 0.1.0 |
-| 10 | After the next release, run the one-liner | It shows the notes and updates. Both players are still logged in | |
+| 10 | After the next release, run the one-liner | It shows the notes and updates. Both players are still logged in | Pass, 2026-12-28, 0.1.1 |
 | 11 | `splitsteam rollback` | `splitsteam version` shows the old version | |
 | 12 | `splitsteam doctor` | It names your main screen, with the right resolution and refresh rate | |
-| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | |
+| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV) |
 | 14 | Open another window with Meta or Alt+Tab, then click a player | The players go behind it, and both come back | |
 | 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | |
+| 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | |
+| 17 | Quit Steam from its own menu in both windows | After the second, `splitsteam play` ends by itself, and `podman ps` is empty | |
 
 Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
 to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1
