@@ -1,16 +1,19 @@
 #!/bin/bash
 # Build the files of a release. Usage: scripts/package.sh [SOURCE] [OUTPUT]
 #
-# IMAGE       the player image, pinned by digest: ghcr.io/x/y@sha256:...
-# IMAGE_SIZE  its download size in bytes
+# scripts/image.sh prints both of these:
+# IMAGE         the player image, pinned by digest: ghcr.io/x/y@sha256:...
+# IMAGE_LAYERS  its layers and their download sizes: sha256:...:123,sha256:...:45
 set -euo pipefail
 
 source=$(realpath "${1:-.}")
 output=${2:-dist}
 : "${IMAGE:?set it to the player image, as name@sha256:digest}"
-: "${IMAGE_SIZE:?set it to the download size of the image in bytes}"
+: "${IMAGE_LAYERS:?set it to the layers of the image, as sha256:digest:size,...}"
 [[ $IMAGE =~ ^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]] || { echo "bad IMAGE: $IMAGE" >&2; exit 1; }
-[[ $IMAGE_SIZE =~ ^[0-9]+$ ]] || { echo "bad IMAGE_SIZE: $IMAGE_SIZE" >&2; exit 1; }
+[[ $IMAGE_LAYERS, =~ ^(sha256:[0-9a-f]{64}:[0-9]+,)+$ ]] ||
+    { echo "bad IMAGE_LAYERS: $IMAGE_LAYERS" >&2; exit 1; }
+image_size=$(tr , '\n' <<< "$IMAGE_LAYERS" | awk -F: '{ sum += $3 } END { printf "%.0f", sum }')
 
 version=$(< "$source/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad VERSION: $version" >&2; exit 1; }
@@ -34,7 +37,8 @@ chmod -R u=rwX,go=rX "$work/$name"
 {
     echo "version=$version"
     echo "image=$IMAGE"
-    echo "image_size=$IMAGE_SIZE"
+    echo "image_size=$image_size"
+    echo "image_layers=$IMAGE_LAYERS"
     # Changes only when the root service does, so most updates need no sudo.
     echo "broker_id=$(cd "$source/broker" && cat broker.py splitsteam-broker.socket.in \
         splitsteam-broker.service.in | sha256sum | cut -d' ' -f1)"

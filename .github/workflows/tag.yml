@@ -30,7 +30,8 @@ jobs:
       - name: Check
         run: |
           make -j4 --output-sync check
-          IMAGE=dry-run@sha256:$(printf '0%.0s' {1..64}) IMAGE_SIZE=0 make package
+          digest=sha256:$(printf '0%.0s' {1..64})
+          IMAGE=dry-run@$digest IMAGE_LAYERS=$digest:0 make package
 
       - name: Push the tag
         run: |

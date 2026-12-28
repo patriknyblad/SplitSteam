@@ -13,6 +13,6 @@ lint:
 $(TESTS):
 	python3 -W error $@ --buffer
 
-# Needs IMAGE and IMAGE_SIZE; see scripts/package.sh.
+# Needs IMAGE and IMAGE_LAYERS; see scripts/package.sh.
 package:
 	scripts/package.sh . dist

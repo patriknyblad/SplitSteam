@@ -36,7 +36,10 @@ jobs:
           fi
       - name: Build the image
         if: steps.changed.outputs.yes
-        run: podman build -t player container
+        run: |
+          base=ghcr.io/${GITHUB_REPOSITORY,,}:base-$(git rev-parse HEAD:container/base)
+          podman pull --quiet "$base" || podman build -t "$base" container/base
+          podman build --build-arg "BASE=$base" -t player container
       - name: Check what's inside
         if: steps.changed.outputs.yes
         run: |
