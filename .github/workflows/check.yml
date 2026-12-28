@@ -52,3 +52,17 @@ jobs:
             for flag in --backend --output-width --nested-refresh --borderless --steam; do
               grep -m1 -e "$flag" <<< "$help"
             done'
+      - name: Does "Shut down" quit Steam?
+        if: steps.changed.outputs.yes
+        run: |
+          podman run --rm player bash -c '
+            set -e
+            mkdir /tmp/bin
+            printf "#!/bin/bash\necho \"\$@\" > /tmp/called\n" > /tmp/bin/steam
+            chmod +x /tmp/bin/steam
+            PATH=/tmp/bin:$PATH power-menu.sh
+            sleep 1
+            dbus-send --system --print-reply --dest=org.freedesktop.login1 \
+              /org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true || true
+            sleep 1
+            grep -x -e -shutdown /tmp/called'

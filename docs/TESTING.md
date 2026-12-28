@@ -24,6 +24,9 @@ installer's logic and the broker's logic, not anything below.
 | 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | |
 | 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | Pass, 2026-12-28, 0.1.2 |
 | 17 | Quit Steam from its own menu in both windows | After the second, `splitsteam play` ends by itself, and `podman ps` is empty | Fail, 2026-12-28, 0.1.2. The menu only has "Shut down", which leaves a black screen. `podman exec splitsteam-p1 steam -shutdown`, and the same for p2, does end everything properly |
+| 26 | From 0.1.3: choose "Shut down" in player 1's Steam menu | Player 1's window closes within 30 seconds. Player 2 keeps playing, and the PC stays on | |
+| 27 | Then the same for player 2 | `splitsteam play` ends by itself, and `podman ps` is empty | |
+| 28 | The same as 26, with "Restart" | Player 1's window closes, and the PC doesn't restart | |
 
 Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
 to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1

@@ -33,6 +33,9 @@ The players share your main screen, player 1 on the left. To put player 1 on top
 instead, run `splitsteam play --layout top-bottom`. If you switch to another
 window, the players' windows go behind it until you click one of them.
 
+To stop, choose "Shut down" in your Steam menu. It only closes that player, never
+the PC. When both players have shut down, splitsteam exits.
+
 | Command | |
 |---|---|
 | `splitsteam play` | start a session |

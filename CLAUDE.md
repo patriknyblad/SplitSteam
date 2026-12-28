@@ -54,6 +54,12 @@ are in `docs/TESTING.md`.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
   keep players apart. They are not a security boundary.
 
+## Shut down
+
+- Steam's power menu asks `login1` on the system bus to turn the PC off. Each
+  container has a private bus, where `container/power-menu.sh` listens for that and
+  quits Steam. Never mount the host's system bus into a container.
+
 ## Windows
 
 - Both windows are called "gamescope". `kwin/tile.js` tells them apart by process

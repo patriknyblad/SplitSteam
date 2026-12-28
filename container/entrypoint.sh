@@ -9,6 +9,9 @@ if (( $# )); then
     exec "$@"
 fi
 
+# Playable without it, so never stop here.
+power-menu.sh || echo "splitsteam: \"Shut down\" in Steam's menu won't work"
+
 # Word splitting is intended: GAMESCOPE_ARGS holds several arguments.
 # shellcheck disable=SC2086
 exec dbus-run-session -- \

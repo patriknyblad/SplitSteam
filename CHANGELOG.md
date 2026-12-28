@@ -3,6 +3,11 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.3
+
+- "Shut down" and "Restart" in a player's Steam menu now close that player
+- When both players have shut down, splitsteam exits
+
 ## 0.1.2
 
 - Games already installed on this PC show up for both players, without downloading
