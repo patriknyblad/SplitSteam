@@ -3,6 +3,11 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.7
+
+- A join screen: see who has joined, choose how to split the screen, and start
+- It works with only a controller, and explains how to get back out
+
 ## 0.1.6
 
 - The installer asks to add splitsteam to your Steam library. Or run: splitsteam add-to-steam

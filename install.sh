@@ -584,7 +584,7 @@ install_or_update() {
     title ✅ "Done!"
     note "1. Connect both controllers."
     note "2. Start splitsteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
-    note "3. Press a button on one controller, wait two seconds, then on the other."
+    note "3. Press any button on each controller to join, and choose Start."
     note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
     if ! command -v splitsteam >/dev/null; then
         warn "Your PATH doesn't include ~/.local/bin. Open a new terminal, or use"

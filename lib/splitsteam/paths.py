@@ -21,6 +21,10 @@ class Problem(Exception):
     """Something the user should read, without a traceback."""
 
 
+def container(player):
+    return f"splitsteam-{player}"
+
+
 def read_pairs(path):
     """Read a key=value file; ignore blank lines and comments."""
     pairs = {}

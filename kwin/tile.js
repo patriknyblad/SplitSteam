@@ -24,6 +24,11 @@ function isPlayer(window) {
     return Boolean(window) && window.pid in config.players;
 }
 
+// container/join-screen.py, which stays in front until both players have a window.
+function isJoinScreen(window) {
+    return window.caption === "splitsteam" && window.fullScreen;
+}
+
 function playerWindows() {
     return workspace.windowList().filter(isPlayer);
 }
@@ -64,7 +69,7 @@ function stack(active) {
 // moves the focus just before it removes the window. If you had switched to another
 // window yourself, longer ago, then you stay there.
 function removed(window) {
-    const closing = window === current
+    const closing = window === current || isJoinScreen(window)
         || (left && window === left.window && Date.now() - left.time < 500);
     const other = playerWindows().find(each => each !== window);
     if (closing && other) {

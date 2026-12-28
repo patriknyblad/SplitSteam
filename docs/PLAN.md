@@ -339,7 +339,7 @@ This is the biggest risk. Do not start Phase 3 until it passes.
 
 ### Phase 3: Game Mode
 
-- Nested KWin, the join screen and full cleanup. The tiling script from Phase 1,
+- Nested KWin, the join screen (in 0.1.7) and full cleanup. The tiling script from Phase 1,
   `kwin/tile.js`, should work there too.
 - Add the Steam library step to the installer, with artwork.
 - Test: launch, join, play, quit normally, choose "Exit game" on the host, press

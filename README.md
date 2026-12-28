@@ -6,8 +6,7 @@ splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
 > **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
-> PC. It works in Desktop Mode and in Game Mode. There is no join screen yet: when you
-> start it from Steam, you see nothing until both players have joined.
+> PC. It works in Desktop Mode and in Game Mode.
 
 ## You need
 
@@ -26,20 +25,21 @@ end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say
 ## Play
 
 1. Connect both controllers.
-2. In Desktop Mode, run `splitsteam play`, and press a button on each controller
-   when asked.
+2. In Desktop Mode, run `splitsteam play`, or start it from Steam as described below.
+3. Press any button on each controller to join. The first one is player 1.
+4. Choose how to split the screen, and then Start. The D-pad, the left stick, a mouse
+   and a keyboard all work. B leaves your place, or ○ on a PlayStation controller.
 
 To start it from Steam instead, let the installer add it to your library, or run
 `splitsteam add-to-steam` while Steam is open. In its properties in Steam, disable
-Steam Input. Then start it, press a button on one controller, wait two seconds, and
-press one on the other.
+Steam Input. This also works in Game Mode.
 
 While you play, Steam on the PC can't use the players' controllers. It gets them
 back when splitsteam exits.
 
-The players share your main screen, player 1 on the left. To put player 1 on top
-instead, run `splitsteam play --layout top-bottom`. If you switch to another
-window, the players' windows go behind it until you click one of them.
+The players share your main screen, player 1 on the left or on top. splitsteam
+remembers your last choice. If you switch to another window, the players' windows go
+behind it until you click one of them.
 
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never
 the PC. When both players have shut down, splitsteam exits.
@@ -50,7 +50,7 @@ the PC. When both players have shut down, splitsteam exits.
 | `splitsteam stop` | end it |
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
-| `splitsteam logs p1` | show a log: `play`, `p1`, `p2`, `kwin`, `broker` or `install` |
+| `splitsteam logs p1` | show a log: `play`, `join`, `p1`, `p2`, `kwin`, `broker` or `install` |
 | `splitsteam add-to-steam` | add it to your Steam library |
 | `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |

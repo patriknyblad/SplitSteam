@@ -17,18 +17,20 @@ from ctypes import CFUNCTYPE, POINTER, c_bool, c_char_p, c_int, c_uint, c_void_p
 PLAYERS = ("p1", "p2")
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
-LINES_ON_SCREEN = 48  # the size of all text follows from this
+LINES_ON_SCREEN = 41  # the size of all text follows from this
 
 INFO = {
     "What happens next": (
         "Each player gets their own Steam, in their own half of the screen.",
-        "Your controller only controls your own half.",
+        "Your controller only controls your own half. Steam on this PC can't use it "
+        "until you're done.",
         "The first time, log in with your own Steam account. "
         "Starting then takes a few minutes."),
     "How to stop": (
         "Open the Steam menu in your half, and choose “Shut down”.",
         "That only closes your half. The PC stays on, and the other player keeps playing.",
-        "When both players have shut down, you are back where you started."),
+        "When both players have shut down, you are back on this PC, and so are the "
+        "controllers."),
 }
 
 CSS = """
@@ -36,7 +38,7 @@ CSS = """
 window { color: #f2f4f8; font-size: %(size)dpx; }
 window.side-by-side { background: linear-gradient(to right, #10283c 50%%, #38211a 50%%); }
 window.top-bottom { background: linear-gradient(to bottom, #10283c 50%%, #38211a 50%%); }
-.page { margin: 2.2em 5em; }
+.page { margin: 1.5em 4em; }
 .title { font-size: 2.6em; font-weight: 800; letter-spacing: -0.02em; }
 .tagline { font-size: 1.15em; color: #c3cad6; }
 .panel { background: rgba(8, 11, 17, 0.72); border-radius: 0.8em; padding: 1.1em 1.4em; }
@@ -56,7 +58,7 @@ button { background: rgba(8, 11, 17, 0.72); color: #f2f4f8; border-radius: 0.6em
          text-shadow: none; outline: none; font-weight: 700; }
 button:hover { background: rgba(40, 48, 62, 0.9); }
 button.chosen { background: #f2f4f8; color: #10151d; }
-button.focused { box-shadow: 0 0 0 0.2em #10151d, 0 0 0 0.42em #ffffff; }
+button.focused { outline: 0.22em solid #ffffff; outline-offset: 0.2em; }
 button.start { background: #35b558; color: #06210e; font-size: 1.25em; }
 button.start.blocked { background: rgba(8, 11, 17, 0.72); color: #8b94a3; }
 .half { background: currentColor; border-radius: 0.12em; opacity: 0.9; }
@@ -84,6 +86,7 @@ def load():
             "gtk_style_context_add_provider_for_display": (None, p, p, c_uint),
             "gtk_widget_add_css_class": (None, p, s), "gtk_widget_add_controller": (None, p, p),
             "gtk_widget_remove_css_class": (None, p, s), "gtk_label_set_text": (None, p, s),
+            "gtk_widget_set_visible": (None, p, i),
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
             "gtk_window_fullscreen_on_monitor": (None, p, p), "gtk_window_present": (None, p),
             "gdk_display_get_default": (p,), "gdk_display_get_monitors": (p, p),
@@ -152,8 +155,9 @@ def interface(size):
         slot = box([label("number", text=player.upper()), words], spacing=size,
                    classes=f"panel slot {player}")
         slots.append(slot.replace('class="GtkBox"', f'class="GtkBox" id="{player}"', 1))
-    info = [box([label("heading", text=title), *(label("info", text=f"•  {line}")
-                                                 for line in lines)],
+    info = [box([label("heading", text=title), *(
+        box([label("info", text="•", more='<property name="yalign">0</property>'),
+             label("info", text=line, more='<property name="hexpand">1</property>')], spacing=size // 2) for line in lines)],
                 vertical=True, spacing=size // 4, classes="panel")
             for title, lines in INFO.items()]
     layouts = box([
@@ -167,8 +171,8 @@ def interface(size):
     ], spacing=size, more='<property name="halign">center</property>')
     page = box([
         box([label("title", text="splitsteam"),
-             label("tagline", text="Two players, one PC. Each with their own Steam, games and "
-                   "controller, side by side on one screen.")], vertical=True),
+             label("tagline", text="Two players, one PC, one screen. Each with their own Steam, "
+                   "their own games and their own controller.")], vertical=True),
         box(slots, spacing=size, more=equal),
         layouts,
         box(info, spacing=size, more=equal),
@@ -198,7 +202,7 @@ def hint(state):
         return "The first start takes a few minutes. This screen closes by itself."
     if not state["joined"]:
         return "Mouse and keyboard work too: arrow keys, Enter, and Escape to exit"
-    return f"D-pad: choose   ·   {state['confirm']}: confirm"
+    return f"D-pad or left stick: choose   ·   {state['confirm']}: confirm"
 
 
 # --- The window -------------------------------------------------------------
@@ -287,6 +291,7 @@ class Window:
             self.style(name, chosen and "chosen", chosen and focus == "layout" and "focused")
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
+        gtk.gtk_widget_set_visible(self.get("exit"), not state["starting"])
         self.text("start-text", "Starting…" if state["starting"] else
                   "Start" if state["ready"] else "Start (both players join first)")
         self.text("hint", hint(state))
