@@ -10,13 +10,14 @@ import time
 import uuid
 from pathlib import Path
 
-from . import games, lobby, paths, tiling
+from . import games, lobby, paths, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
 NETWORK = "splitsteam"
 REVEAL_SECONDS = 2  # from a player's process to a picture
 STOP_SECONDS = 15  # Steam needs a moment to save its state
+NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
 HOST_STEAM_VARIABLES = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")
 
 
@@ -104,7 +105,7 @@ def session_lock():
         lock.write(str(os.getpid()))
         lock.flush()
         try:
-            yield
+            yield lock
         finally:
             lock.truncate(0)
 
@@ -242,23 +243,24 @@ def interrupt(number, _frame):
     raise SystemExit(128 + number)
 
 
-def choose(broker, image, settings, screen, say):
+def choose(broker, image, settings, screen, updater, say):
     """Let the players join and choose the layout. Return the join screen, or None.
 
-    None means that they left it. Changes settings["layout"].
+    None means that they left it, or updated. Changes settings["layout"].
     """
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
     window = lobby.Window(lobby.podman_args(image, wayland, screen), paths.STATE / "join.log")
     try:
         window.wait_until_ready()
         room = lobby.Lobby(settings["layout"])
-        start = lobby.run(broker, window, room, say)
+        action = lobby.run(broker, window, room, updater, say)
     except BaseException:
         window.close()
         raise
     settings["layout"] = room.layout
-    if start:
+    if action != "exit":
         lobby.remember_layout(room.layout)
+    if action == "start":
         return window
     window.close()
     return None
@@ -271,7 +273,8 @@ def play(say, layout=None):
     settings["layout"] = layout or lobby.last_layout() or settings["layout"]
     clean_environ(os.environ)
     check_ready(image)
-    with session_lock():
+    notice = os.environ.pop(NOTICE_VARIABLE, None)
+    with session_lock() as lock:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, interrupt)
         try:
@@ -282,16 +285,21 @@ def play(say, layout=None):
         with contextlib.closing(BrokerClient()) as broker:
             broker.ask("start")
             window = None
+            updater = update.Updater(lock, notice)
             try:
-                window = choose(broker, image, settings, screen, say)
-                if not window:
+                window = choose(broker, image, settings, screen, updater, say)
+                if updater.restart is not None:
+                    say("   Starting again after the update")
+                elif not window:
                     say("   Nobody started")
                     return 0
             except lobby.NoWindow as problem:  # we can do without
                 say(f"   ⚠️  {problem}")
                 join(broker, say)
             try:
-                codes = run_players(broker, image, settings, screen, say, window)
+                codes = {}
+                if updater.restart is None:
+                    codes = run_players(broker, image, settings, screen, say, window)
             finally:
                 if window:
                     window.close()
@@ -299,7 +307,16 @@ def play(say, layout=None):
         if failed:
             raise Problem(f"{' and '.join(failed)} ended with an error. "
                           f"See: splitsteam logs {failed[0]}")
+    if updater.restart is not None:
+        become_current(updater.restart, layout)
     return 0
+
+
+def become_current(notice, layout):
+    """Replace this process with the splitsteam that is installed now."""
+    command = [str(paths.DATA / "current/bin/splitsteam"), "play"]
+    os.environ[NOTICE_VARIABLE] = notice
+    os.execv(command[0], command + (["--layout", layout] if layout else []))
 
 
 def run_players(broker, image, settings, screen, say, window):

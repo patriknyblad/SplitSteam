@@ -10,12 +10,9 @@ import time
 import traceback
 from pathlib import Path
 
-from . import inputs, library, nested, paths, session, tiling
+from . import inputs, library, nested, paths, session, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
-
-
-RELEASES_URL = "https://github.com/patriknyblad/splitsteam"
 
 
 def say(text):
@@ -132,15 +129,9 @@ def cmd_add_to_steam(args):
 
 def cmd_update(args):
     """The same as the one-liner in README.md: run the newest installer."""
-    # Another address is for the tests only, as in install.sh.
-    base = os.environ.get("SPLITSTEAM_BASE_URL", RELEASES_URL)
-    protocol = "=https" if base == RELEASES_URL else "=https,http,file"
     with tempfile.TemporaryFile() as script:
         try:
-            done = subprocess.run(
-                ["curl", "-fsSL", "--proto", protocol, "--retry", "3",
-                 "--connect-timeout", "20", f"{base}/releases/latest/download/install.sh"],
-                check=False, stdout=script)
+            done = subprocess.run(update.curl("install.sh"), check=False, stdout=script)
         except FileNotFoundError:
             raise Problem("curl is missing. Run: splitsteam doctor") from None
         if done.returncode:
@@ -185,9 +176,9 @@ def parser():
     add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     add.set_defaults(run=cmd_add_to_steam)
-    update = commands.add_parser("update", help="install the newest version")
-    update.add_argument("--yes", action="store_true", help="don't ask")
-    update.set_defaults(run=cmd_update)
+    updating = commands.add_parser("update", help="install the newest version")
+    updating.add_argument("--yes", action="store_true", help="don't ask")
+    updating.set_defaults(run=cmd_update)
     rollback = commands.add_parser("rollback", help="go back to the previous version")
     rollback.add_argument("--yes", action="store_true", help="don't ask")
     rollback.set_defaults(run=cmd_rollback)

@@ -14,6 +14,7 @@ import subprocess
 import time
 
 from . import inputs, paths
+from .client import BrokerGone
 from .paths import PLAYERS, Problem
 from .tiling import LAYOUTS
 
@@ -72,10 +73,15 @@ class Lobby:
         self.layout = layout
 
     def move(self, direction):
-        """Two rows: the layouts, and below them Start and Exit."""
-        if self.focus == "layout":
+        """Three rows: updates, the layouts, and below them Start and Exit."""
+        if self.focus == "update":
+            if direction == "down":
+                self.focus = "layout"
+        elif self.focus == "layout":
             if direction in ("left", "right"):
                 self.layout = LAYOUTS[direction == "right"]
+            elif direction == "up":
+                self.focus = "update"
             elif direction == "down":
                 self.focus = "start" if self.ready else "exit"
         elif direction == "up":
@@ -88,7 +94,7 @@ class Lobby:
     def press(self, button, now, player=None):
         """Handle a button, or a key without a player.
 
-        Returns "start", "exit" or "leave" if that has to happen now.
+        Returns "start", "exit", "update" or "leave" if that has to happen now.
         """
         if button in MOVES:
             self.move(button)
@@ -100,7 +106,7 @@ class Lobby:
             if self.focus == "layout":
                 if self.ready:
                     self.focus = "start"
-            elif self.focus == "exit" or self.ready:
+            elif self.focus in ("exit", "update") or self.ready:
                 return self.focus
         return None
 
@@ -195,6 +201,7 @@ class Pads:
 def podman_args(image, wayland, screen):
     """No network, no home, no devices: it only draws."""
     return ["podman", "run", "--rm", "--replace", "--init", "--interactive", "--pull=never",
+            "--log-driver", "none",  # a password can pass through its output
             "--name", CONTAINER, "--network", "none",
             "--userns", "keep-id:uid=1000,gid=1000",
             "--security-opt", "label=disable",
@@ -266,60 +273,86 @@ class Window:
         self.process.stdout.close()
 
 
-def run(broker, window, lobby, say):
-    """Let both players join and choose. Return True to start, and False to exit."""
+def run(broker, window, lobby, updater, say):
+    """Let both players join and choose. Return "start", "exit" or "restart"."""
     pads = Pads()
     waiting = None  # the player whose press the broker waits for
+    gone = False    # an update replaces the broker
+
+    def show():
+        window.show({**lobby.state(), "update": updater.label, "dialog": updater.dialog()})
 
     def leave(player):
         nonlocal waiting
         lobby.left(player)
-        window.show(lobby.state())  # the next step takes a second
+        show()  # the next step takes a second
         say(f"   {player} left")
         # Asking again gives the controller back, and waits for a new press.
         broker.ask("assign", player=player)
         waiting = player
 
+    def events():
+        nonlocal gone
+        try:
+            while not gone and (event := broker.event(timeout=0)):
+                yield event
+        except BrokerGone:
+            if not updater.working:
+                raise
+            gone = True
+
+    def act(word, player=None):
+        """Do what a press asks for. Return how to continue, or None to stay here."""
+        now = time.monotonic()
+        if updater.dialog():
+            if not player or now >= lobby.calm_until:
+                updater.press(word)
+            return None
+        if word in LAYOUTS:
+            lobby.choose(word)
+            return None
+        direct = word in ("start", "exit", "update") and (word != "start" or lobby.ready)
+        action = word if direct else lobby.press(word, now, player)
+        if action == "leave":
+            leave(player)
+        elif action == "update":
+            updater.check()
+        else:
+            return action
+        return None
+
     try:
         while True:
-            if lobby.free() and waiting != lobby.free():
+            if not gone and lobby.free() and waiting != lobby.free():
                 waiting = lobby.free()
                 broker.ask("assign", player=waiting)
             pads.scan()
-            window.show(lobby.state())
-            select.select([broker.sock, window, *pads.open.values()], [], [],
-                          0 if broker.events else inputs.SCAN_SECONDS)
-            now = time.monotonic()
-            while event := broker.event(timeout=0):
+            show()
+            select.select([*([] if gone else [broker.sock]), window, *pads.open.values(),
+                           *updater.files()], [], [], 0 if broker.events else inputs.SCAN_SECONDS)
+            for event in events():
                 player = event["player"]
                 if event["event"] == "joined":
                     waiting = None
-                    lobby.joined(player, event["name"], now)
+                    lobby.joined(player, event["name"], time.monotonic())
                     say(f"🎮 {player}: {event['name']}")
                 elif event.get("kind") == "physical":
                     lobby.connection(player, event["event"] == "connected")
-            todo = []
-            for player, word in pads.read():
-                if player in lobby.pads:
-                    action = lobby.press(word, now, player)
-                    if action == "leave":
-                        leave(player)
-                    todo.append(action)
-            for word in window.words():
-                if word in LAYOUTS:
-                    lobby.choose(word)
-                elif word == "exit" or (word == "start" and lobby.ready):
-                    todo.append(word)
-                else:
-                    todo.append(lobby.press(word, now))
-            if "exit" in todo:
-                return False
-            if "start" in todo:
-                lobby.starting = True
-                window.show(lobby.state())
-                return True
+            updater.step()
+            if gone and not updater.working and updater.restart is None:
+                updater.restart = updater.text  # it failed, and we need the new broker
+            if updater.restart is not None:
+                show()
+                return "restart"
+            for player, word in [*pads.read(), *((None, word) for word in window.words())]:
+                action = act(word, player) if player is None or player in lobby.pads else None
+                if action:
+                    lobby.starting = action == "start"
+                    show()
+                    return action
     finally:
         pads.close()
+        updater.close()
 
 
 def last_layout():

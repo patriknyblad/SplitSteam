@@ -22,6 +22,7 @@ STUBS = {
     "sudo": '''
 [ -z "$FAIL_SUDO" ] || exit 1
 echo "sudo $*" >> "$CALLS"
+[ "$1" != -A ] || { shift; "$SUDO_ASKPASS" "password" >> "$CALLS" || exit 1; }
 [ "$1" = -v ] || exec "$@"''',
     "podman": '''
 echo "podman $*" >> "$CALLS"
@@ -146,12 +147,13 @@ class InstallerTest(unittest.TestCase):
         (latest / "download").unlink(missing_ok=True)
         (latest / "download").symlink_to(f"../download/v{version}")
 
-    def run_script(self, *flags, status=0, **env):
+    def run_script(self, *flags, status=0, pass_fds=(), **env):
         """Pipe the script to bash without a terminal, like curl | bash."""
         done = subprocess.run(["bash", "-s", "--", *flags],
                               input=(REPO / "install.sh").read_bytes(),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              env={**self.env, **env}, start_new_session=True, timeout=60)
+                              env={**self.env, **env}, start_new_session=True, timeout=60,
+                              pass_fds=pass_fds)
         output = done.stdout.decode()
         self.assertEqual(done.returncode, status, output)
         return output
@@ -466,6 +468,33 @@ class InstallerTest(unittest.TestCase):
             for flag in ("--yes", "--rollback", "--uninstall"):
                 self.assertIn("is running", self.run_script("--yes", flag, status=1))
             self.assertEqual(lock.read_text(), "123")
+
+    def test_update_from_a_session(self):
+        """The join screen lends its lock, and gives sudo a program that asks."""
+        self.run_script("--yes")
+        self.publish("0.4.0")
+        self.clear_calls()
+        askpass = self.top / "askpass"
+        askpass.write_text("#!/bin/sh\necho asked\n")
+        askpass.chmod(0o755)
+        lock = self.home / ".local/state/splitsteam/lock"
+        leaked = self.top / "leaked"
+        with open(lock, "w") as file, open(self.top / "other", "w") as other:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            file.write("123")
+            file.flush()
+            # Not the lock, so it's no way around it.
+            self.assertIn("is running", self.run_script(
+                "--yes", status=1, pass_fds=[other.fileno()],
+                SPLITSTEAM_LOCK_FD=str(other.fileno())))
+            self.run_script("--yes", pass_fds=[file.fileno()], LEFTOVER=str(leaked),
+                            SPLITSTEAM_LOCK_FD=str(file.fileno()), SUDO_ASKPASS=str(askpass))
+            self.assertEqual(lock.read_text(), "123")
+            with open(lock) as third, self.assertRaises(BlockingIOError):  # still ours
+                fcntl.flock(third, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        self.assertEqual(self.installed(), "0.4.0")
+        self.assertIn("asked", self.calls.read_text())
+        self.assertFalse(leaked.exists())
 
     def test_podman_does_not_inherit_the_lock(self):
         """Its leftover process would block every later install and session."""

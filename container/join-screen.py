@@ -17,6 +17,12 @@ from ctypes import CFUNCTYPE, POINTER, c_bool, c_char_p, c_int, c_uint, c_void_p
 PLAYERS = ("p1", "p2")
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
+# While a password is typed, every other key is a character.
+TYPING = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
+          0xff0d: "enter", 0xff8d: "enter", 0xff1b: "escape", 0xff08: "erase"}
+KEYBOARD = (10, 10, 10, 10, 4, 4)  # keys in each row, as lib/splitsteam/update.py sends them
+BUTTONS = 2  # in a dialog
+PR_SET_DUMPABLE = 4  # from linux/prctl.h
 LINES_ON_SCREEN = 41  # the size of all text follows from this
 
 INFO = {
@@ -65,6 +71,10 @@ button.start.blocked { background: rgba(8, 11, 17, 0.72); color: #8b94a3; }
 .half.second { opacity: 0.45; }
 .wide .half { min-width: 0.85em; min-height: 1.1em; }
 .tall .half { min-width: 1.85em; min-height: 0.47em; }
+.dialog-text { font-size: 1.15em; color: #dfe4ec; }
+.field { font-size: 1.8em; font-weight: 700; background: #05070b; border-radius: 0.4em;
+         border: 0.08em solid #5b6473; padding: 0.2em 0.6em; }
+button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }
 """
 
@@ -87,6 +97,7 @@ def load():
             "gtk_widget_add_css_class": (None, p, s), "gtk_widget_add_controller": (None, p, p),
             "gtk_widget_remove_css_class": (None, p, s), "gtk_label_set_text": (None, p, s),
             "gtk_widget_set_visible": (None, p, i),
+            "gdk_keyval_to_unicode": (c_uint, c_uint),
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
             "gtk_window_fullscreen_on_monitor": (None, p, p), "gtk_window_present": (None, p),
             "gdk_display_get_default": (p,), "gdk_display_get_monitors": (p, p),
@@ -131,8 +142,9 @@ def box(children, vertical=False, spacing=0, classes="", more=""):
             f'{"".join(children)}</object></child>')
 
 
-def button(name, classes, children, size):
-    return (f'<child><object class="GtkButton" id="{name}"><property name="focusable">0</property>'
+def button(name, classes, children, size, more=""):
+    return (f'<child><object class="GtkButton" id="{name}">{more}'
+            '<property name="focusable">0</property>'
             f'{style(classes)}<child><object class="GtkBox"><property name="halign">center'
             f'</property><property name="spacing">{size // 2}</property>{"".join(children)}'
             '</object></child></object></child>')
@@ -157,7 +169,8 @@ def interface(size):
         slots.append(slot.replace('class="GtkBox"', f'class="GtkBox" id="{player}"', 1))
     info = [box([label("heading", text=title), *(
         box([label("info", text="•", more='<property name="yalign">0</property>'),
-             label("info", text=line, more='<property name="hexpand">1</property>')], spacing=size // 2) for line in lines)],
+             label("info", text=line, more='<property name="hexpand">1</property>')],
+            spacing=size // 2) for line in lines)],
                 vertical=True, spacing=size // 4, classes="panel")
             for title, lines in INFO.items()]
     layouts = box([
@@ -170,7 +183,9 @@ def interface(size):
         button("exit", "", [label("", text="Exit")], size),
     ], spacing=size, more='<property name="halign">center</property>')
     page = box([
-        box([label("title", text="splitsteam"),
+        box([box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
+                  button("update", "", [label("", "update-text")], size,
+                         '<property name="valign">center</property>')]),
              label("tagline", text="Two players, one PC, one screen. Each with their own Steam, "
                    "their own games and their own controller.")], vertical=True),
         box(slots, spacing=size, more=equal),
@@ -179,10 +194,33 @@ def interface(size):
         actions,
         label("hint", "hint", more='<property name="halign">center</property>'),
     ], vertical=True, spacing=round(size * 1.1), classes="page",
-        more='<property name="valign">center</property>')
+        more='<property name="valign">center</property><property name="vexpand">1</property>')
+    page = page.replace('class="GtkBox"', 'class="GtkBox" id="page"', 1)
     return ('<interface><object class="GtkWindow" id="window">'
             '<property name="title">splitsteam</property>'
-            f'<property name="decorated">0</property>{page}</object></interface>')
+            f'<property name="decorated">0</property>{box([page, dialog(size)], vertical=True)}'
+            '</object></interface>')
+
+
+def dialog(size):
+    """The page that replaces the join screen for updates. It has a keyboard."""
+    equal = '<property name="homogeneous">1</property>'
+    rows = [box([button(f"key-{row}-{column}", "key",
+                        [label("", f"key-{row}-{column}-text")], size)
+                 for column in range(count)], spacing=size // 3, more=equal)
+            for row, count in enumerate(KEYBOARD)]
+    keys = box([label("field", "field"), *rows], vertical=True, spacing=size // 3)
+    buttons = box([button(f"button-{number}", "", [label("", f"button-{number}-text")], size)
+                   for number in range(BUTTONS)], spacing=size,
+                  more='<property name="halign">center</property>')
+    page = box([
+        label("title", "dialog-title"), label("dialog-text", "dialog-text"),
+        keys.replace('class="GtkBox"', 'class="GtkBox" id="keyboard"', 1),
+        buttons, label("hint", "dialog-hint", more='<property name="halign">center</property>'),
+    ], vertical=True, spacing=size, classes="page",
+        more='<property name="valign">center</property><property name="vexpand">1</property>'
+             '<property name="visible">0</property>')
+    return page.replace('class="GtkBox"', 'class="GtkBox" id="dialog"', 1)
 
 
 def describe(slot):
@@ -198,6 +236,8 @@ def describe(slot):
 
 
 def hint(state):
+    if state["dialog"] and state["dialog"]["keys"]:
+        return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
     if not state["joined"]:
@@ -238,9 +278,14 @@ class Window:
         self.window = self.get("window")
         self.classes = {}  # widget -> the changing classes it has now
 
-        for name in ("side-by-side", "top-bottom", "start", "exit"):
+        self.typing = False
+        words = {name: name for name in ("side-by-side", "top-bottom", "start", "exit", "update")}
+        words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
+        words |= {f"key-{row}-{column}": f"click {row} {column}"
+                  for row, count in enumerate(KEYBOARD) for column in range(count)}
+        for name, word in words.items():
             self.connect(self.get(name), "clicked", CFUNCTYPE(None, c_void_p, c_void_p),
-                         lambda _button, _data, name=name: tell(name))
+                         lambda _button, _data, word=word: tell(word))
         keys = gtk.gtk_event_controller_key_new()
         gtk.gtk_widget_add_controller(self.window, keys)
         self.connect(keys, "key-pressed",
@@ -260,11 +305,15 @@ class Window:
         self.callbacks.append(callback)
         gobject.g_signal_connect_data(thing, event.encode(), callback, None, None, 0)
 
-    @staticmethod
-    def key(_controller, value, _code, _modifiers, _data):
-        if value in KEYS:
-            tell(KEYS[value])
-        return value in KEYS
+    def key(self, _controller, value, _code, _modifiers, _data):
+        character = gtk.gdk_keyval_to_unicode(value)
+        if self.typing and value not in TYPING and character >= 32:
+            tell(f"type {character}")
+            return 1
+        word = (TYPING if self.typing else KEYS).get(value)
+        if word:
+            tell(word)
+        return word is not None
 
     def text(self, name, text):
         gtk.gtk_label_set_text(self.get(name), text.encode())
@@ -277,7 +326,33 @@ class Window:
         for new in self.classes[name]:
             gtk.gtk_widget_add_css_class(widget, new.encode())
 
+    def visible(self, name, shown):
+        gtk.gtk_widget_set_visible(self.get(name), bool(shown))
+
+    def show_dialog(self, dialog):
+        """Show what lib/splitsteam/update.py describes."""
+        self.text("dialog-title", dialog["title"])
+        self.text("dialog-text", dialog["text"])
+        self.text("field", dialog["field"] or " ")
+        self.visible("keyboard", dialog["keys"])
+        for row, keys in enumerate(dialog["keys"]):
+            for column, key in enumerate(keys):
+                self.text(f"key-{row}-{column}-text", key)
+                self.style(f"key-{row}-{column}", dialog["at"] == [row, column] and "chosen")
+        for number in range(BUTTONS):
+            shown = number < len(dialog["buttons"])
+            self.visible(f"button-{number}", shown)
+            self.text(f"button-{number}-text", dialog["buttons"][number] if shown else "")
+            self.style(f"button-{number}", number == dialog["focus"] and "focused")
+
     def show(self, state):
+        self.visible("dialog", state["dialog"])
+        self.visible("page", not state["dialog"])
+        self.typing = bool(state["dialog"] and state["dialog"]["keys"])
+        if state["dialog"]:
+            self.show_dialog(state["dialog"])
+        self.text("dialog-hint", hint(state))
+        self.text("update-text", state["update"])
         for player in PLAYERS:
             slot = state["slots"][player]
             status, detail = describe(slot)
@@ -291,13 +366,18 @@ class Window:
             self.style(name, chosen and "chosen", chosen and focus == "layout" and "focused")
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
-        gtk.gtk_widget_set_visible(self.get("exit"), not state["starting"])
+        self.style("update", focus == "update" and "focused")
+        self.visible("exit", not state["starting"])
+        self.visible("update", not state["starting"])
         self.text("start-text", "Starting…" if state["starting"] else
                   "Start" if state["ready"] else "Start (both players join first)")
         self.text("hint", hint(state))
 
 
 def main():
+    # A password can be typed here. Crash dumps are saved to disk, so don't make any.
+    if ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0):
+        sys.exit("can't turn off crash dumps")
     gio = load()
     if "--check" in sys.argv:  # for our tests: is everything here?
         print("ok")

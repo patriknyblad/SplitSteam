@@ -500,6 +500,15 @@ broker_matches() {
         systemctl is-active --quiet splitsteam-broker.socket 2>/dev/null
 }
 
+# The join screen has no terminal, so it gives sudo a program that asks for the password.
+as_root() {
+    if (( ! TTY )) && [[ -n ${SUDO_ASKPASS:-} ]]; then
+        sudo -A "$@"
+    else
+        sudo "$@"
+    fi
+}
+
 # Before downloading: will the new release leave the broker alone?
 broker_unchanged() {
     local id
@@ -512,19 +521,19 @@ broker_unchanged() {
 
 copy_broker() {
     # `install` makes new root-owned files; root never runs code from the home.
-    sudo install -d -m 0755 "$BROKER_DIR" "$UNITS" &&
-        sudo install -m 0755 "$1/broker.py" "$BROKER" &&
-        sudo install -m 0644 "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
-        sudo install -m 0644 "$1/splitsteam-broker.service" "$SERVICE_UNIT" || return 1
+    as_root install -d -m 0755 "$BROKER_DIR" "$UNITS" &&
+        as_root install -m 0755 "$1/broker.py" "$BROKER" &&
+        as_root install -m 0644 "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
+        as_root install -m 0644 "$1/splitsteam-broker.service" "$SERVICE_UNIT" || return 1
     if command -v restorecon >/dev/null; then
         # /usr/local is a symlink on Bazzite.
-        sudo restorecon -R "$(realpath "$BROKER_DIR")" "$SOCKET_UNIT" "$SERVICE_UNIT" ||
+        as_root restorecon -R "$(realpath "$BROKER_DIR")" "$SOCKET_UNIT" "$SERVICE_UNIT" ||
             return 1
     fi
-    sudo systemctl daemon-reload || return 1
+    as_root systemctl daemon-reload || return 1
     # Fails harmlessly on a first install. The next line and the check matter.
-    sudo systemctl stop splitsteam-broker.socket splitsteam-broker.service
-    sudo systemctl enable --now splitsteam-broker.socket && broker_matches "$1"
+    as_root systemctl stop splitsteam-broker.socket splitsteam-broker.service
+    as_root systemctl enable --now splitsteam-broker.socket && broker_matches "$1"
 }
 
 # install_broker RELEASE
@@ -536,7 +545,7 @@ install_broker() {
     fi
     title 🔐 "Installing the controller service"
     note "It gives each player only their own controller. This needs your password."
-    sudo -v 9>&- || die "No permission to install the controller service." \
+    as_root -v 9>&- || die "No permission to install the controller service." \
         "Nothing was switched, so any previous version still works." \
         "again in a terminal, with an account that can use sudo"
     if copy_broker "$TMP/new-broker" >> "$LOG" 2>&1 9>&-; then
@@ -558,12 +567,21 @@ install_broker() {
 
 take_lock() {
     mkdir -p "$STATE" || die "Can't write to $STATE."
-    # Append, so that a running session's process ID survives.
-    exec 9>> "$STATE/lock"
+    local lent=${SPLITSTEAM_LOCK_FD:-}
+    if [[ $lent =~ ^[0-9]+$ && /proc/self/fd/$lent -ef $STATE/lock ]]; then
+        # An update from the join screen: that session holds the lock, and waits.
+        if [[ $lent != 9 ]]; then
+            exec 9>&"$lent" {lent}>&-
+        fi
+    else
+        lent=""
+        # Append, so that a running session's process ID survives.
+        exec 9>> "$STATE/lock"
+    fi
     command -v flock >/dev/null || return 0  # check_dependencies reports it
     flock -n 9 || die "splitsteam is running, or another install is." \
         "Continuing would interrupt your game." "splitsteam stop"
-    : > "$STATE/lock"
+    [[ -n $lent ]] || : > "$STATE/lock"
     # Left over if an install was killed.
     rm -rf "${RELEASES:?}"/.staged.*
 }
@@ -670,14 +688,14 @@ uninstall() {
 uninstall_broker() {
     [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT ]] || return 0
     note "Removing the controller service needs your password."
-    sudo -v 9>&- || die "No permission to remove the controller service." \
+    as_root -v 9>&- || die "No permission to remove the controller service." \
         "Nothing was changed."
     {
-        sudo systemctl disable --now splitsteam-broker.socket
-        sudo systemctl stop splitsteam-broker.service
-        sudo rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
-        sudo rmdir "$BROKER_DIR"
-        sudo systemctl daemon-reload
+        as_root systemctl disable --now splitsteam-broker.socket
+        as_root systemctl stop splitsteam-broker.service
+        as_root rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
+        as_root rmdir "$BROKER_DIR"
+        as_root systemctl daemon-reload
     } >> "$LOG" 2>&1 9>&-
     [[ ! -e $BROKER && ! -e $SOCKET_UNIT && ! -e $SERVICE_UNIT ]] ||
         die "The controller service could not be removed."
@@ -691,7 +709,7 @@ uninstall_images() {
         image=$(field "$file" image)
         ! valid_image "$image" || images+=("$image")
     done
-    podman rm --force --ignore splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
+    podman rm --force --ignore splitsteam-join splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
     podman network rm --force splitsteam >> "$LOG" 2>&1 9>&-
     if (( ${#images[@]} )) && ! podman rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
         warn "Podman could not remove the player image. See: podman images"

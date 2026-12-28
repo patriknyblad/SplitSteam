@@ -34,6 +34,11 @@ To start it from Steam instead, let the installer add it to your library, or run
 `splitsteam add-to-steam` while Steam is open. In its properties in Steam, disable
 Steam Input. This also works in Game Mode.
 
+"Check for updates" on the join screen looks for a new version, and can install it. If
+the controller service changed, it asks for your PC password, like `sudo` does in a
+terminal. The password goes only to `sudo`, and is never saved or logged. Use a real
+keyboard if you can: on the on-screen one, others can see which keys you choose.
+
 While you play, Steam on the PC can't use the players' controllers. It gets them
 back when splitsteam exits.
 
