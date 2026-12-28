@@ -48,5 +48,5 @@ Ctrl+C in the second terminal to see the result.
 | 21 | Ctrl+C in the second terminal | "Every press reached only the player who made it" | Pass, 2026-12-28, 0.1.2, with two DualSense controllers |
 | 22 | Start it again. Turn controller 1 off and on, then press A on it. The same for controller 2 | `lost`, then `has`, for the same player. Presses still reach only that player | Pass, 2026-12-28, 0.1.2 |
 | 23 | Turn both controllers off, then on in the opposite order, and press A on each | Each controller still belongs to the same player | Pass, 2026-12-28, 0.1.2 |
-| 24 | Both players play at the same time, with sound | Both games are heard, and run well | |
+| 24 | Both players play at the same time, with sound | Both games are heard, and run well | Pass, 2026-12-28, 0.1.2 |
 | 25 | Player 1 hosts a LAN game, in a game that both own. Player 2 looks for it | Player 2 sees the game and can join | |
