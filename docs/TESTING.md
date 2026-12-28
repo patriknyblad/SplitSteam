@@ -66,7 +66,7 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 35 | Start it again, and choose "Exit game" in Game Mode, with a keyboard or a controller that no player uses | Both players close, and `podman ps` is empty | |
 | 36 | Start it from Big Picture on the desktop | Both players side by side, on top of Big Picture | Pass, 2026-12-28, 0.1.3 |
 | 37 | There, press the Guide button on each controller | Only that player's menu opens | Fail, 2026-12-28, 0.1.3: the PC's Steam menu covers the players, and only Alt+Tab brings them back. Repeat with 0.1.4. Pass, 2026-12-28, 0.1.4 |
-| 38 | There, choose "Shut down" for the player who pressed something last | The other player keeps the screen | Fail, 2026-12-28, 0.1.3: Big Picture gets the focus. Repeat with 0.1.4 |
+| 38 | There, choose "Shut down" for the player who pressed something last | The other player keeps the screen | Fail, 2026-12-28, 0.1.3: Big Picture gets the focus. Repeat with 0.1.4. Pass, 2026-12-28, 0.1.4 |
 | 39 | From 0.1.4: then "Shut down" for the other player | Big Picture is back, and reacts to both controllers within a few seconds | Fail, 2026-12-28, 0.1.4: the PC's Steam ignores the controllers until they reconnect. Letting go of them in the driver and picking them up again helped, and 0.1.5 does that. Repeat with 0.1.5 |
 | 40 | From 0.1.4: turn a controller off and on while playing | It still only controls its own player, and the PC's Steam ignores it | Pass, 2026-12-28, 0.1.4 |
 
