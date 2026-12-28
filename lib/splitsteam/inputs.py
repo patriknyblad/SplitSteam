@@ -22,6 +22,7 @@ HOST_INPUT = Path("/dev/input")
 SYS_INPUT = Path("/sys/class/input")
 EVENT = struct.Struct("llHHi")
 EV_KEY, EV_ABS = 1, 3
+KEY_A = 30
 BTN_SOUTH = 0x130
 HAT_X, HAT_Y = 0x10, 0x11
 BUTTONS = {0x130: "A", 0x131: "B", 0x133: "X", 0x134: "Y", 0x136: "LB", 0x137: "RB",
@@ -56,9 +57,14 @@ def read(path):
 
 
 def is_gamepad(node):
+    """Virtual keyboards can claim to have every button. Never listen to those."""
     words = read(SYS_INPUT / node / "device/capabilities/key").split()[::-1]
-    index, bit = divmod(BTN_SOUTH, 64)
-    return index < len(words) and bool(int(words[index], 16) >> bit & 1)
+
+    def has(code):
+        index, bit = divmod(code, 64)
+        return index < len(words) and bool(int(words[index], 16) >> bit & 1)
+
+    return has(BTN_SOUTH) and not has(KEY_A)
 
 
 def describe(player, path):
