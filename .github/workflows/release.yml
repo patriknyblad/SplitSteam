@@ -1,13 +1,12 @@
 name: release
 
-# Releases the version in VERSION. Either press "Run workflow" on main, which
-# creates the tag when it publishes, or push a matching tag such as v0.1.0.
+# Releases a tag such as v0.1.0, which must match VERSION. The tag workflow
+# makes the tag and starts this on it, because GitHub doesn't send push events
+# for tags that a workflow pushes.
 on:
-  workflow_dispatch:
   push:
     tags: ["v*"]
-
-concurrency: release
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,27 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Can this be released?
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          fail() { echo "::error::$1"; exit 1; }
-          tag=v$(< VERSION)
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
-            [[ $GITHUB_REF == refs/heads/main ]] || fail "Run this on main, not $GITHUB_REF_NAME."
-            if git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null; then
-              fail "The tag $tag already exists. Raise VERSION first, or re-run that tag's own release run."
-            fi
-          else
-            [[ $GITHUB_REF_NAME == "$tag" ]] || fail "The tag $GITHUB_REF_NAME doesn't match VERSION."
-          fi
-          if gh release view "$tag" > /dev/null 2>&1; then
-            fail "$tag is already released. Raise VERSION first."
-          fi
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-
       - name: Check
-        run: make -j4 --output-sync check
+        run: |
+          [[ $GITHUB_REF == "refs/tags/v$(< VERSION)" ]] ||
+            { echo "::error::$GITHUB_REF isn't the tag for VERSION, v$(< VERSION)"; exit 1; }
+          make -j4 --output-sync check
 
       - name: Build and push the player image
         env:
@@ -47,8 +30,8 @@ jobs:
         run: |
           name=ghcr.io/${GITHUB_REPOSITORY,,}
           podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
-          podman build --pull=always -t "$name:$TAG" container
-          podman push --digestfile digest "$name:$TAG"
+          podman build --pull=always -t "$name:$GITHUB_REF_NAME" container
+          podman push --digestfile digest "$name:$GITHUB_REF_NAME"
           image=$name@$(< digest)
           size=$(skopeo inspect --raw "docker://$image" | jq '[.layers[].size] | add')
           { echo "IMAGE=$image"; echo "IMAGE_SIZE=$size"; } >> "$GITHUB_ENV"
@@ -69,6 +52,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sed -n 's/^note=/- /p' dist/release.txt > notes.md
-          # Creates the tag on this commit, unless it exists already.
-          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
             --title "splitsteam $(< VERSION)" --notes-file notes.md

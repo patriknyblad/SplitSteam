@@ -58,7 +58,7 @@ are in `docs/TESTING.md`.
     make package    # build the release files into dist/
 
 To release: set `VERSION`, add its notes to `CHANGELOG.md`, merge to `main`, and
-press "Run workflow" on the release workflow. Pushing a matching `v*` tag works too.
+run the `tag` workflow there. It only tags; `release` only reacts to tags.
 
 ## Working here
 

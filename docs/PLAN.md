@@ -220,7 +220,7 @@ Example of an update:
     CHANGELOG.md            release notes that the installer shows
     tests/
     docs/PLAN.md  docs/TESTING.md
-    .github/workflows/check.yml  release.yml
+    .github/workflows/check.yml  tag.yml  release.yml
 
 ### On the user's machine
 
@@ -306,9 +306,9 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 ### Phase 1: repo, installer and releases
 
 - Create the repo structure and move the prototype in, renamed to splitsteam.
-- Write `install.sh`, `make check`, `make package` and both workflows. A `v*`
-  tag, or the "Run workflow" button on `main`, builds the image, then publishes
-  the tarball, checksums and `install.sh`.
+- Write `install.sh`, `make check`, `make package` and the workflows. A `v*`
+  tag builds the image, then publishes the tarball, checksums and `install.sh`.
+  A separate workflow makes the tag from `main`.
 - Install the broker as a service. `splitsteam play` runs in Desktop Mode with
   two ordinary windows. Leave out the Steam shortcut for now.
 - Test the installer in CI against a fake home folder and a local release:

@@ -1,0 +1,45 @@
+name: tag
+
+# Press "Run workflow" on main to tag the version in VERSION. Publishing it is
+# the release workflow's job.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # push the tag
+  actions: write   # start the release workflow
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Can this be tagged?
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          tag=v$(< VERSION)
+          [[ $GITHUB_REF == refs/heads/main ]] || fail "Run this on main, not $GITHUB_REF_NAME."
+          if git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null; then
+            fail "The tag $tag already exists. Raise VERSION first."
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      # A tag is hard to take back, so find mistakes first. Packaging with a
+      # made-up image checks VERSION and its notes in the changelog.
+      - name: Check
+        run: |
+          make -j4 --output-sync check
+          IMAGE=dry-run@sha256:$(printf '0%.0s' {1..64}) IMAGE_SIZE=0 make package
+
+      - name: Push the tag
+        run: |
+          git tag "$TAG"
+          git push origin "refs/tags/$TAG"
+
+      - name: Start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release.yml --ref "$TAG" ||
+            { echo "::error::$TAG is tagged, but its release didn't start. Run the release workflow on $TAG."; exit 1; }
