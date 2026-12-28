@@ -1,0 +1,11 @@
+#!/usr/bin/python3 -I
+"""Entry point; the code is in lib/splitsteam."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # an installed release is never changed
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+from splitsteam.cli import main  # noqa: E402
+
+main()

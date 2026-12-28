@@ -1,0 +1,734 @@
+#!/bin/bash
+# splitsteam installer: installs, updates, repairs and uninstalls.
+#
+#   curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
+#
+# Flags go after `bash -s --`. Run with --help to list them.
+#
+# Order matters here. Everything that can fail (downloading, checking, pulling
+# the image, installing the broker) comes before the one atomic step that makes
+# the new version current, so a failure leaves the old version working.
+#
+# Every removal uses ${VAR:?}, which stops the script if the variable is empty.
+set -uo pipefail
+
+if [[ ${HOME:-} != /?*/?* || ! -d $HOME ]]; then
+    echo "HOME isn't set to a normal home folder." >&2
+    exit 1
+fi
+
+REPO_URL=https://github.com/patriknyblad/splitsteam
+# For the tests only: a local release server, and a fake system to install to.
+BASE_URL=${SPLITSTEAM_BASE_URL:-$REPO_URL}
+ROOT=${SPLITSTEAM_TEST_ROOT:-}
+
+DATA=$HOME/.local/share/splitsteam
+RELEASES=$DATA/releases
+CONFIG_DIR=$HOME/.config/splitsteam
+STATE=$HOME/.local/state/splitsteam
+LOG=$STATE/install.log
+COMMAND=$HOME/.local/bin/splitsteam
+COMMAND_TARGET=../share/splitsteam/current/bin/splitsteam
+
+BROKER_DIR=$ROOT/usr/local/lib/splitsteam
+BROKER=$BROKER_DIR/broker.py
+UNITS=$ROOT/etc/systemd/system
+SOCKET_UNIT=$UNITS/splitsteam-broker.socket
+SERVICE_UNIT=$UNITS/splitsteam-broker.service
+
+YES=0 FORCE=0 VERSION_WANTED="" ACTION=install
+TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
+CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 ARCHIVE_SIZE=0
+BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
+
+# --- Output -----------------------------------------------------------------
+
+setup_output() {
+    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then
+        FANCY=1
+        if [[ -z ${NO_COLOR:-} ]]; then
+            BOLD=$'\e[1m' DIM=$'\e[2m' RESET=$'\e[0m'
+            GREEN=$'\e[32m' YELLOW=$'\e[33m' RED=$'\e[31m'
+        fi
+    fi
+    # Prompts use the terminal, because stdin is this script.
+    if (: <>/dev/tty) 2>/dev/null; then
+        TTY=1
+        exec 3<>/dev/tty
+    fi
+}
+
+log() { (( ! LOGGING )) || printf '%s\n' "$*" >> "$LOG"; }
+say() { printf '%s\n' "$*"; }
+title() { say; say "$1 $BOLD$2$RESET"; log "== $2"; }
+ok() { say "   $GREEN✓$RESET $1${2:+  $DIM$2$RESET}"; log "ok: $1 ${2:-}"; }
+note() { say "   $1"; log "note: $1"; }
+warn() { say "   $YELLOW⚠️  $1$RESET"; log "warning: $1"; }
+
+# die WHAT_FAILED [WHAT_IT_MEANS] [WHAT_TO_TRY]
+die() {
+    {
+        say
+        say "❌ $BOLD$RED$1$RESET"
+        [[ -z ${2:-} ]] || say "   $2"
+        [[ -z ${3:-} ]] || say "   ${BOLD}Try:$RESET $3"
+        (( ! LOGGING )) || say "   ${DIM}Log: $LOG$RESET"
+    } >&2
+    log "error: $*"
+    exit 1
+}
+
+# ask QUESTION DEFAULT, where DEFAULT is Y or N. Needs a terminal.
+ask() {
+    local answer hint='[y/N]'
+    [[ $2 == N ]] || hint='[Y/n]'
+    printf '\n   %s%s%s %s ' "$BOLD" "$1" "$RESET" "$hint" >&3
+    read -r answer <&3 || answer=n
+    log "asked: $1 -> ${answer:-$2}"
+    [[ ${answer:-$2} == [Yy]* ]]
+}
+
+# A normal prompt: --yes accepts it. Without a terminal, stop.
+confirm() {
+    (( ! YES )) || return 0
+    (( TTY )) || die "I need an answer, but there is no terminal." \
+        "Nothing was changed." "run it in a terminal, or add --yes"
+    ask "$1" "$2"
+}
+
+# spin LABEL COMMAND...: run a slow external command, with its output in the log.
+spin() {
+    local label=$1 status=0 frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0
+    shift
+    log "run: $*"
+    # Without our descriptors: Podman leaves a process behind that would
+    # otherwise keep holding the lock.
+    "$@" >> "$LOG" 2>&1 3>&- 9>&- &
+    CHILD=$!
+    if (( FANCY )); then
+        printf '\e[?25l'
+        while kill -0 "$CHILD" 2>/dev/null; do
+            printf '\r   %s %s' "${frames:i++%10:1}" "$label"
+            sleep 0.1
+        done
+        printf '\r\e[K\e[?25h'
+    fi
+    wait "$CHILD" || status=$?
+    CHILD=""
+    (( ! status )) || log "exit status: $status"
+    return "$status"
+}
+
+cleanup() {
+    local status=$?
+    trap '' INT TERM HUP
+    if [[ -n $CHILD ]]; then
+        kill "$CHILD" 2>/dev/null
+        wait "$CHILD" 2>/dev/null
+    fi
+    (( ! FANCY )) || printf '\e[?25h'
+    [[ -z $TMP ]] || rm -rf "${TMP:?}"
+    [[ -z $STAGED ]] || rm -rf "${STAGED:?}"
+    exit "$status"
+}
+
+interrupted() {
+    say
+    warn "Stopped. Your previous version, if any, still works."
+    exit 130
+}
+
+size() { numfmt --to=si --suffix=B --format='%.1f' "$1"; }
+
+# --- Checking the system ----------------------------------------------------
+
+os_field() {
+    sed -n "s/^$1=//p" "$ROOT/etc/os-release" 2>/dev/null | tr -d '"' | head -n 1
+}
+
+gpu_name() {
+    local vendor found=0 name=""
+    for vendor in "$ROOT"/sys/class/drm/card*/device/vendor; do
+        [[ ! -r $vendor || $(< "$vendor") != 0x1002 ]] || found=1
+    done
+    (( found )) || return 1
+    if command -v lspci >/dev/null; then
+        name=$(lspci -d 1002: 2>/dev/null | sed -n 's/.*\[\(Radeon[^]]*\)\].*/\1/p' | head -n 1)
+    fi
+    say "AMD ${name:-graphics}"
+}
+
+free_bytes() { df -B1 --output=avail "$HOME" | tail -n 1 | tr -d ' '; }
+
+check_system() {
+    local gpu
+    title 🔍 "Checking your system"
+    [[ $(os_field ID) == bazzite ]] || die "This isn't Bazzite." \
+        "splitsteam is only made for Bazzite with KDE so far."
+    [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
+    # Part of the KDE image. It can't sensibly be added to the GNOME one.
+    command -v kwin_wayland >/dev/null || die "KDE isn't installed." \
+        "splitsteam needs the KDE version of Bazzite."
+    ok "Bazzite $(os_field VERSION_ID), KDE"
+    gpu=$(gpu_name) || die "No AMD graphics card found." \
+        "splitsteam only supports AMD graphics so far."
+    ok "$gpu"
+    check_dependencies
+    ok "Podman $(podman --version 9>&- | awk '{print $NF}')"
+    ok "$(size "$(free_bytes)") free" "$HOME"
+}
+
+check_dependencies() {
+    local entry command package why line missing=() packages=()
+    for entry in \
+        "podman|podman|Runs each player's Steam in its own container" \
+        "python3|python3|Runs splitsteam itself" \
+        "curl|curl|Downloads splitsteam" \
+        "tar|tar|Unpacks splitsteam" \
+        "sha256sum|coreutils|Checks that downloads are intact" \
+        "flock|util-linux|Prevents updates during a session" \
+        "systemctl|systemd|Runs the controller service"
+    do
+        IFS='|' read -r command package why <<< "$entry"
+        command -v "$command" >/dev/null || { missing+=("$entry"); packages+=("$package"); }
+    done
+    (( ${#missing[@]} )) || return 0
+
+    local install=(sudo rpm-ostree install "${packages[@]}")
+    log "missing: ${packages[*]}"
+    printf -v line '%72s' ""
+    line=${line// /━}
+    say
+    say "   $BOLD$YELLOW$line$RESET"
+    say "   $BOLD$YELLOW⚠️  SPLITSTEAM NEEDS TO INSTALL SOMETHING ON YOUR SYSTEM$RESET"
+    for entry in "${missing[@]}"; do
+        IFS='|' read -r command package why <<< "$entry"
+        say
+        say "       Package   $BOLD$package$RESET"
+        say "       Why       $why"
+    done
+    say
+    say "       How       $BOLD${install[*]}$RESET"
+    say "       Reboot    ${BOLD}Yes, before splitsteam will work$RESET"
+    say "   $BOLD$YELLOW$line$RESET"
+
+    # Never covered by --yes.
+    (( TTY )) || die "Something is missing, and there is no terminal to ask you in." \
+        "Nothing was changed." "${install[*]}"
+    if ! ask "Install it now?" N; then
+        note "Nothing was changed. To install it yourself:"
+        note "  ${install[*]}"
+        note "Then reboot, and run this installer again."
+        exit 0
+    fi
+    note "$DIM${install[*]}$RESET"
+    "${install[@]}" 9>&- || die "The package could not be installed." \
+        "Nothing else was changed." "${install[*]}"
+    title ✅ "Installed. Now reboot, then run this installer again."
+    exit 0
+}
+
+# --- Releases ---------------------------------------------------------------
+
+valid_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+valid_image() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]]; }
+have_image() { podman image exists "$1" 2>/dev/null 9>&-; }
+
+# field FILE KEY: read one value from a release.txt. Never sourced as code.
+field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
+
+linked_version() {
+    local target
+    target=$(readlink "$DATA/$1") || return 0
+    target=${target#releases/}
+    if valid_version "$target" && [[ -d $RELEASES/$target ]]; then
+        printf '%s' "$target"
+    fi
+}
+
+read_installed() {
+    CURRENT=$(linked_version current)
+    PREVIOUS=$(linked_version previous)
+}
+
+# link TARGET PATH: replace a symlink in one step.
+link() {
+    local new
+    new=$(dirname "$2")/.splitsteam-link.$$
+    ln -sfn "$1" "$new" && mv -Tf "$new" "$2"
+}
+
+# A fingerprint of a folder's names, permissions and contents.
+fingerprint() {
+    (
+        cd "$1" || exit
+        find . -name __pycache__ -prune -o -printf '%y %m %p\n' | LC_ALL=C sort
+        find . -name __pycache__ -prune -o -type f -print0 | LC_ALL=C sort -z |
+            xargs -0 sha256sum
+    ) | sha256sum
+}
+
+# download URL FILE LABEL
+download() {
+    local protocol='=https'
+    [[ $BASE_URL == "$REPO_URL" ]] || protocol='=https,http,file'
+    spin "$3" curl -fsSL --proto "$protocol" --retry 3 --connect-timeout 20 \
+        --output "$2" "$1"
+}
+
+fetch_release_info() {
+    local url
+    TMP=$(mktemp -d) || die "Can't create a temporary folder."
+    if [[ -n $VERSION_WANTED ]]; then
+        url=$BASE_URL/releases/download/v$VERSION_WANTED/release.txt
+    else
+        url=$BASE_URL/releases/latest/download/release.txt
+    fi
+    download "$url" "$TMP/release.txt" "Looking for releases" ||
+        die "Can't find ${VERSION_WANTED:-the latest} release online." \
+            "Nothing was changed." "check your connection, and $REPO_URL/releases"
+
+    NEW=$(field "$TMP/release.txt" version)
+    IMAGE=$(field "$TMP/release.txt" image)
+    IMAGE_SIZE=$(field "$TMP/release.txt" image_size)
+    ARCHIVE_SIZE=$(field "$TMP/release.txt" archive_size)
+    if ! valid_version "$NEW" || [[ -n $VERSION_WANTED && $NEW != "$VERSION_WANTED" ]] ||
+        ! valid_image "$IMAGE" ||
+        ! [[ $IMAGE_SIZE =~ ^[0-9]+$ && $ARCHIVE_SIZE =~ ^[0-9]+$ ]]
+    then
+        die "The release information is damaged." "Nothing was changed." "again later"
+    fi
+}
+
+show_notes() {
+    local line
+    while IFS= read -r line; do
+        note "• $line"
+    done < <(sed -n 's/^note=//p' "$TMP/release.txt")
+}
+
+# Sets FORCE for a reinstall. Exits if there is nothing to do.
+choose_what_to_do() {
+    if [[ -z $CURRENT ]]; then
+        title 📦 "Install splitsteam $NEW"
+    elif [[ $CURRENT == "$NEW" ]]; then
+        title 📦 "splitsteam $CURRENT is already installed"
+        # Repair changes nothing if all is well, so it is the safe default.
+        (( ! YES )) || return 0
+        if (( ! TTY )); then
+            note "Nothing to do. Add --yes to check and repair it."
+            exit 0
+        fi
+        local answer
+        note "${BOLD}r$RESET  Repair: fix whatever is missing or changed"
+        note "${BOLD}i$RESET  Reinstall: do every step again"
+        note "${BOLD}x$RESET  Exit"
+        printf '\n   %sWhat would you like to do?%s [r/i/X] ' "$BOLD" "$RESET" >&3
+        read -r answer <&3 || answer=x
+        log "asked: repair, reinstall or exit -> ${answer:-x}"
+        case ${answer:-x} in
+            [Rr]*) ;;
+            [Ii]*) FORCE=1 ;;
+            *) note "Nothing was changed."; exit 0 ;;
+        esac
+    else
+        local newest
+        newest=$(printf '%s\n' "$CURRENT" "$NEW" | sort -V | tail -n 1)
+        if [[ $newest == "$NEW" ]]; then
+            title 📦 "Update available   $CURRENT → $NEW"
+        else
+            title 📦 "Go back to an older version   $CURRENT → $NEW"
+        fi
+        show_notes
+    fi
+}
+
+show_plan() {
+    local need=1000000000 free question="Install now?"
+    say
+    note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
+    if (( FORCE )) || ! have_image "$IMAGE"; then
+        (( need += 3 * IMAGE_SIZE ))
+        note "${BOLD}Download$RESET  player image, $(size "$IMAGE_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
+        note "          It stays inside Podman and adds no packages to your system."
+    fi
+    if (( FORCE )) || ! broker_unchanged; then
+        note "${BOLD}sudo$RESET      controller service  ${DIM}gives each player their own controller$RESET"
+        note "          $DIM$BROKER$RESET"
+        note "          $DIM$UNITS/splitsteam-broker.*$RESET"
+    fi
+    free=$(free_bytes)
+    (( free >= need )) || die "Not enough disk space." \
+        "This needs about $(size "$need"), and $(size "$free") is free." "free some space"
+
+    # The menu already asked about a repair or reinstall.
+    [[ $CURRENT != "$NEW" ]] || return 0
+    [[ -z $CURRENT ]] || question="Update now?"
+    if ! confirm "$question" Y; then
+        note "Nothing was changed."
+        exit 0
+    fi
+}
+
+# Download, check and unpack the release beside the others.
+stage_release() {
+    local archive=splitsteam-$NEW.tar.gz expected actual
+    local url=$BASE_URL/releases/download/v$NEW
+    title 🚀 "Installing"
+    if ! download "$url/SHA256SUMS" "$TMP/SHA256SUMS" "Downloading checksums" ||
+        ! download "$url/$archive" "$TMP/$archive" "Downloading splitsteam $NEW"
+    then
+        die "The download failed." "Nothing was changed." "again in a moment"
+    fi
+
+    expected=$(awk -v name="$archive" '$2 == name { print $1 }' "$TMP/SHA256SUMS")
+    actual=$(sha256sum "$TMP/$archive" | awk '{ print $1 }')
+    [[ -n $expected && $expected == "$actual" ]] ||
+        die "The download doesn't match its checksum." \
+            "It is damaged or was tampered with. Nothing was changed." "again in a moment"
+    ok "Downloaded and verified"
+
+    mkdir -p "$RELEASES" && STAGED=$(mktemp -d "$RELEASES/.staged.XXXXXX") ||
+        die "Can't write to $RELEASES."
+    chmod 755 "$STAGED"
+    tar -xzpf "$TMP/$archive" -C "$STAGED" --strip-components=1 --no-same-owner \
+        2>> "$LOG" || die "The release could not be unpacked." "Nothing was changed."
+    [[ $(< "$STAGED/VERSION") == "$NEW" &&
+        $(field "$STAGED/release.txt" image) == "$IMAGE" ]] ||
+        die "The release contents don't match its version." "Nothing was changed."
+}
+
+# Move the unpacked release into place. Until it is current, nothing uses it.
+settle_release() {
+    local target=$RELEASES/$NEW
+    if [[ -d $target && $(fingerprint "$target") == "$(fingerprint "$STAGED")" ]]; then
+        rm -rf "${STAGED:?}"
+    else
+        # An installed release is only ever replaced if it was damaged.
+        trap '' INT TERM HUP
+        rm -rf "${target:?}"
+        mv -T "$STAGED" "$target" || die "The release could not be put in place."
+        trap interrupted INT TERM HUP
+    fi
+    STAGED=""
+}
+
+pull_image() {
+    if (( ! FORCE )) && have_image "$IMAGE"; then
+        ok "Player image is ready"
+        return
+    fi
+    (( FANCY )) || note "Downloading the player image, $(size "$IMAGE_SIZE")"
+    spin "Downloading the player image, $(size "$IMAGE_SIZE"). Time for a coffee." \
+        podman pull --quiet "$IMAGE" ||
+        die "The player image could not be downloaded." \
+            "Nothing was switched, so any previous version still works." "again in a moment"
+    ok "Player image downloaded"
+}
+
+activate() {
+    if [[ -n $CURRENT && $CURRENT != "$NEW" ]]; then
+        link "releases/$CURRENT" "$DATA/previous" || die "Can't record the previous version."
+        PREVIOUS=$CURRENT
+    fi
+    link "releases/$NEW" "$DATA/current" || die "Can't switch to the new version."
+    CURRENT=$NEW
+    if [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]]; then
+        [[ ! -e $COMMAND || -L $COMMAND ]] ||
+            die "$COMMAND exists and isn't ours." "" "move it away and run this again"
+        mkdir -p "$(dirname "$COMMAND")"
+        link "$COMMAND_TARGET" "$COMMAND" || die "Can't create $COMMAND."
+    fi
+    ok "splitsteam $NEW is ready"
+}
+
+# Keep the current and previous releases only.
+remove_old_releases() {
+    local folder version image
+    for folder in "$RELEASES"/*; do
+        version=$(basename "$folder")
+        valid_version "$version" || continue
+        [[ $version != "$CURRENT" && $version != "$PREVIOUS" ]] || continue
+        image=$(field "$folder/release.txt" image)
+        rm -rf "${RELEASES:?}/${version:?}"
+        if valid_image "$image" && ! grep -qsxF "image=$image" "$RELEASES"/*/release.txt; then
+            podman rmi --ignore "$image" >> "$LOG" 2>&1 9>&-
+        fi
+        log "removed release $version"
+    done
+}
+
+# --- Broker -----------------------------------------------------------------
+
+# render_broker RELEASE OUTPUT: fill in a release's unit templates.
+render_broker() {
+    local unit
+    mkdir -p "$2" && cp "$1/broker/broker.py" "$2/" || return 1
+    for unit in splitsteam-broker.socket splitsteam-broker.service; do
+        sed "s/@UID@/$(id -u)/g" "$1/broker/$unit.in" > "$2/$unit" || return 1
+    done
+}
+
+same_file() { [[ -r $1 && -r $2 && $(sha256sum < "$1") == "$(sha256sum < "$2")" ]]; }
+
+# broker_matches RENDERED: is exactly this installed and enabled?
+broker_matches() {
+    same_file "$1/broker.py" "$BROKER" &&
+        same_file "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
+        same_file "$1/splitsteam-broker.service" "$SERVICE_UNIT" &&
+        systemctl is-enabled --quiet splitsteam-broker.socket 2>/dev/null &&
+        systemctl is-active --quiet splitsteam-broker.socket 2>/dev/null
+}
+
+# Before downloading: will the new release leave the broker alone?
+broker_unchanged() {
+    local id
+    [[ -n $CURRENT ]] || return 1
+    id=$(field "$TMP/release.txt" broker_id)
+    [[ -n $id && $id == "$(field "$RELEASES/$CURRENT/release.txt" broker_id)" ]] &&
+        render_broker "$RELEASES/$CURRENT" "$TMP/current-broker" 2>> "$LOG" &&
+        broker_matches "$TMP/current-broker"
+}
+
+copy_broker() {
+    # `install` makes new root-owned files; root never runs code from the home.
+    sudo install -d -m 0755 "$BROKER_DIR" "$UNITS" &&
+        sudo install -m 0755 "$1/broker.py" "$BROKER" &&
+        sudo install -m 0644 "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
+        sudo install -m 0644 "$1/splitsteam-broker.service" "$SERVICE_UNIT" || return 1
+    if command -v restorecon >/dev/null; then
+        # /usr/local is a symlink on Bazzite.
+        sudo restorecon -R "$(realpath "$BROKER_DIR")" "$SOCKET_UNIT" "$SERVICE_UNIT" ||
+            return 1
+    fi
+    sudo systemctl daemon-reload || return 1
+    # Fails harmlessly on a first install. The next line and the check matter.
+    sudo systemctl stop splitsteam-broker.socket splitsteam-broker.service
+    sudo systemctl enable --now splitsteam-broker.socket && broker_matches "$1"
+}
+
+# install_broker RELEASE
+install_broker() {
+    render_broker "$1" "$TMP/new-broker" || die "The controller service is incomplete."
+    if (( ! FORCE )) && broker_matches "$TMP/new-broker"; then
+        ok "Controller service is up to date"
+        return
+    fi
+    title 🔐 "Installing the controller service"
+    note "It gives each player only their own controller. This needs your password."
+    sudo -v 9>&- || die "No permission to install the controller service." \
+        "Nothing was switched, so any previous version still works." \
+        "again in a terminal, with an account that can use sudo"
+    if copy_broker "$TMP/new-broker" >> "$LOG" 2>&1 9>&-; then
+        ok "Controller service installed"
+        return
+    fi
+    if [[ -n $CURRENT && $RELEASES/$CURRENT != "$1" ]] &&
+        render_broker "$RELEASES/$CURRENT" "$TMP/old-broker" 2>> "$LOG" &&
+        copy_broker "$TMP/old-broker" >> "$LOG" 2>&1 9>&-
+    then
+        die "The controller service could not be installed." \
+            "The old one was put back, and splitsteam $CURRENT still works."
+    fi
+    die "The controller service could not be installed." \
+        "splitsteam won't work until this is fixed." "again, or read the log"
+}
+
+# --- Actions ----------------------------------------------------------------
+
+take_lock() {
+    mkdir -p "$STATE" || die "Can't write to $STATE."
+    # Append, so that a running session's process ID survives.
+    exec 9>> "$STATE/lock"
+    command -v flock >/dev/null || return 0  # check_dependencies reports it
+    flock -n 9 || die "splitsteam is running, or another install is." \
+        "Continuing would interrupt your game." "splitsteam stop"
+    : > "$STATE/lock"
+    # Left over if an install was killed.
+    rm -rf "${RELEASES:?}"/.staged.*
+}
+
+install_or_update() {
+    check_system
+    fetch_release_info
+    choose_what_to_do
+    show_plan
+    stage_release
+    pull_image
+    settle_release
+    install_broker "$RELEASES/$NEW"
+    activate
+    remove_old_releases
+
+    title ✅ "Done!"
+    note "1. Quit Steam on this PC, so that it leaves the controllers alone."
+    note "2. Connect both controllers."
+    note "3. In Desktop Mode, run: ${BOLD}splitsteam play$RESET"
+    note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
+    if ! command -v splitsteam >/dev/null; then
+        warn "Your PATH doesn't include ~/.local/bin. Open a new terminal, or use"
+        note "  $COMMAND play"
+    fi
+}
+
+rollback() {
+    title 📦 "Rolling back"
+    [[ -n $PREVIOUS && $PREVIOUS != "$CURRENT" ]] ||
+        die "There is no previous version to go back to."
+    note "$CURRENT → $PREVIOUS"
+    if ! confirm "Go back to $PREVIOUS?" Y; then
+        note "Nothing was changed."
+        exit 0
+    fi
+    TMP=$(mktemp -d) || die "Can't create a temporary folder."
+    NEW=$PREVIOUS
+    IMAGE=$(field "$RELEASES/$NEW/release.txt" image)
+    IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
+    valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
+        die "splitsteam $NEW is damaged." "Nothing was changed."
+    pull_image
+    install_broker "$RELEASES/$NEW"
+    activate
+}
+
+uninstall() {
+    title 📦 "Uninstall splitsteam${CURRENT:+ $CURRENT}"
+    note "This removes the program, its settings, the player image and the"
+    note "controller service. ${BOLD}Saves and installed games are kept$RESET, unless you"
+    note "answer otherwise when asked separately."
+    if ! confirm "Uninstall?" N; then
+        note "Nothing was changed."
+        exit 0
+    fi
+    uninstall_broker
+    uninstall_images
+    [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
+    rm -rf "${RELEASES:?}" "${CONFIG_DIR:?}"
+    rm -f "${DATA:?}/current" "${DATA:?}/previous"
+    ok "Program removed"
+    uninstall_players
+    rmdir "$DATA" 2>/dev/null
+    title ✅ "splitsteam is uninstalled."
+    LOGGING=0
+    rm -rf "${STATE:?}"
+}
+
+uninstall_broker() {
+    [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT ]] || return 0
+    note "Removing the controller service needs your password."
+    sudo -v 9>&- || die "No permission to remove the controller service." \
+        "Nothing was changed."
+    {
+        sudo systemctl disable --now splitsteam-broker.socket
+        sudo systemctl stop splitsteam-broker.service
+        sudo rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
+        sudo rmdir "$BROKER_DIR"
+        sudo systemctl daemon-reload
+    } >> "$LOG" 2>&1 9>&-
+    [[ ! -e $BROKER && ! -e $SOCKET_UNIT && ! -e $SERVICE_UNIT ]] ||
+        die "The controller service could not be removed."
+    ok "Controller service removed"
+}
+
+uninstall_images() {
+    local image file images=()
+    command -v podman >/dev/null || return 0
+    for file in "$RELEASES"/*/release.txt; do
+        image=$(field "$file" image)
+        ! valid_image "$image" || images+=("$image")
+    done
+    podman rm --force --ignore splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
+    podman network rm --force splitsteam >> "$LOG" 2>&1 9>&-
+    if (( ${#images[@]} )) && ! podman rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
+        warn "Podman could not remove the player image. See: podman images"
+    else
+        ok "Player image removed"
+    fi
+}
+
+# Never covered by --yes, because this can't be undone.
+uninstall_players() {
+    local players=$DATA/players answer=""
+    [[ -d $players ]] || return 0
+    if (( TTY )); then
+        say
+        warn "${BOLD}Delete both players' saves and installed games too?"
+        note "$players  $(du -sh "$players" 2>/dev/null | cut -f1)"
+        printf '\n   Type %sdelete%s to delete them, or press Enter to keep them: ' \
+            "$BOLD" "$RESET" >&3
+        read -r answer <&3 || answer=""
+    fi
+    if [[ $answer != delete ]]; then
+        ok "Player data kept" "$players"
+        return
+    fi
+    # Containers can leave files owned by other user IDs, which only Podman's
+    # user namespace may remove.
+    rm -rf "${DATA:?}/players" 2>/dev/null ||
+        podman unshare rm -rf "${DATA:?}/players" >> "$LOG" 2>&1 9>&- ||
+        die "The player data could not be deleted completely." "" "look in $players"
+    ok "Player data deleted"
+}
+
+usage() {
+    cat <<'END'
+splitsteam installer
+
+  curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh \
+    | bash -s -- [flags]
+
+  --yes          accept normal prompts; never installs packages on your system
+  --version X    install a specific version
+  --no-steam     don't offer to add splitsteam to Steam
+  --rollback     go back to the previously installed version
+  --uninstall    remove splitsteam; asks separately about player data
+  --help         show this
+END
+}
+
+parse_flags() {
+    while (( $# )); do
+        case $1 in
+            --yes) YES=1 ;;
+            --version)
+                VERSION_WANTED=${2:-}
+                VERSION_WANTED=${VERSION_WANTED#v}
+                valid_version "$VERSION_WANTED" ||
+                    die "--version needs a version number, such as 0.4.0."
+                shift
+                ;;
+            --no-steam) ;;  # Phase 3 adds the step that this skips
+            --rollback) ACTION=rollback ;;
+            --uninstall) ACTION=uninstall ;;
+            --help) usage; exit 0 ;;
+            *) die "Unknown flag: $1" "" "--help" ;;
+        esac
+        shift
+    done
+}
+
+main() {
+    setup_output
+    parse_flags "$@"
+    [[ $(id -u) != 0 ]] || die "Don't run this as root or with sudo." \
+        "It asks for your password only when it needs it." "again as your normal user"
+    umask 022
+    trap cleanup EXIT
+    trap interrupted INT TERM HUP
+    say
+    say "🎮 ${BOLD}splitsteam$RESET"
+    say "   Two players. One screen. Zero fighting over the controller."
+    take_lock
+    LOGGING=1
+    log ""
+    log "#### $(date '+%F %T') $ACTION $*"
+    read_installed
+    case $ACTION in
+        install) install_or_update ;;
+        rollback) rollback ;;
+        uninstall) uninstall ;;
+    esac
+}
+
+# Last, and in braces, so that a partial download never runs.
+{ main "$@" < /dev/null; exit; }

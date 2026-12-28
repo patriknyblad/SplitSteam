@@ -1,0 +1,131 @@
+"""The splitsteam command."""
+import argparse
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import paths, session
+from .client import BrokerClient
+from .paths import PLAYERS, Problem
+
+
+def say(text):
+    try:
+        print(text, flush=True)
+    except OSError:
+        pass  # the terminal is gone; cleaning up matters more
+
+
+def cmd_play(_args):
+    session.play(say)
+
+
+def cmd_stop(_args):
+    pid = session.session_pid()
+    if pid is None:
+        session.stop_players()  # left over if a session was killed
+        say("No session is running.")
+        return
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(80):
+        if session.session_pid() != pid:
+            say("✅ Session ended.")
+            return
+        time.sleep(0.5)
+    raise Problem("the session is still shutting down. Try again in a moment")
+
+
+def checks():
+    """Yield (what, passed, what to do about it)."""
+    yield f"splitsteam {paths.version()}", True, ""
+    yield "podman", bool(shutil.which("podman")), "run the installer again"
+    try:
+        image = paths.image()
+        present = subprocess.run(["podman", "image", "exists", image],
+                                 check=False).returncode == 0
+    except (Problem, OSError):
+        present = False
+    yield "player image", present, "run the installer again"
+    try:
+        broker = BrokerClient()
+        broker.ask("status")
+        broker.close()
+        yield "controller service", True, ""
+    except Problem:
+        yield "controller service", False, "run the installer again"
+    yield "Wayland session", bool(os.environ.get("WAYLAND_DISPLAY")), "use Desktop Mode"
+    yield ("sound", Path(os.environ.get("XDG_RUNTIME_DIR", "/"), "pulse/native").exists(),
+           "check that PipeWire is running")
+    yield "/dev/dri", Path("/dev/dri").is_dir(), "no graphics driver is loaded"
+    yield ("/dev/uinput is writable", os.access("/dev/uinput", os.W_OK),
+           "log out and in; if that doesn't help, Steam's udev rules are missing")
+
+
+def cmd_doctor(args):
+    if args.gpu:
+        command = ["podman", "run", "--rm", "--pull=never",
+                   "--userns", "keep-id:uid=1000,gid=1000",
+                   "--security-opt", "label=disable", "--device", "/dev/dri",
+                   "-e", "XDG_RUNTIME_DIR=/tmp/xdg", paths.image(),
+                   "vulkaninfo", "--summary"]
+        return subprocess.run(command, check=False).returncode
+    failed = False
+    for what, passed, advice in checks():
+        say(f"  ✓ {what}" if passed else f"  ❌ {what}: {advice}")
+        failed |= not passed
+    return int(failed)
+
+
+def cmd_logs(args):
+    if args.which == "broker":
+        return subprocess.run(["journalctl", "--no-pager", "-n", "100",
+                               "-u", "splitsteam-broker.service"], check=False).returncode
+    path = paths.STATE / f"{args.which}.log"
+    if not path.exists():
+        raise Problem(f"no log yet: {path}")
+    say(path.read_text(errors="replace").rstrip())
+    print(path, file=sys.stderr)
+
+
+def cmd_rollback(args):
+    # The installer owns releases, so it also does this.
+    command = ["bash", str(paths.RELEASE / "install.sh"), "--rollback"]
+    return subprocess.run(command + ["--yes"] * args.yes, check=False).returncode
+
+
+def cmd_version(_args):
+    say(paths.version())
+
+
+def parser():
+    top = argparse.ArgumentParser(prog="splitsteam",
+                                  description="Two players. One screen.")
+    commands = top.add_subparsers(dest="command", required=True, metavar="command")
+    commands.add_parser("play", help="start a two-player session").set_defaults(run=cmd_play)
+    commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
+    doctor = commands.add_parser("doctor", help="check that everything is ready")
+    doctor.add_argument("--gpu", action="store_true",
+                        help="show the graphics driver the players get")
+    doctor.set_defaults(run=cmd_doctor)
+    logs = commands.add_parser("logs", help="show a log")
+    logs.add_argument("which", choices=[*PLAYERS, "broker", "install"])
+    logs.set_defaults(run=cmd_logs)
+    rollback = commands.add_parser("rollback", help="go back to the previous version")
+    rollback.add_argument("--yes", action="store_true", help="don't ask")
+    rollback.set_defaults(run=cmd_rollback)
+    commands.add_parser("version", help="show the version").set_defaults(run=cmd_version)
+    return top
+
+
+def main():
+    args = parser().parse_args()
+    if os.geteuid() == 0:
+        sys.exit("error: run this as your normal user, not as root")
+    try:
+        sys.exit(args.run(args))
+    except Problem as problem:
+        sys.exit(f"❌ {problem}")

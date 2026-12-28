@@ -11,6 +11,9 @@ You are starting in a new, nearly empty repo. Read this whole file first, then:
 5. Start Phase 1. Stop at the end of each phase, tell me what to test, and wait
    for my result.
 
+**Current phase: 1.** Code written, waiting for the hardware tests in
+`docs/TESTING.md`.
+
 ---
 
 ## 1. Contents of CLAUDE.md
@@ -131,10 +134,11 @@ Flags go after `bash -s --`:
 4. **Show the plan.** List what will be downloaded, with sizes, where it goes,
    and which steps need `sudo`. Ask once to continue.
 5. **Download** to a temporary folder and verify SHA-256 checksums.
-6. **Install** the new version beside the old one, then switch atomically.
+6. **Pull the player image** by the digest pinned in the release.
 7. **Install the broker** with `sudo`, only if it changed. Most updates should
-   not ask for a password.
-8. **Pull the player image** by the digest pinned in the release.
+   not ask for a password. If it fails, the old one is put back.
+8. **Switch** to the new version atomically. This comes after everything that
+   can fail, so the previous version keeps working until then.
 9. **Offer to add it to Steam**, if it isn't there already.
 10. **Finish** with a short summary and what to do next.
 
@@ -212,6 +216,8 @@ Example of an update:
     container/entrypoint.sh
     kwin/                   tiling script
     assets/                 original Steam library artwork
+    scripts/package.sh      builds the release files
+    CHANGELOG.md            release notes that the installer shows
     tests/
     docs/PLAN.md  docs/TESTING.md
     .github/workflows/check.yml  release.yml
@@ -222,6 +228,7 @@ Example of an update:
       releases/0.4.0/       replaced by updates, never edited
       releases/0.3.0/       kept for rollback
       current -> releases/0.4.0
+      previous -> releases/0.3.0
       players/p1/  p2/      saves and games, never touched by updates
     ~/.config/splitsteam/config
     ~/.local/state/splitsteam/      logs
@@ -355,6 +362,7 @@ Verify these instead of assuming, and record the answers in this file.
    especially the Guide button?
 5. Do Gamescope windows inside nested KWin still receive input when unfocused?
 6. How large is the player image, and what latency does the nesting add?
+   *Size: 2.2 GB unpacked in CI, December 2026. Latency: not measured yet.*
 
 Projects worth studying: PartyDeck (KWin tiling and Game Mode launch), CouchPlay
 (privileged helper and Steam Input handling), Games on Whales/Wolf (Steam in

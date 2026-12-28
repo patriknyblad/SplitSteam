@@ -1,0 +1,173 @@
+"""The CLI's logic. Starting real containers is a hardware test."""
+import importlib.util
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO / "lib"))
+
+from splitsteam import client, paths, session  # noqa: E402
+
+SETTINGS = {"width": "960", "height": "1080", "refresh": "60", "gamescope_args": "-F fsr"}
+
+
+class ConfigTests(unittest.TestCase):
+    def config(self, text):
+        with tempfile.NamedTemporaryFile("w") as file:
+            file.write(text)
+            file.flush()
+            return paths.config(file.name)
+
+    def test_defaults(self):
+        self.assertEqual(paths.config("/nonexistent"), paths.DEFAULTS)
+
+    def test_values(self):
+        settings = self.config("# comment\nwidth = 1280\n\ngamescope_args=-F fsr\n")
+        self.assertEqual(settings["width"], "1280")
+        self.assertEqual(settings["height"], "1080")
+        self.assertEqual(settings["gamescope_args"], "-F fsr")
+
+    def test_mistakes(self):
+        for text in ("width=wide", "refresh=0", "colour=red", "width=-1", "width=²"):
+            with self.subTest(text), self.assertRaises(paths.Problem):
+                self.config(text)
+
+
+class PodmanTests(unittest.TestCase):
+    def args(self, player="p1", **more):
+        return session.podman_args(player, "image@x", SETTINGS, Path("/data"),
+                                   "/run/user/1000/wayland-0", "/run/user/1000", **more)
+
+    def test_players_share_only_the_sockets(self):
+        def mounts(player):
+            args = self.args(player)
+            return {args[i + 1] for i, arg in enumerate(args) if arg == "-v"}
+
+        self.assertIn("/dev/splitsteam/p1:/dev/input:rw,dev", mounts("p1"))
+        self.assertEqual({mount.split(":")[1] for mount in mounts("p1") & mounts("p2")},
+                         {"/hostsock/wayland", "/hostsock/pulse"})
+        self.assertIn("SPLITSTEAM_PLAYER=p2", self.args("p2"))
+        self.assertNotIn("SPLITSTEAM_PLAYER=p1", self.args("p2"))
+
+    def test_image_is_last_and_never_pulled(self):
+        self.assertEqual(self.args(ntsync=True)[-1], "image@x")
+        self.assertIn("/dev/ntsync", self.args(ntsync=True))
+        self.assertIn("--pull=never", self.args())
+
+    def test_host_socket(self):
+        self.assertEqual(session.host_socket("wayland-0", "/run/user/1"), "/run/user/1/wayland-0")
+        self.assertEqual(session.host_socket("/tmp/w", "/run/user/1"), "/tmp/w")
+
+    def test_host_steam_variables_are_dropped(self):
+        environ = {"LD_PRELOAD": "x", "LD_LIBRARY_PATH": "y", "HOME": "/h"}
+        session.clean_environ(environ)
+        self.assertEqual(environ, {"HOME": "/h"})
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name)
+        for name, value in {"STATE": self.top, "LOCK": self.top / "lock"}.items():
+            patch = mock.patch.object(paths, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_lock(self):
+        self.assertIsNone(session.session_pid())
+        with session.session_lock():
+            self.assertEqual(session.session_pid(), os.getpid())
+            with self.assertRaises(paths.Problem), session.session_lock():
+                pass
+            self.assertEqual(session.session_pid(), os.getpid())
+        self.assertIsNone(session.session_pid())
+        paths.LOCK.write_text("1")  # left by a crash
+        self.assertIsNone(session.session_pid())
+
+    def test_player_folder_is_kept(self):
+        session.prepare_player(self.top / "p1")
+        first = (self.top / "p1/machine-id").read_text()
+        self.assertRegex(first, r"^[0-9a-f]{32}\n$")
+        (self.top / "p1/home/save").write_text("x")
+        session.prepare_player(self.top / "p1")
+        self.assertEqual((self.top / "p1/machine-id").read_text(), first)
+        self.assertTrue((self.top / "p1/home/save").exists())
+
+    def test_one_player_quitting_leaves_the_other(self):
+        running = {"p1": subprocess.Popen(["true"]), "p2": subprocess.Popen(["cat"],
+                   stdin=subprocess.PIPE)}
+        broker = mock.Mock()
+        polls = []
+
+        def event(timeout):
+            if running["p1"].poll() is not None:
+                polls.append(running["p2"].poll())
+                if len(polls) == 3:
+                    running["p2"].stdin.close()
+                    running["p2"].wait()
+
+        broker.event = event
+        self.assertEqual(session.watch(broker, running, lambda text: None), {"p1": 0, "p2": 0})
+        self.assertGreaterEqual(len(polls), 3)
+
+
+class ClientTests(unittest.TestCase):
+    def serve(self, *answers):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = folder.name + "/broker.sock"
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(path)
+        listener.listen()
+
+        def run():
+            connection, _ = listener.accept()
+            with listener, connection:
+                for answer in answers:
+                    connection.recv(1000)
+                    connection.sendall(b"".join(json.dumps(a).encode() + b"\n" for a in answer))
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        self.addCleanup(thread.join)
+        broker = client.BrokerClient(path)
+        self.addCleanup(broker.close)
+        return broker
+
+    def test_event_before_reply_is_kept(self):
+        joined = {"event": "joined", "player": "p1", "name": "Pad"}
+        broker = self.serve([joined, {"ok": True}])
+        broker.ask("assign", player="p1")
+        self.assertEqual(broker.event(0), joined)
+
+    def test_refusal_and_loss(self):
+        broker = self.serve([{"ok": False, "error": "a session is already running"}])
+        with self.assertRaisesRegex(paths.Problem, "already running"):
+            broker.ask("start")
+        with self.assertRaises(client.BrokerGone):
+            broker.event()
+
+    def test_no_service(self):
+        with self.assertRaisesRegex(paths.Problem, "installer"):
+            client.BrokerClient("/nonexistent")
+
+    def test_same_players_as_the_broker(self):
+        spec = importlib.util.spec_from_file_location("broker_cli", REPO / "broker/broker.py")
+        broker = importlib.util.module_from_spec(spec)
+        sys.modules["broker_cli"] = broker
+        spec.loader.exec_module(broker)
+        self.assertEqual(broker.PLAYERS, paths.PLAYERS)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -30,6 +30,8 @@ are in `docs/TESTING.md`.
 - Never touch, move or delete `players/`. It holds saves and installed games.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.
+- The installer does everything that can fail before it switches versions.
+- The installer and a session hold the same lock, `~/.local/state/splitsteam/lock`.
 - All installer output goes through the helpers in `install.sh`, so the style
   stays consistent.
 
@@ -52,8 +54,11 @@ are in `docs/TESTING.md`.
 
 ## Commands
 
-    make check      # shellcheck, bash -n, Python unit tests
+    make -j4 check  # shellcheck, bash -n, Python unit tests
     make package    # build the release files into dist/
+
+To release: set `VERSION`, add its notes to `CHANGELOG.md`, and push a matching
+`v*` tag.
 
 ## Working here
 

@@ -1,0 +1,563 @@
+#!/usr/bin/python3 -I
+"""splitsteam input broker: gives each player's container only its own pads.
+
+A small root service, started by systemd when the CLI connects to its socket.
+Every player has a directory, /dev/splitsteam/pN, mounted in their container as
+/dev/input. The broker creates device nodes there for:
+  * the physical controller assigned to that player
+  * every virtual pad that player's Steam creates through /dev/uinput
+
+Protocol: one JSON object per line.
+  {"cmd": "start"}                    begin a session, owned by this connection
+  {"cmd": "assign", "player": "p1"}   the next unassigned pad pressed is p1's
+  {"cmd": "status"}                   allowed without a session
+  {"cmd": "stop"}                     end this connection's session
+Every command gets one {"ok": ...} reply, in order. The session's connection
+also gets events: joined, connected and disconnected.
+"""
+import argparse
+import ctypes
+import errno
+import fcntl
+import json
+import os
+import selectors
+import shutil
+import signal
+import socket
+import stat
+import struct
+import sys
+import time
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path("/dev/splitsteam")  # devtmpfs: /run is mounted nodev
+PLAYERS = ("p1", "p2")
+SYS_INPUT = Path("/sys/class/input")
+POLL_SECONDS = 0.5
+IDLE_SECONDS = 30  # exit when unused; systemd starts us again on demand
+MAX_LINE = 1024
+MAX_CLIENTS = 8
+
+BTN_SOUTH = 0x130
+EV_KEY = 1
+EVENT = struct.Struct("llHHi")
+SYS_PIDFD_GETFD = 438
+SYSNAME_LEN = 64
+UI_GET_SYSNAME = (2 << 30) | (SYSNAME_LEN << 16) | (ord("U") << 8) | 44
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def read(path):
+    try:
+        return Path(path).read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+# --- Physical controllers ---------------------------------------------------
+
+class Pad(NamedTuple):
+    path: Path  # sysfs input directory, new for every connection
+    name: str
+    uniq: str   # serial number or Bluetooth address, if the pad has one
+    phys: str   # where it is plugged in
+
+
+def has_key(bitmap, code):
+    """Test a bit in a sysfs capability bitmap (64-bit words, highest first)."""
+    words = bitmap.split()[::-1]
+    index, bit = divmod(code, 64)
+    return index < len(words) and bool(int(words[index], 16) >> bit & 1)
+
+
+def is_uinput(input_dir):
+    # Bluetooth pads can live under /sys/devices/virtual/misc/uhid, so match
+    # only the uinput location.
+    return "/devices/virtual/input/" in str(input_dir)
+
+
+def physical_pads():
+    """Return the connected gamepads."""
+    pads = {}
+    for event in SYS_INPUT.glob("event*"):
+        path = (event / "device").resolve()
+        if path in pads or is_uinput(path):
+            continue
+        if has_key(read(path / "capabilities/key"), BTN_SOUTH):
+            pads[path] = Pad(path, read(path / "name"), read(path / "uniq"),
+                             read(path / "phys"))
+    return list(pads.values())
+
+
+def match_owners(owners, pads):
+    """Return {pad path: player} for assigned pads that are connected.
+
+    owners is {player: Pad as it was when the player joined}. An exact match
+    wins. Otherwise the serial number finds a pad that moved to another port,
+    unless that is ambiguous: some cheap pads all share one serial number.
+    """
+    matched = {}
+    for player, own in owners.items():
+        for pad in pads:
+            same = ((pad.uniq, pad.phys) == (own.uniq, own.phys)
+                    if own.uniq or own.phys else pad.path == own.path)
+            if same and pad.path not in matched:
+                matched[pad.path] = player
+                break
+    missing = [player for player in owners if player not in matched.values()]
+    for player in missing:
+        uniq = owners[player].uniq
+        rivals = [other for other in missing if owners[other].uniq == uniq]
+        spare = [pad for pad in pads if pad.uniq == uniq and pad.path not in matched]
+        if uniq and len(rivals) == 1 and len(spare) == 1:
+            matched[spare[0].path] = player
+    return matched
+
+
+def nodes_of(input_dir):
+    """Return {node name: (major, minor)} for an input device."""
+    nodes = {}
+    for child in [*input_dir.glob("event*"), *input_dir.glob("js*")]:
+        numbers = read(child / "dev")
+        if numbers:
+            major, minor = numbers.split(":")
+            nodes[child.name] = (int(major), int(minor))
+    return nodes
+
+
+def open_events(input_dir):
+    """Open a pad's event nodes for reading."""
+    fds = []
+    for name in nodes_of(input_dir):
+        if name.startswith("event"):
+            try:
+                fds.append(os.open(f"/dev/input/{name}",
+                                   os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC))
+            except OSError:
+                pass  # just unplugged
+    return fds
+
+
+def pressed(fd):
+    """Drain an event fd and report whether a button went down."""
+    down = False
+    while True:
+        try:
+            data = os.read(fd, EVENT.size * 64)
+        except BlockingIOError:
+            return down
+        if not data:
+            return down
+        for _, _, kind, _, value in EVENT.iter_unpack(data):
+            down |= kind == EV_KEY and value == 1
+
+
+# --- Virtual pads -----------------------------------------------------------
+
+def uid_of(pid):
+    for line in read(f"/proc/{pid}/status").splitlines():
+        if line.startswith("Uid:"):
+            return int(line.split()[1])
+    return None
+
+
+def player_from_environ(environ):
+    for entry in environ.split(b"\0"):
+        if entry.startswith(b"SPLITSTEAM_PLAYER="):
+            player = entry.split(b"=", 1)[1].decode(errors="replace")
+            return player if player in PLAYERS else None
+    return None
+
+
+def player_of(pid, uid):
+    # The container maps its user to the desktop user, so other users'
+    # processes cannot belong to a player.
+    if uid_of(pid) != uid:
+        return None
+    try:
+        return player_from_environ(Path(f"/proc/{pid}/environ").read_bytes())
+    except OSError:
+        return None
+
+
+def copy_fd(pid, fd):
+    """Duplicate another process's file descriptor into this one."""
+    pidfd = os.pidfd_open(pid)
+    try:
+        copy = libc.syscall(SYS_PIDFD_GETFD, pidfd, fd, 0)
+        if copy < 0:
+            raise OSError(ctypes.get_errno(), "pidfd_getfd")
+        return copy
+    finally:
+        os.close(pidfd)
+
+
+def virtual_pads(uid):
+    """Return {input directory: player} for the uinput devices they created.
+
+    The kernel doesn't record which process made a uinput device, but the
+    creator's open fd can report the device's name.
+    """
+    found = {}
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        pid = int(proc.name)
+        player = player_of(pid, uid)
+        if not player:
+            continue
+        try:
+            fds = os.listdir(proc / "fd")
+        except OSError:
+            continue
+        for number in fds:
+            try:
+                if os.readlink(proc / "fd" / number).rsplit("/", 1)[-1] != "uinput":
+                    continue
+                fd = copy_fd(pid, int(number))
+            except OSError:
+                continue
+            buffer = bytearray(SYSNAME_LEN)
+            try:
+                fcntl.ioctl(fd, UI_GET_SYSNAME, buffer)
+            except OSError:
+                continue  # opened, but no device created yet
+            finally:
+                os.close(fd)
+            name = buffer.split(b"\0", 1)[0].decode(errors="replace")
+            path = (SYS_INPUT / name).resolve()
+            if name and is_uinput(path):
+                found.setdefault(path, player)
+    return found
+
+
+# --- Player directories -----------------------------------------------------
+
+def reset_dirs():
+    remove_dirs()
+    ROOT.mkdir(mode=0o755)
+    for player in PLAYERS:
+        (ROOT / player).mkdir(mode=0o755)
+
+
+def remove_dirs():
+    if ROOT.exists():
+        shutil.rmtree(ROOT)
+
+
+def add_node(player, name, numbers, uid, gid):
+    path = ROOT / player / name
+    os.mknod(path, stat.S_IFCHR | 0o600, os.makedev(*numbers))
+    os.chown(path, uid, gid)  # also signals SDL's inotify watch
+
+
+def remove_node(player, name):
+    (ROOT / player / name).unlink(missing_ok=True)
+
+
+# --- Session ----------------------------------------------------------------
+
+class Session:
+    """Who owns which pad, and which nodes each player has right now.
+
+    hw provides the functions above; the tests pass a fake.
+    """
+
+    def __init__(self, hw, uid, gid, emit):
+        self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
+        self.owners = {}     # player -> Pad
+        self.waiting = None  # player who should press a button now
+        self.listening = {}  # fd -> Pad, while someone is joining
+        self.nodes = {player: {} for player in PLAYERS}  # name -> (path, numbers)
+        self.devices = {}    # path -> (player, name, kind)
+        hw.reset_dirs()
+
+    def close(self):
+        self._unlisten()
+        self.hw.remove_dirs()
+
+    def assign(self, player):
+        self.owners.pop(player, None)
+        self.waiting = player
+        self.tick()
+
+    def _unlisten(self):
+        for fd in self.listening:
+            os.close(fd)
+        self.listening = {}
+
+    def _listen(self, pads, owned):
+        """Listen to unassigned pads, keeping the ones already open."""
+        wanted = {}
+        if self.waiting:
+            wanted = {pad.path: pad for pad in pads if pad.path not in owned}
+        for fd, pad in list(self.listening.items()):
+            if pad.path not in wanted:
+                os.close(fd)
+                del self.listening[fd]
+        opened = {pad.path for pad in self.listening.values()}
+        for path, pad in wanted.items():
+            if path not in opened:
+                for fd in self.hw.open_events(path):
+                    self.listening[fd] = pad
+
+    def input_ready(self, fd):
+        """A pad we listen to sent something. Join its player on a press."""
+        pad = self.listening.get(fd)
+        if pad is None:
+            return
+        try:
+            if not self.hw.pressed(fd):
+                return
+        except OSError:  # unplugged
+            os.close(fd)
+            del self.listening[fd]
+            return
+        player, self.waiting = self.waiting, None
+        self.owners[player] = pad
+        self._unlisten()
+        self.emit({"event": "joined", "player": player, "name": pad.name})
+        self.tick()
+
+    def tick(self):
+        """Bring the player directories up to date with the hardware."""
+        pads = self.hw.physical_pads()
+        owned = match_owners(self.owners, pads)
+        self._listen(pads, owned)
+
+        names = {pad.path: pad.name for pad in pads}
+        devices = {path: (player, names[path], "physical")
+                   for path, player in owned.items()}
+        for path, player in self.hw.virtual_pads(self.uid).items():
+            devices[path] = (player, self.hw.read(path / "name"), "virtual")
+
+        wanted = {player: {} for player in PLAYERS}
+        for path, (player, _, _) in devices.items():
+            for name, numbers in self.hw.nodes_of(path).items():
+                wanted[player][name] = (path, numbers)
+        # Remove everywhere before adding, so that a node that changed owner is
+        # never in two places. Comparing the path as well catches a pad that
+        # reconnected between two polls and got the same node number back.
+        for player, nodes in self.nodes.items():
+            for name in [n for n in nodes if wanted[player].get(n) != nodes[n]]:
+                self.hw.remove_node(player, name)
+                del nodes[name]
+        for player, nodes in self.nodes.items():
+            for name in wanted[player].keys() - nodes.keys():
+                self.hw.add_node(player, name, wanted[player][name][1],
+                                 self.uid, self.gid)
+                nodes[name] = wanted[player][name]
+
+        before, self.devices = self.devices, devices
+        for old, new, event in ((before, devices, "disconnected"),
+                                (devices, before, "connected")):
+            for path, device in old.items():
+                if new.get(path) != device:
+                    player, name, kind = device
+                    self.emit({"event": event, "player": player,
+                               "name": name, "kind": kind})
+
+    def status(self):
+        return {player: {
+            "joined": player in self.owners,
+            "devices": [{"name": name, "kind": kind}
+                        for owner, name, kind in self.devices.values()
+                        if owner == player],
+        } for player in PLAYERS}
+
+
+# --- Protocol ---------------------------------------------------------------
+
+class ProtocolError(Exception):
+    pass
+
+
+def parse_command(line):
+    """Validate one request line; return (command, player or None)."""
+    try:
+        message = json.loads(line)
+    except (ValueError, RecursionError):
+        raise ProtocolError("not valid JSON") from None
+    if not isinstance(message, dict):
+        raise ProtocolError("not an object")
+    command = message.pop("cmd", None)
+    if command not in ("start", "assign", "status", "stop"):
+        raise ProtocolError("unknown command")
+    player = None
+    if command == "assign":
+        player = message.pop("player", None)
+        if player not in PLAYERS:
+            raise ProtocolError("unknown player")
+    if message:
+        raise ProtocolError("unexpected field")
+    return command, player
+
+
+class Client:
+    def __init__(self, sock, gid):
+        self.sock, self.gid = sock, gid
+        self.buffer = b""
+
+
+class Broker:
+    def __init__(self, listener, uid, hw=sys.modules[__name__]):
+        self.listener, self.uid, self.hw = listener, uid, hw
+        self.clients = {}  # fd -> Client
+        self.owner = None  # the Client whose session it is
+        self.session = None
+        listener.setblocking(False)
+
+    def serve(self):
+        """Run until nobody has been connected for a while."""
+        last_used = last_tick = time.monotonic()
+        while True:
+            self.step(POLL_SECONDS)
+            now = time.monotonic()
+            if self.clients:
+                last_used = now
+            elif now - last_used > IDLE_SECONDS:
+                return
+            if self.session and now - last_tick >= POLL_SECONDS:
+                last_tick = now
+                self.session.tick()
+
+    def step(self, timeout):
+        """Wait for input once, and handle it."""
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.listener, selectors.EVENT_READ)
+            for client in self.clients.values():
+                selector.register(client.sock, selectors.EVENT_READ, client)
+            for fd in self.session.listening if self.session else ():
+                selector.register(fd, selectors.EVENT_READ, "pad")
+            ready = [(key.fd, key.data) for key, _ in selector.select(timeout)]
+        for fd, data in ready:
+            if data is None:
+                self.accept()
+            elif data == "pad":
+                if self.session:
+                    self.session.input_ready(fd)
+            elif self.clients.get(fd) is data:
+                self.receive(data)
+
+    def accept(self):
+        try:
+            sock, _ = self.listener.accept()
+        except OSError:
+            return
+        creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        _, uid, gid = struct.unpack("3i", creds)
+        if uid != self.uid or len(self.clients) >= MAX_CLIENTS:
+            sock.close()
+            return
+        sock.setblocking(False)
+        self.clients[sock.fileno()] = Client(sock, gid)
+
+    def drop(self, client):
+        if self.clients.pop(client.sock.fileno(), None):
+            client.sock.close()
+        if client is self.owner:
+            self.end_session()
+
+    def end_session(self):
+        session, self.session, self.owner = self.session, None, None
+        if session:
+            session.close()
+            print("session ended", flush=True)
+
+    def send(self, client, message):
+        try:
+            client.sock.sendall(json.dumps(message).encode() + b"\n")
+        except OSError:
+            # Gone, or not reading. Its next read reports the end, so the
+            # session is never torn down in the middle of a tick.
+            try:
+                client.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def receive(self, client):
+        try:
+            data = client.sock.recv(4096)
+        except BlockingIOError:
+            return
+        except OSError:
+            data = b""
+        if not data:
+            self.drop(client)
+            return
+        *lines, client.buffer = (client.buffer + data).split(b"\n")
+        for line in lines:
+            if client.sock.fileno() < 0:
+                return
+            try:
+                if len(line) > MAX_LINE:
+                    raise ProtocolError("line too long")
+                self.send(client, {"ok": True, **self.handle(client, line)})
+            except ProtocolError as error:
+                self.send(client, {"ok": False, "error": str(error)})
+        if len(client.buffer) > MAX_LINE:
+            self.drop(client)
+
+    def handle(self, client, line):
+        command, player = parse_command(line)
+        if command == "status":
+            return {"active": self.session is not None,
+                    "players": self.session.status() if self.session else {}}
+        if command == "start":
+            if self.session:
+                raise ProtocolError("a session is already running")
+            self.owner = client
+            self.session = Session(self.hw, self.uid, client.gid,
+                                   lambda event: self.event(client, event))
+            print("session started", flush=True)
+        elif client is not self.owner:
+            raise ProtocolError("this connection has no session")
+        elif command == "assign":
+            self.session.assign(player)
+        elif command == "stop":
+            self.end_session()
+        return {}
+
+    def event(self, client, event):
+        # Repeated in the journal, for `splitsteam logs broker`.
+        print(" ".join(str(value) for value in event.values()), flush=True)
+        self.send(client, event)
+
+    def close(self):
+        self.end_session()
+        for client in list(self.clients.values()):
+            self.drop(client)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="splitsteam input broker")
+    parser.add_argument("--uid", type=int, required=True,
+                        help="the only user allowed to connect")
+    uid = parser.parse_args().uid
+    if uid <= 0:
+        sys.exit("--uid must be a normal user")
+    if os.geteuid() != 0:
+        sys.exit("the broker is a system service; it needs root")
+    if (os.environ.get("LISTEN_PID") != str(os.getpid())
+            or os.environ.get("LISTEN_FDS") != "1"):
+        sys.exit("start this through splitsteam-broker.socket")
+
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    remove_dirs()  # left over if we were killed
+    with socket.socket(fileno=3) as listener:
+        broker = Broker(listener, uid)
+        try:
+            broker.serve()
+        except OSError as error:
+            if error.errno == errno.EACCES or error.errno == errno.EPERM:
+                print("not permitted: the unit's sandbox may be too strict", flush=True)
+            raise
+        finally:
+            broker.close()
+
+
+if __name__ == "__main__":
+    main()

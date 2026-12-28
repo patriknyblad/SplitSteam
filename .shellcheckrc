@@ -1,0 +1,4 @@
+# SC2015: `a && b || die` is used on purpose; die never returns.
+# SC2174: only the deepest folder needs the mode.
+# SC2317, SC2329: functions called through trap.
+disable=SC2015,SC2174,SC2317,SC2329
