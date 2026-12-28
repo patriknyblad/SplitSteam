@@ -1,81 +1,11 @@
-#!/bin/bash
-# Host-side launcher. Run as your normal desktop user, not with sudo.
-#   ./splitseat.sh build
-#   ./splitseat.sh start p1|p2
-#   ./splitseat.sh gpu            check that the container sees the AMD GPU
-#   ./splitseat.sh stop
-set -euo pipefail
-cd "$(dirname "$(readlink -f "$0")")"
+#!/usr/bin/python3 -I
+"""Entry point; the code is in lib/splitsteam."""
+import sys
+from pathlib import Path
 
-IMAGE=localhost/splitseat
-NETWORK=splitseat
-STATE="${XDG_DATA_HOME:-$HOME/.local/share}/splitseat"
-export WIDTH="${WIDTH:-960}" HEIGHT="${HEIGHT:-1080}" REFRESH="${REFRESH:-60}"
+sys.dont_write_bytecode = True  # an installed release is never changed
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-die() { echo "error: $*" >&2; exit 1; }
+from splitsteam.cli import main  # noqa: E402
 
-[[ $EUID -ne 0 ]] || die "run this as your desktop user, not root"
-
-start() {
-    local player=$1
-    [[ $player == p1 || $player == p2 ]] || die "player must be p1 or p2"
-    [[ -n ${WAYLAND_DISPLAY:-} ]] || die "no Wayland session; run this from Desktop Mode"
-    [[ -d /dev/splitseat/$player ]] || die "start the broker first: sudo ./broker.py run"
-    [[ -w /dev/uinput ]] || die "/dev/uinput is not writable by $USER"
-
-    local wayland=$WAYLAND_DISPLAY
-    [[ $wayland == /* ]] || wayland=$XDG_RUNTIME_DIR/$wayland
-
-    mkdir -p "$STATE/$player/home"
-    # Each player needs a stable machine ID of their own.
-    [[ -s $STATE/$player/machine-id ]] ||
-        tr -d - < /proc/sys/kernel/random/uuid > "$STATE/$player/machine-id"
-
-    podman network exists "$NETWORK" || podman network create "$NETWORK" >/dev/null
-
-    local args=(
-        --rm --replace --init
-        --name "splitseat-$player" --hostname "splitseat-$player"
-        --network "$NETWORK"
-        --userns keep-id:uid=1000,gid=1000
-        --shm-size 2g
-
-        # Steam sandboxes games with bubblewrap, which needs nested namespaces
-        # and an unmasked /proc.
-        --security-opt seccomp=unconfined
-        --security-opt unmask=ALL
-        --security-opt label=disable
-
-        --device /dev/dri
-        --device /dev/uinput
-        # Private input directory. The broker adds and removes nodes live.
-        -v "/dev/splitseat/$player:/dev/input:rw,dev"
-
-        -v "$STATE/$player/home:/home/player"
-        -v "$STATE/$player/machine-id:/etc/machine-id:ro"
-        -v "$wayland:/hostsock/wayland"
-        -v "$XDG_RUNTIME_DIR/pulse/native:/hostsock/pulse"
-
-        -e "SPLITSEAT_PLAYER=$player"
-        -e XDG_RUNTIME_DIR=/tmp/xdg
-        -e WAYLAND_DISPLAY=/hostsock/wayland
-        -e PULSE_SERVER=unix:/hostsock/pulse
-        # udev events don't reach the container, so SDL must watch /dev/input.
-        -e SDL_JOYSTICK_DISABLE_UDEV=1
-        -e WIDTH -e HEIGHT -e REFRESH
-        -e "GAMESCOPE_ARGS=${GAMESCOPE_ARGS:-}"
-    )
-    [[ ! -e /dev/ntsync ]] || args+=(--device /dev/ntsync)
-
-    exec podman run "${args[@]}" "$IMAGE"
-}
-
-case ${1:-} in
-    build) podman build --pull=newer -t "$IMAGE" . ;;
-    start) start "${2:-}" ;;
-    gpu)   podman run --rm --userns keep-id:uid=1000,gid=1000 \
-               --security-opt label=disable --device /dev/dri \
-               -e XDG_RUNTIME_DIR=/tmp/xdg "$IMAGE" vulkaninfo --summary ;;
-    stop)  podman stop --ignore splitseat-p1 splitseat-p2 ;;
-    *)     sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
-esac
+main()

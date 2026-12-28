@@ -1,4 +1,5 @@
-# One player's session: Gamescope + Steam on Mesa/RADV (AMD).
+# One player's session: Gamescope and Steam on Mesa/RADV (AMD).
+# Holds no Steam credentials or player data; those live in the mounted home.
 FROM docker.io/library/archlinux:latest
 
 RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf \
@@ -15,6 +16,8 @@ RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.c
 RUN useradd --create-home --uid 1000 player
 
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
+
+LABEL org.opencontainers.image.source=https://github.com/patriknyblad/splitsteam
 
 ENV LANG=en_US.UTF-8
 USER player

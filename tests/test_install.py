@@ -1,0 +1,489 @@
+"""install.sh against a fake home, a fake system and a local release server.
+
+Real: bash, curl, tar, checksums, locking, the terminal. Fake (in `stubs`):
+sudo, podman, systemctl, rpm-ostree, restorecon, lspci, kwin_wayland and id.
+"""
+import fcntl
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+STUBS = {
+    "sudo": '''
+[ -z "$FAIL_SUDO" ] || exit 1
+echo "sudo $*" >> "$CALLS"
+[ "$1" = -v ] || exec "$@"''',
+    "podman": '''
+echo "podman $*" >> "$CALLS"
+case "$1 $2" in
+    "--version ") echo "podman version 5.6.0" ;;
+    "image exists") grep -qxF "$3" "$IMAGES" ;;
+    "pull --quiet")
+        [ -z "$SLOW_PULL" ] || { echo $$ > "$SLOW_PULL"; exec sleep 30; }
+        [ -z "$FAIL_PULL" ] || exit 1
+        [ -z "$LEFTOVER" ] || for fd in 3 9; do
+            [ ! -e "/proc/$$/fd/$fd" ] || echo "$fd" >> "$LEFTOVER"
+        done
+        echo "$3" >> "$IMAGES" ;;
+    "rmi --ignore")
+        shift 2
+        for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
+    "unshare rm") shift; exec "$@" ;;
+esac''',
+    "systemctl": '''
+echo "systemctl $*" >> "$CALLS"
+case "$1" in
+    enable) [ -z "$FAIL_BROKER" ] || ! grep -q "$FAIL_BROKER" "$SPLITSTEAM_TEST_ROOT/usr/local/lib/splitsteam/broker.py" || exit 1
+        touch "$CALLS.enabled" ;;
+    disable) rm -f "$CALLS.enabled" ;;
+    is-enabled|is-active) test -e "$CALLS.enabled" ;;
+esac''',
+    "rpm-ostree": 'echo "rpm-ostree $*" >> "$CALLS"',
+    "restorecon": 'echo "restorecon $*" >> "$CALLS"',
+    "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
+             'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
+    "kwin_wayland": "",
+    "id": 'echo "${FAKE_UID:-1000}"',
+}
+
+
+def digest(version):
+    return "ghcr.io/test/splitsteam@sha256:" + version.replace(".", "").ljust(64, "0")
+
+
+class InstallerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        """Build three real releases. Only 0.4.0 changes the broker."""
+        cls.shared = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.shared.cleanup)
+        for version in ("0.2.0", "0.3.0", "0.4.0"):
+            source = Path(cls.shared.name, "source")
+            shutil.copytree(REPO, source, ignore=shutil.ignore_patterns(".git", "dist"))
+            (source / "VERSION").write_text(version + "\n")
+            (source / "CHANGELOG.md").write_text(
+                f"# Changelog\n\n## {version}\n\n- News in {version}\n- More\n\n## 0.0.1\n\n- Old\n")
+            if version == "0.4.0":
+                with open(source / "broker/broker.py", "a") as file:
+                    file.write("# new broker\n")
+            subprocess.run(
+                [REPO / "scripts/package.sh", source,
+                 Path(cls.shared.name, f"releases/download/v{version}")],
+                check=True, capture_output=True,
+                env={**os.environ, "IMAGE": digest(version), "IMAGE_SIZE": "1000"})
+            shutil.rmtree(source)
+
+        # Every real command except the faked ones, so that a missing command
+        # can be tested even where the real one is installed.
+        cls.bin = Path(cls.shared.name, "bin")
+        cls.bin.mkdir()
+        for folder in ("/usr/local/bin", "/usr/bin", "/bin"):
+            for command in Path(folder).iterdir():
+                if command.name not in STUBS and not (cls.bin / command.name).exists():
+                    (cls.bin / command.name).symlink_to(command)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        top = Path(folder.name)
+        self.home, self.root, self.server = top / "home", top / "root", top / "server"
+        self.home.mkdir()
+        self.data = self.home / ".local/share/splitsteam"
+        shutil.copytree(Path(self.shared.name, "releases"), self.server / "releases")
+        self.publish("0.3.0")
+
+        (self.root / "etc").mkdir(parents=True)
+        self.os_release("bazzite")
+        self.gpu("0x1002")
+        self.calls, self.images = top / "calls", top / "images"
+        self.calls.touch()
+        self.images.touch()
+        self.stubs = top / "stubs"
+        self.stubs.mkdir()
+        for name, script in STUBS.items():
+            (self.stubs / name).write_text("#!/bin/sh\n" + script + "\n")
+            (self.stubs / name).chmod(0o755)
+        self.env = {
+            "HOME": str(self.home), "PATH": f"{self.stubs}:{self.bin}",
+            "TERM": "xterm-256color", "LANG": "C.UTF-8", "TMPDIR": str(top),
+            "CALLS": str(self.calls), "IMAGES": str(self.images),
+            "SPLITSTEAM_BASE_URL": f"file://{self.server}",
+            "SPLITSTEAM_TEST_ROOT": str(self.root),
+        }
+        self.top = top
+
+    # --- Helpers
+
+    def os_release(self, name):
+        (self.root / "etc/os-release").write_text(f'NAME="X"\nID={name}\nVERSION_ID="43"\n')
+
+    def gpu(self, vendor):
+        path = self.root / "sys/class/drm/card1/device/vendor"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(vendor + "\n")
+
+    def publish(self, version):
+        latest = self.server / "releases/latest"
+        latest.mkdir(exist_ok=True)
+        (latest / "download").unlink(missing_ok=True)
+        (latest / "download").symlink_to(f"../download/v{version}")
+
+    def run_script(self, *flags, status=0, **env):
+        """Pipe the script to bash without a terminal, like curl | bash."""
+        done = subprocess.run(["bash", "-s", "--", *flags],
+                              input=(REPO / "install.sh").read_bytes(),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              env={**self.env, **env}, start_new_session=True, timeout=60)
+        output = done.stdout.decode()
+        self.assertEqual(done.returncode, status, output)
+        return output
+
+    def run_terminal(self, *flags, answers=(), status=0, interrupt_when=None, **env):
+        """The same in a terminal. answers: (text to wait for, reply) pairs."""
+        quoted = " ".join(flags)
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", "-c", f"cat '{REPO}/install.sh' | bash -s -- {quoted}"],
+                       {**self.env, **env})
+        output, seen, waiting = "", 0, list(answers)
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            if interrupt_when and interrupt_when():
+                interrupt_when = None
+                os.write(terminal, b"\x03")
+            if not select.select([terminal], [], [], 0.05)[0]:
+                continue
+            try:
+                data = os.read(terminal, 65536)
+            except OSError:
+                break
+            if not data:
+                break
+            output += data.decode(errors="replace")
+            if waiting and waiting[0][0] in output[seen:]:
+                seen = len(output)
+                os.write(terminal, waiting.pop(0)[1].encode() + b"\n")
+        else:
+            os.kill(pid, signal.SIGKILL)
+        os.close(terminal)
+        code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        self.assertEqual(code, status, output)
+        self.assertEqual(waiting, [], output)
+        return output
+
+    def installed(self):
+        """Ask the installed command itself, as the user would."""
+        command = self.home / ".local/bin/splitsteam"
+        done = subprocess.run(
+            ["/usr/bin/python3", "-I", "-c",
+             "import os, runpy, sys; os.geteuid = lambda: 1000\n"
+             "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')",
+             command, "version"], capture_output=True, text=True, env=self.env, check=False)
+        return done.stdout.strip() or done.stderr
+
+    def releases(self):
+        return sorted(os.listdir(self.data / "releases"))
+
+    def clear_calls(self):
+        self.calls.write_text("")
+
+    def assert_tidy(self):
+        """No temporary files anywhere."""
+        self.assertEqual([p for p in self.top.iterdir() if p.name.startswith("tmp")], [])
+        self.assertFalse([r for r in self.releases() if r.startswith(".")])
+
+    def save(self):
+        path = self.data / "players/p1/home/save"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("precious")
+        return path
+
+    # --- Install and update
+
+    def test_install(self):
+        output = self.run_script("--yes")
+        self.assertIn("AMD Radeon RX 7800 XT", output)
+        self.assertIn("Bazzite 43, KDE", output)
+        self.assertIn("Done!", output)
+        self.assertNotIn("\x1b", output)
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertEqual(self.images.read_text().strip(), digest("0.3.0"))
+        self.assertEqual(os.readlink(self.home / ".local/bin/splitsteam"),
+                         "../share/splitsteam/current/bin/splitsteam")
+        self.assertTrue(os.access(self.root / "usr/local/lib/splitsteam/broker.py", os.X_OK))
+        units = self.root / "etc/systemd/system"
+        self.assertIn("SocketUser=1000\n", (units / "splitsteam-broker.socket").read_text())
+        self.assertIn("--uid 1000\n", (units / "splitsteam-broker.service").read_text())
+        calls = self.calls.read_text()
+        self.assertIn("restorecon -R", calls)
+        self.assertIn("systemctl enable --now splitsteam-broker.socket", calls)
+        self.assert_tidy()
+
+    def test_install_in_a_terminal(self):
+        output = self.run_terminal(answers=[("Install now?", "")])
+        self.assertIn("Done!", output)
+        self.assertIn("\x1b[1m", output)
+        self.assertTrue(output.rfind("\x1b[?25h") > output.rfind("\x1b[?25l"))
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_plain_terminals(self):
+        output = self.run_terminal(answers=[("Install now?", "n")], NO_COLOR="1")
+        self.assertIsNone(re.search(r"\x1b\[\d*m", output))
+        output = self.run_terminal(answers=[("Install now?", "n")], TERM="dumb")
+        self.assertNotIn("\x1b", output)
+
+    def test_answer_no(self):
+        self.run_terminal(answers=[("Install now?", "n")])
+        self.assertFalse(self.data.exists())
+        self.assertNotIn("sudo", self.calls.read_text())
+
+    def test_no_terminal_needs_yes(self):
+        output = self.run_script(status=1)
+        self.assertIn("--yes", output)
+        self.assertFalse(self.data.exists())
+
+    def test_rerun_changes_nothing(self):
+        self.run_script("--yes")
+        self.clear_calls()
+        self.run_script("--yes")
+        self.run_script()
+        output = self.run_terminal(answers=[("What would you like to do?", "")])
+        self.assertIn("Nothing was changed", output)
+        calls = self.calls.read_text()
+        self.assertNotIn("sudo", calls)
+        self.assertNotIn("podman pull", calls)
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_repair(self):
+        self.run_script("--yes")
+        save = self.save()
+        (self.data / "releases/0.3.0/lib/splitsteam/cli.py").write_text("broken")
+        (self.root / "usr/local/lib/splitsteam/broker.py").unlink()
+        self.images.write_text("")
+        self.run_terminal(answers=[("What would you like to do?", "r")])
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertTrue((self.root / "usr/local/lib/splitsteam/broker.py").exists())
+        self.assertIn(digest("0.3.0"), self.images.read_text())
+        self.assertEqual(save.read_text(), "precious")
+        self.assert_tidy()
+
+    def test_reinstall(self):
+        self.run_script("--yes")
+        self.clear_calls()
+        self.run_terminal(answers=[("What would you like to do?", "i")])
+        self.assertIn("podman pull", self.calls.read_text())
+        self.assertIn("sudo install", self.calls.read_text())
+
+    def test_update_with_a_new_broker(self):
+        self.run_script("--yes")
+        save = self.save()
+        self.publish("0.4.0")
+        output = self.run_terminal(answers=[("Update now?", "y")])
+        self.assertIn("0.3.0 → 0.4.0", output)
+        self.assertIn("• News in 0.4.0", output)
+        self.assertNotIn("Old", output)
+        self.assertEqual(self.installed(), "0.4.0")
+        self.assertEqual(self.releases(), ["0.3.0", "0.4.0"])
+        self.assertIn("# new broker",
+                      (self.root / "usr/local/lib/splitsteam/broker.py").read_text())
+        self.assertEqual(save.read_text(), "precious")
+
+    def test_update_without_sudo_when_the_broker_is_the_same(self):
+        self.publish("0.2.0")
+        self.run_script("--yes")
+        self.clear_calls()
+        self.publish("0.3.0")
+        output = self.run_script("--yes")
+        self.assertNotIn("sudo", output + self.calls.read_text())
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_old_releases_are_removed(self):
+        for version in ("0.2.0", "0.3.0", "0.4.0"):
+            self.publish(version)
+            self.run_script("--yes")
+        self.assertEqual(self.releases(), ["0.3.0", "0.4.0"])
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0"), digest("0.4.0")])
+
+    def test_specific_version(self):
+        self.run_script("--yes", "--version", "0.4.0")
+        self.assertEqual(self.installed(), "0.4.0")
+        self.assertIn("older", self.run_script("--yes", "--version", "v0.2.0"))
+        self.assertEqual(self.installed(), "0.2.0")
+        self.run_script("--yes", "--version", "9.9.9", status=1)
+        self.run_script("--yes", "--version", "../x", status=1)
+        self.assertEqual(self.installed(), "0.2.0")
+
+    # --- Failures leave the old version working
+
+    def check_failed_update(self, message, **env):
+        output = self.run_script("--yes", status=1, **env)
+        self.assertIn(message, output)
+        self.assertIn("install.log", output)
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertNotIn("# new broker",
+                         (self.root / "usr/local/lib/splitsteam/broker.py").read_text())
+        self.assert_tidy()
+        # And trying again works.
+        shutil.rmtree(self.server / "releases/download")
+        shutil.copytree(Path(self.shared.name, "releases/download"),
+                        self.server / "releases/download")
+        self.run_script("--yes")
+        self.assertEqual(self.installed(), "0.4.0")
+
+    def start_update(self):
+        self.run_script("--yes")
+        self.publish("0.4.0")
+        return self.server / "releases/download/v0.4.0"
+
+    def test_failed_download(self):
+        (self.start_update() / "splitsteam-0.4.0.tar.gz").unlink()
+        self.check_failed_update("download failed")
+
+    def test_bad_checksum(self):
+        with open(self.start_update() / "splitsteam-0.4.0.tar.gz", "ab") as file:
+            file.write(b"x")
+        self.check_failed_update("doesn't match its checksum")
+
+    def test_missing_checksum(self):
+        (self.start_update() / "SHA256SUMS").write_text("")
+        self.check_failed_update("doesn't match its checksum")
+
+    def test_damaged_release_information(self):
+        path = self.start_update() / "release.txt"
+        path.write_text(path.read_text().replace("image=ghcr.io", "image=$(touch /tmp/x)"))
+        self.check_failed_update("release information is damaged")
+
+    def test_failed_image(self):
+        self.start_update()
+        self.check_failed_update("image could not be downloaded", FAIL_PULL="1")
+
+    def test_no_sudo(self):
+        self.start_update()
+        self.check_failed_update("No permission", FAIL_SUDO="1")
+
+    def test_failed_broker_is_put_back(self):
+        self.start_update()
+        self.check_failed_update("old one was put back", FAIL_BROKER="# new broker")
+
+    def test_interrupted(self):
+        self.start_update()
+        pulling = self.top / "pulling"
+        output = self.run_terminal("--yes", status=130, SLOW_PULL=str(pulling),
+                                   interrupt_when=lambda: pulling.exists()
+                                   and pulling.read_text().strip())
+        self.assertIn("still works", output)
+        self.assertTrue(output.rfind("\x1b[?25h") > output.rfind("\x1b[?25l"))
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int(pulling.read_text()), 0)
+        pulling.unlink()
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assert_tidy()
+
+    def test_partial_script_never_runs(self):
+        script = (REPO / "install.sh").read_bytes().rstrip()
+        for length in (len(script) - 1, len(script) - 12, len(script) - 30, len(script) // 2):
+            subprocess.run(["bash", "-s", "--", "--yes"], input=script[:length],
+                           env=self.env, capture_output=True, check=False)
+            self.assertEqual(list(self.home.iterdir()), [])
+
+    # --- Checks before anything happens
+
+    def test_unsupported_systems(self):
+        def refused(message, **env):
+            self.assertIn(message, self.run_script("--yes", status=1, **env))
+            self.assertFalse(self.data.exists())
+
+        refused("root", FAKE_UID="0")
+        self.os_release("fedora")
+        refused("isn't Bazzite")
+        self.os_release("bazzite")
+        self.gpu("0x10de")
+        refused("No AMD")
+        self.gpu("0x1002")
+        (self.stubs / "kwin_wayland").unlink()
+        refused("KDE")
+        self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
+
+    def test_missing_dependency(self):
+        (self.stubs / "podman").unlink()
+        output = self.run_terminal("--yes", answers=[("Install it now?", "")])
+        self.assertIn("NEEDS TO INSTALL SOMETHING", output)
+        self.assertIn("sudo rpm-ostree install podman", output)
+        self.assertNotIn("rpm-ostree", self.calls.read_text())
+        # No terminal means no.
+        self.run_script("--yes", status=1)
+        self.assertNotIn("rpm-ostree", self.calls.read_text())
+        output = self.run_terminal(answers=[("Install it now?", "y")])
+        self.assertIn("rpm-ostree install podman", self.calls.read_text())
+        self.assertIn("reboot", output)
+        self.assertFalse(self.data.exists())
+
+    def test_refused_while_a_session_runs(self):
+        self.run_script("--yes")
+        lock = self.home / ".local/state/splitsteam/lock"
+        with open(lock, "w") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            file.write("123")
+            file.flush()
+            for flag in ("--yes", "--rollback", "--uninstall"):
+                self.assertIn("is running", self.run_script("--yes", flag, status=1))
+            self.assertEqual(lock.read_text(), "123")
+
+    def test_podman_does_not_inherit_the_lock(self):
+        """Its leftover process would block every later install and session."""
+        leaked = self.top / "leaked"
+        self.run_terminal("--yes", LEFTOVER=str(leaked))
+        self.assertFalse(leaked.exists())
+
+    # --- Rollback and uninstall
+
+    def test_rollback(self):
+        self.assertIn("no previous", self.run_script("--rollback", "--yes", status=1))
+        self.run_script("--yes")
+        self.assertIn("no previous", self.run_script("--rollback", "--yes", status=1))
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        save = self.save()
+        self.run_script("--rollback", "--yes")
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertNotIn("# new broker",
+                         (self.root / "usr/local/lib/splitsteam/broker.py").read_text())
+        self.run_script("--rollback", "--yes")  # and forward again
+        self.assertEqual(self.installed(), "0.4.0")
+        self.assertEqual(save.read_text(), "precious")
+
+    def test_uninstall_keeps_saves(self):
+        self.run_script("--yes")
+        save = self.save()
+        self.run_script("--uninstall", "--yes")
+        self.assertEqual(save.read_text(), "precious")
+        files = {path.name for path in self.home.rglob("*") if not path.is_dir()}
+        self.assertEqual(files, {"save"})
+        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
+        self.assertEqual(self.images.read_text(), "")
+        self.run_script("--yes")  # and back
+        self.assertEqual(save.read_text(), "precious")
+
+    def test_uninstall_deletes_saves_only_when_typed(self):
+        self.run_script("--yes")
+        save = self.save()
+        self.run_terminal("--uninstall", answers=[("Uninstall?", "")])
+        self.assertEqual(self.installed(), "0.3.0")
+        self.run_terminal("--uninstall", "--yes", answers=[("Type", "y")])
+        self.assertTrue(save.exists())
+        self.run_terminal("--uninstall", "--yes", answers=[("Type", "delete")])
+        self.assertFalse(self.data.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

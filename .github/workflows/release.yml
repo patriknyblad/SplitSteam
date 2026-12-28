@@ -1,0 +1,53 @@
+name: release
+
+# Push a tag such as v0.1.0 that matches VERSION.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check
+        run: |
+          [[ $GITHUB_REF_NAME == "v$(< VERSION)" ]] ||
+            { echo "::error::The tag $GITHUB_REF_NAME doesn't match VERSION"; exit 1; }
+          make -j4 --output-sync check
+
+      - name: Build and push the player image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=ghcr.io/${GITHUB_REPOSITORY,,}
+          podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          podman build --pull=always -t "$name:$GITHUB_REF_NAME" container
+          podman push --digestfile digest "$name:$GITHUB_REF_NAME"
+          image=$name@$(< digest)
+          size=$(skopeo inspect --raw "docker://$image" | jq '[.layers[].size] | add')
+          { echo "IMAGE=$image"; echo "IMAGE_SIZE=$size"; } >> "$GITHUB_ENV"
+
+      # A new package can start out private, and then nobody could install it.
+      - name: Check that anyone can pull the image
+        run: |
+          skopeo inspect --no-creds --raw "docker://$IMAGE" > /dev/null || {
+            echo "::error::The image isn't public. Make the package public in its settings on GitHub, then re-run this job."
+            exit 1
+          }
+
+      - name: Build the release files
+        run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) make package
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sed -n 's/^note=/- /p' dist/release.txt > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "splitsteam $(< VERSION)" --notes-file notes.md

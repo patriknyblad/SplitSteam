@@ -1,0 +1,51 @@
+name: check
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -j4 --output-sync check
+
+  # Slow, so only when the image changes.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Did the image change?
+        id: changed
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- container; then
+            echo "The image is unchanged"
+          else
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the image
+        if: steps.changed.outputs.yes
+        run: podman build -t player container
+      - name: Check what's inside
+        if: steps.changed.outputs.yes
+        run: |
+          podman images player
+          podman run --rm -e XDG_RUNTIME_DIR=/tmp/xdg player bash -c '
+            set -e
+            id
+            command -v steam dbus-run-session vulkaninfo
+            help=$(gamescope --help 2>&1 || true)
+            for flag in --backend --output-width --nested-refresh --borderless --steam; do
+              grep -m1 -e "$flag" <<< "$help"
+            done'

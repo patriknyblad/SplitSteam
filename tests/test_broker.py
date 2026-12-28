@@ -1,0 +1,343 @@
+"""Broker logic, with fake hardware. Isolation on a real PC is Phase 2."""
+import importlib.util
+import json
+import os
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("broker", REPO / "broker/broker.py")
+broker = importlib.util.module_from_spec(spec)
+sys.modules["broker"] = broker
+sys.dont_write_bytecode = True
+spec.loader.exec_module(broker)
+
+Pad = broker.Pad
+BUTTON = broker.EVENT.pack(0, 0, broker.EV_KEY, broker.BTN_SOUTH, 1)
+STICK = broker.EVENT.pack(0, 0, 3, 0, 1)
+
+
+class FakeHardware:
+    """Pads as pipes, player directories as dictionaries."""
+
+    def __init__(self):
+        self.pads, self.virtual, self.numbers = [], {}, {}
+        self.pipes = {}
+        self.dirs = None
+        self.added = []
+        self.pressed = broker.pressed
+
+    def plug(self, pad, number):
+        self.pads.append(pad)
+        self.numbers[pad.path] = {f"event{number}": (13, 64 + number)}
+
+    def unplug(self, pad):
+        self.pads.remove(pad)
+
+    def send(self, pad, data=BUTTON):
+        os.write(self.pipes[pad.path], data)
+
+    def physical_pads(self):
+        return list(self.pads)
+
+    def virtual_pads(self, uid):
+        return dict(self.virtual)
+
+    def nodes_of(self, path):
+        return self.numbers.get(path, {})
+
+    def read(self, path):
+        return "Virtual pad"
+
+    def open_events(self, path):
+        reader, writer = os.pipe2(os.O_NONBLOCK)
+        if path in self.pipes:
+            os.close(self.pipes[path])
+        self.pipes[path] = writer
+        return [reader]
+
+    def reset_dirs(self):
+        self.dirs = {player: {} for player in broker.PLAYERS}
+
+    def remove_dirs(self):
+        self.dirs = None
+
+    def add_node(self, player, name, numbers, uid, gid):
+        assert not any(name in nodes for nodes in self.dirs.values()), "node in two places"
+        self.dirs[player][name] = numbers
+        self.added.append(name)
+
+    def remove_node(self, player, name):
+        del self.dirs[player][name]
+
+
+def pad(number, uniq="", phys=""):
+    return Pad(Path(f"/sys/devices/usb/input/input{number}"), f"Pad {number}", uniq, phys)
+
+
+class SysfsTests(unittest.TestCase):
+    def test_has_key(self):
+        # An Xbox pad's real bitmap, and a keyboard's.
+        self.assertTrue(broker.has_key("7cdb000000000000 0 0 0 0", broker.BTN_SOUTH))
+        self.assertFalse(broker.has_key("ffffffffffffffff fffffffffffffffe", broker.BTN_SOUTH))
+        self.assertFalse(broker.has_key("", broker.BTN_SOUTH))
+
+    def test_bluetooth_is_not_uinput(self):
+        self.assertTrue(broker.is_uinput("/sys/devices/virtual/input/input30"))
+        self.assertFalse(broker.is_uinput("/sys/devices/virtual/misc/uhid/0005:1/input/input31"))
+
+    def test_player_from_environ(self):
+        parse = broker.player_from_environ
+        self.assertEqual(parse(b"A=1\0SPLITSTEAM_PLAYER=p2\0"), "p2")
+        self.assertIsNone(parse(b"SPLITSTEAM_PLAYER=../etc\0"))
+        self.assertIsNone(parse(b"XSPLITSTEAM_PLAYER=p1\0"))
+
+    def test_copy_fd(self):
+        """pidfd_getfd really copies a descriptor out of another process."""
+        ready, ready_child = os.pipe()
+        done_child, done = os.pipe()
+        with tempfile.TemporaryFile() as file:
+            file.write(b"hello")
+            file.flush()
+            pid = os.fork()
+            if pid == 0:
+                os.write(ready_child, b"x")
+                os.read(done_child, 1)
+                os._exit(0)
+            try:
+                os.read(ready, 1)
+                copy = broker.copy_fd(pid, file.fileno())
+                self.assertEqual(os.pread(copy, 5, 0), b"hello")
+                os.close(copy)
+            finally:
+                os.write(done, b"x")
+                os.waitpid(pid, 0)
+                for fd in (ready, ready_child, done, done_child):
+                    os.close(fd)
+
+
+class MatchTests(unittest.TestCase):
+    def match(self, owners, *pads):
+        return {path.name: player
+                for path, player in broker.match_owners(owners, list(pads)).items()}
+
+    def test_same_port(self):
+        self.assertEqual(self.match({"p1": pad(1, phys="usb-1")}, pad(9, phys="usb-1")),
+                         {"input9": "p1"})
+
+    def test_serial_follows_to_another_port(self):
+        self.assertEqual(self.match({"p1": pad(1, "AA", "usb-1")}, pad(9, "AA", "usb-2")),
+                         {"input9": "p1"})
+
+    def test_bluetooth_shares_phys(self):
+        owners = {"p1": pad(1, "AA", "host"), "p2": pad(2, "BB", "host")}
+        self.assertEqual(self.match(owners, pad(8, "BB", "host"), pad(9, "AA", "host")),
+                         {"input8": "p2", "input9": "p1"})
+
+    def test_identical_serials_stay_apart(self):
+        owners = {"p1": pad(1, "0", "usb-1"), "p2": pad(2, "0", "usb-2")}
+        self.assertEqual(self.match(owners, pad(2, "0", "usb-2"), pad(1, "0", "usb-1")),
+                         {"input1": "p1", "input2": "p2"})
+        # Both moved: guessing could swap the players, so match neither.
+        self.assertEqual(self.match(owners, pad(8, "0", "usb-3"), pad(9, "0", "usb-4")), {})
+
+    def test_unknown_pad_and_no_identity(self):
+        owners = {"p1": pad(1)}
+        self.assertEqual(self.match(owners, pad(1)), {"input1": "p1"})
+        self.assertEqual(self.match(owners, pad(2)), {})
+
+
+class CommandTests(unittest.TestCase):
+    def test_valid(self):
+        self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", None))
+        self.assertEqual(broker.parse_command(b'{"cmd":"assign","player":"p2"}'),
+                         ("assign", "p2"))
+
+    def test_invalid(self):
+        for line in (b"", b"[]", b"1", b"\xff", b'{"cmd":"run"}', b'{"cmd":["start"]}',
+                     b'{"cmd":"assign"}', b'{"cmd":"assign","player":"p3"}',
+                     b'{"cmd":"assign","player":["p1"]}',
+                     b'{"cmd":"start","path":"/etc"}', b"[" * 900):
+            with self.subTest(line=line), self.assertRaises(broker.ProtocolError):
+                broker.parse_command(line)
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.hw = FakeHardware()
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = f"{self.folder.name}/broker.sock"
+        listener = socket.socket(socket.AF_UNIX)
+        listener.bind(self.path)
+        listener.listen()
+        self.addCleanup(listener.close)
+        self.broker = broker.Broker(listener, os.getuid(), self.hw)
+        self.addCleanup(self.broker.close)
+        self.addCleanup(lambda: [os.close(fd) for fd in self.hw.pipes.values()])
+
+    def connect(self):
+        client = socket.socket(socket.AF_UNIX)
+        self.addCleanup(client.close)
+        client.connect(self.path)
+        client.settimeout(0)
+        self.settle()
+        return client
+
+    def settle(self):
+        for _ in range(4):
+            self.broker.step(0)
+
+    def messages(self, client):
+        self.settle()
+        try:
+            return [json.loads(line) for line in client.recv(65536).splitlines()]
+        except BlockingIOError:
+            return []
+
+    def ask(self, client, **message):
+        client.sendall(json.dumps(message).encode() + b"\n")
+        return self.messages(client)
+
+    def tick(self):
+        self.broker.session.tick()
+
+    def joined(self):
+        """A session where Pad 1 is p1's and Pad 2 is p2's."""
+        self.one, self.two = pad(1, "AA", "usb-1"), pad(2, "BB", "usb-2")
+        self.hw.plug(self.one, 1)
+        self.hw.plug(self.two, 2)
+        client = self.connect()
+        self.ask(client, cmd="start")
+        for player, own in (("p1", self.one), ("p2", self.two)):
+            self.ask(client, cmd="assign", player=player)
+            self.hw.send(own)
+            self.assertIn({"event": "joined", "player": player, "name": own.name},
+                          self.messages(client))
+        return client
+
+    def test_join(self):
+        self.joined()
+        self.assertEqual(self.hw.dirs, {"p1": {"event1": (13, 65)},
+                                        "p2": {"event2": (13, 66)}})
+
+    def test_only_a_button_joins(self):
+        self.hw.plug(pad(1), 1)
+        client = self.connect()
+        self.ask(client, cmd="start")
+        self.ask(client, cmd="assign", player="p1")
+        self.hw.send(self.hw.pads[0], STICK)
+        self.assertEqual(self.messages(client), [])
+        self.assertEqual(self.hw.dirs["p1"], {})
+
+    def test_a_pad_cannot_join_twice(self):
+        one = pad(1, "AA")
+        self.hw.plug(one, 1)
+        client = self.connect()
+        self.ask(client, cmd="start")
+        self.ask(client, cmd="assign", player="p1")
+        self.hw.send(one)
+        self.messages(client)
+        self.ask(client, cmd="assign", player="p2")
+        self.assertEqual(self.broker.session.listening, {})
+
+    def test_pad_connected_while_joining(self):
+        client = self.connect()
+        self.ask(client, cmd="start")
+        self.ask(client, cmd="assign", player="p1")
+        late = pad(5)
+        self.hw.plug(late, 5)
+        self.tick()
+        self.hw.send(late)
+        self.assertEqual(self.messages(client)[0]["event"], "joined")
+
+    def test_reconnect_returns_to_same_player(self):
+        client = self.joined()
+        self.hw.unplug(self.two)
+        self.tick()
+        self.assertEqual(self.hw.dirs["p2"], {})
+        self.assertEqual([m["event"] for m in self.messages(client)], ["disconnected"])
+        self.hw.plug(pad(7, "BB", "usb-9"), 7)
+        self.tick()
+        self.assertEqual(self.hw.dirs["p2"], {"event7": (13, 71)})
+        self.assertEqual(self.hw.dirs["p1"], {"event1": (13, 65)})
+        self.assertEqual(self.messages(client), [
+            {"event": "connected", "player": "p2", "name": "Pad 7", "kind": "physical"}])
+
+    def test_fast_reconnect_with_the_same_node(self):
+        """The node must be recreated, or the game keeps a dead descriptor."""
+        client = self.joined()
+        self.hw.unplug(self.one)
+        self.hw.plug(pad(8, "AA", "usb-1"), 1)
+        self.hw.added.clear()
+        self.tick()
+        self.assertEqual(self.hw.added, ["event1"])
+        self.assertEqual([m["event"] for m in self.messages(client)],
+                         ["disconnected", "connected"])
+        self.assertEqual(self.hw.dirs["p1"], {"event1": (13, 65)})
+
+    def test_virtual_pads(self):
+        self.joined()
+        path = Path("/sys/devices/virtual/input/input40")
+        self.hw.virtual[path] = "p2"
+        self.hw.numbers[path] = {"event40": (13, 104), "js0": (13, 0)}
+        self.tick()
+        self.assertEqual(set(self.hw.dirs["p1"]), {"event1"})
+        self.assertEqual(set(self.hw.dirs["p2"]), {"event2", "event40", "js0"})
+        self.hw.virtual[path] = "p1"  # the same node numbers, now p1's
+        self.tick()
+        self.assertEqual(set(self.hw.dirs["p2"]), {"event2"})
+        self.assertEqual(set(self.hw.dirs["p1"]), {"event1", "event40", "js0"})
+
+    def test_disconnect_cleans_up(self):
+        client = self.joined()
+        client.close()
+        self.settle()
+        self.assertIsNone(self.hw.dirs)
+        self.assertIsNone(self.broker.session)
+
+    def test_stop_then_start(self):
+        client = self.joined()
+        self.assertEqual(self.ask(client, cmd="stop"), [{"ok": True}])
+        self.assertIsNone(self.hw.dirs)
+        self.assertEqual(self.ask(client, cmd="start"), [{"ok": True}])
+
+    def test_second_client(self):
+        self.joined()
+        other = self.connect()
+        self.assertFalse(self.ask(other, cmd="start")[0]["ok"])
+        self.assertFalse(self.ask(other, cmd="stop")[0]["ok"])
+        self.assertFalse(self.ask(other, cmd="assign", player="p1")[0]["ok"])
+        status = self.ask(other, cmd="status")[0]
+        self.assertTrue(status["active"])
+        self.assertEqual(status["players"]["p1"], {
+            "joined": True, "devices": [{"name": "Pad 1", "kind": "physical"}]})
+        other.close()
+        self.settle()
+        self.assertIsNotNone(self.broker.session)
+
+    def test_wrong_user_is_refused(self):
+        self.broker.uid = os.getuid() + 1
+        client = self.connect()
+        self.assertEqual(client.recv(10), b"")
+        self.assertEqual(self.broker.clients, {})
+
+    def test_endless_line_is_dropped(self):
+        client = self.connect()
+        client.sendall(b"x" * 4000)
+        self.settle()
+        self.assertEqual(self.broker.clients, {})
+
+    def test_split_line(self):
+        client = self.connect()
+        client.sendall(b'{"cmd":')
+        self.assertEqual(self.messages(client), [])
+        client.sendall(b'"status"}\n')
+        self.assertTrue(self.messages(client)[0]["ok"])
+
+
+if __name__ == "__main__":
+    unittest.main()
