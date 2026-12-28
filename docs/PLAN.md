@@ -306,6 +306,8 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 
 ### Phase 1: repo, installer and releases
 
+*Done: 0.1.3, 2026-12-28.*
+
 - Create the repo structure and move the prototype in, renamed to splitsteam.
 - Write `install.sh`, `make check`, `make package` and the workflows. A `v*`
   tag builds the image, then publishes the tarball, checksums and `install.sh`.
@@ -318,6 +320,8 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 **Done when** I can install and update on my Bazzite PC with the one-liner.
 
 ### Phase 2: prove controller isolation
+
+*Done: 0.1.3, 2026-12-28. All five tests passed.*
 
 This is the biggest risk. Do not start Phase 3 until it passes.
 
@@ -359,10 +363,14 @@ Verify these instead of assuming, and record the answers in this file.
 
 1. Which KDE and KWin versions does current Bazzite ship, and which flags start
    a nested session under Game Mode?
+   *Bazzite 45 (20261207, `bazzite-deck`) has KWin 6.8.4. The flags are still open.*
 2. Does `steamos-add-to-steam` still work on current Bazzite?
+   *It's there, in `/usr/bin`. Not tried yet.*
 3. Can Steam Input be disabled for one shortcut from a script?
 4. Does the host Steam react to controllers while splitsteam is running,
    especially the Guide button?
+   *Yes, if Steam runs in the background on the desktop: it reacts to both players'
+   DualSense pads (0.1.3). Still open when splitsteam is the game that Steam runs.*
 5. Do Gamescope windows inside nested KWin still receive input when unfocused?
 6. How large is the player image, and what latency does the nesting add?
    *Size: 2.2 GB unpacked in CI, December 2026. Latency: not measured yet.*

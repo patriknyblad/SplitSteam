@@ -116,6 +116,8 @@ class DeviceTests(unittest.TestCase):
         self.plug("event2", "/dev/zero", "p2")
         self.plug("event3", "/dev/full")
         self.plug("event4", "/dev/random", keys="ffff 0")  # a keyboard
+        self.plug("event5", "/dev/urandom", keys=" ".join(["ffffffffffffffff"] * 12))  # and one
+        # that claims to have every button, like Sunshine's
         found = [(pad.player, pad.name, pad.kind) for pad in inputs.find_devices()]
         self.assertEqual(found, [("p1", "Name of event1", "virtual"),
                                  ("p2", "Name of event2", "physical"),

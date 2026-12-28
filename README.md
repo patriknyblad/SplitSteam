@@ -5,8 +5,9 @@ Two players. One screen. Zero fighting over the controller.
 splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
-> **Early days.** This is Phase 1 of [the plan](docs/PLAN.md). It runs in Desktop
-> Mode only, and has not been proven on real hardware yet.
+> **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
+> PC. It runs in Desktop Mode only, and you start it from a terminal. Starting it
+> from Steam and Game Mode comes next, in Phase 3 of [the plan](docs/PLAN.md).
 
 ## You need
 
@@ -77,6 +78,20 @@ Good to know:
   where most Windows games keep their saves. If a game keeps saves or mods in its
   own folder, those come along with the first copy.
 - To turn sharing off, set `share_games=no`. Games already copied stay.
+
+## If a game doesn't start
+
+Half a screen has an unusual shape, and some older games can't go full-screen on
+it. They may say something like "failed to create D3D device". Run the game in a
+window without borders instead, as large as the player's half. For games on
+Valve's Source engine, such as Left 4 Dead, set this in the game's launch options
+in Steam. The size is for one half of a 4K screen, side by side:
+
+    -windowed -noborder -w 1920 -h 2160
+
+`splitsteam doctor` shows the size of your whole screen. Other games have other
+options. If a game can't handle the shape at all, try a common size such as
+1920x1080.
 
 ## Settings
 
