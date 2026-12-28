@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -102,6 +103,28 @@ class SessionTests(unittest.TestCase):
         session.prepare_player(self.top / "p1")
         self.assertEqual((self.top / "p1/machine-id").read_text(), first)
         self.assertTrue((self.top / "p1/home/save").exists())
+
+    def test_output_is_logged_through_a_pipe(self):
+        log = self.top / "p1.log"
+        process = session.start_logged(
+            ["sh", "-c", "readlink /proc/self/fd/1; echo problem >&2; read x"], log)
+        self.assertEqual(process.wait(5), 1)  # no stdin to read
+        process.logger.join(5)
+        self.assertRegex(log.read_text(), r"^pipe:\[\d+\]\nproblem\n$")
+
+    def test_log_is_written_at_once(self):
+        log = self.top / "p1.log"
+        process = session.start_logged(["sh", "-c", "echo early; exec sleep 30"], log)
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not (log.exists() and log.read_text()):
+                time.sleep(0.01)
+            self.assertEqual(log.read_text(), "early\n")
+            self.assertIsNone(process.poll())
+        finally:
+            process.kill()
+            process.wait()
+            process.logger.join(5)
 
     def test_one_player_quitting_leaves_the_other(self):
         running = {"p1": subprocess.Popen(["true"]), "p2": subprocess.Popen(["cat"],

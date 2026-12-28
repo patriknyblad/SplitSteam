@@ -2,8 +2,10 @@
 import contextlib
 import fcntl
 import os
+import shutil
 import signal
 import subprocess
+import threading
 import uuid
 from pathlib import Path
 
@@ -133,6 +135,26 @@ def join(broker, say):
                 break
 
 
+def start_logged(args, log):
+    """Start a program, and copy its output to a log file.
+
+    Through a pipe, because SELinux doesn't let Podman's network helpers write
+    to a file in the home folder, and their errors would be lost.
+    """
+    # Its own process group, so that Ctrl+C reaches only us.
+    process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, bufsize=0, start_new_session=True)
+
+    def copy():
+        with process.stdout, open(log, "wb", buffering=0) as output:
+            shutil.copyfileobj(process.stdout, output)
+
+    # A daemon, so that a helper that outlives Podman can't keep us running.
+    process.logger = threading.Thread(target=copy, daemon=True)
+    process.logger.start()
+    return process
+
+
 def start_players(image, settings):
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
@@ -148,11 +170,7 @@ def start_players(image, settings):
             log = paths.STATE / f"{player}.log"
             if log.exists():
                 log.replace(log.with_suffix(".old.log"))
-            with open(log, "w") as output:
-                # Their own process group, so that Ctrl+C reaches only us.
-                running[player] = subprocess.Popen(
-                    args, stdin=subprocess.DEVNULL, stdout=output,
-                    stderr=subprocess.STDOUT, start_new_session=True)
+            running[player] = start_logged(args, log)
     except BaseException:
         stop_players(running)
         raise
@@ -183,6 +201,7 @@ def stop_players(running=None):
         except subprocess.TimeoutExpired:  # stopped before its container existed
             process.kill()
             process.wait()
+        process.logger.join(1)  # the last lines
     # Catches a container that appeared after the stop.
     subprocess.run(["podman", "rm", "--force", "--ignore", *names],
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
