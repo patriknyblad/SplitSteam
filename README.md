@@ -6,7 +6,7 @@ splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
 > **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
-> PC. Game Mode is new and untested there. There is no join screen yet: when you
+> PC. It works in Desktop Mode and in Game Mode. There is no join screen yet: when you
 > start it from Steam, you see nothing until both players have joined.
 
 ## You need

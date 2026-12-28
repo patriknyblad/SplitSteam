@@ -60,7 +60,7 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | # | Do this | Expect | Result |
 |---|---|---|---|
 | 31 | Start it from Steam on the desktop | Both players can join. The Guide button only opens the player's own menu | Pass, 2026-12-28, 0.1.3 |
-| 32 | Start it in Game Mode, and press a button on controller 1, then on 2 | A black screen, then both players side by side, filling the screen | Fail, 2026-12-28, 0.1.3: it quits at once, because it needed the desktop. Repeat with the next version |
+| 32 | Start it in Game Mode, and press a button on controller 1, then on 2 | A black screen, then both players side by side, filling the screen | Fail, 2026-12-28, 0.1.3: it quits at once, because it needed the desktop. Pass, 2026-12-28, 0.1.4 |
 | 33 | Move around as each player in Game Mode, and press the Guide button | Only that player's half reacts, and nothing behind it | |
 | 34 | Choose "Shut down" for both players | Back in Game Mode, and it reacts to the controllers | |
 | 35 | Start it again, and choose "Exit game" in Game Mode, with a keyboard or a controller that no player uses | Both players close, and `podman ps` is empty | |
