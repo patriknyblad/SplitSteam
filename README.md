@@ -78,6 +78,19 @@ Good to know:
   own folder, those come along with the first copy.
 - To turn sharing off, set `share_games=no`. Games already copied stay.
 
+## If a game doesn't start
+
+Some older games can't handle the resolution they ask for, and say something like
+"failed to create D3D device". Each player only has half of the screen, so a
+full-screen resolution from your PC may not exist there. Set a common one in the
+game's launch options in Steam. For games on Valve's Source engine, such as
+Left 4 Dead:
+
+    -windowed -noborder -w 1920 -h 1080
+
+Other games have other options. You can also give all games a lower resolution
+with `width` and `height`, below.
+
 ## Settings
 
 Settings go in `~/.config/splitsteam/config`. All are optional:

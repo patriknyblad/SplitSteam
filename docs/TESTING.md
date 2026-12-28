@@ -52,3 +52,9 @@ Ctrl+C in the second terminal to see the result.
 | 23 | Turn both controllers off, then on in the opposite order, and press A on each | Each controller still belongs to the same player | Pass, 2026-12-28, 0.1.2 |
 | 24 | Both players play at the same time, with sound | Both games are heard, and run well | Pass, 2026-12-28, 0.1.2 |
 | 25 | Player 1 hosts a LAN game, in a game that both own. Player 2 looks for it | Player 2 sees the game and can join | |
+
+## Games with problems
+
+| Game | Problem | What helped |
+|---|---|---|
+| Left 4 Dead (32-bit, DirectX 9), 0.1.3 | "No D3D device" at the start, on a 1920x2160 half of a 4K screen. Works on the PC itself | 1920x1080 in a window, in the launch options. Not known yet: is it the tall screen, or the 4K setting copied from the PC? |
