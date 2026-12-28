@@ -5,8 +5,9 @@ Two players. One screen. Zero fighting over the controller.
 splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
 has their own Steam account, their own games and saves, and their own controller.
 
-> **Early days.** This is Phase 1 of [the plan](docs/PLAN.md). It runs in Desktop
-> Mode only, and has not been proven on real hardware yet.
+> **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
+> PC. It runs in Desktop Mode only, and you start it from a terminal. Starting it
+> from Steam and Game Mode comes next, in Phase 3 of [the plan](docs/PLAN.md).
 
 ## You need
 

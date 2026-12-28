@@ -306,6 +306,8 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 
 ### Phase 1: repo, installer and releases
 
+*Done: 0.1.3, 2026-12-28.*
+
 - Create the repo structure and move the prototype in, renamed to splitsteam.
 - Write `install.sh`, `make check`, `make package` and the workflows. A `v*`
   tag builds the image, then publishes the tarball, checksums and `install.sh`.
@@ -318,6 +320,8 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 **Done when** I can install and update on my Bazzite PC with the one-liner.
 
 ### Phase 2: prove controller isolation
+
+*Done: 0.1.3, 2026-12-28. All five tests passed.*
 
 This is the biggest risk. Do not start Phase 3 until it passes.
 
