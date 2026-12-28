@@ -592,22 +592,31 @@ install_or_update() {
     fi
 }
 
-# Never fatal: splitsteam also works without it.
+# Exit status: 0 it's there, 3 it can be added, 4 Steam is closed, others: it can't.
+steam_status() { "$COMMAND" add-to-steam --check > /dev/null 2>> "$LOG" 9>&-; }
+
+# Never fatal: splitsteam also works without it. A no is remembered.
 offer_steam() {
-    local status=0
-    "$COMMAND" add-to-steam --check > /dev/null 2>> "$LOG" 9>&- || status=$?
-    case $status in
-        0) return ;;  # already there
-        3) ;;
-        *)
-            title 📚 "Your Steam library"
-            note "To add splitsteam, start Steam and run: ${BOLD}splitsteam add-to-steam$RESET"
-            return
-            ;;
-    esac
+    local status=0 answer
+    steam_status || status=$?
+    (( status == 3 || status == 4 )) || return 0
+    [[ ! -e $STATE/not-in-steam ]] || return 0
     title 📚 "Your Steam library"
     if ! confirm "Add splitsteam to your Steam library?" Y; then
+        : > "$STATE/not-in-steam"
         note "To do it later, run: ${BOLD}splitsteam add-to-steam$RESET"
+        return
+    fi
+    while (( status == 4 && TTY && ! YES )); do
+        note "Steam is closed. Open it, and wait until you see your library."
+        printf '\n   %sPress Enter when it is open, or type s to skip:%s ' "$BOLD" "$RESET" >&3
+        read -r answer <&3 || answer=s
+        [[ $answer != [Ss]* ]] || break
+        status=0
+        steam_status || status=$?
+    done
+    if (( status == 4 )); then
+        note "To do it later, open Steam and run: ${BOLD}splitsteam add-to-steam$RESET"
         return
     fi
     "$COMMAND" add-to-steam 9>&- 2>&1 | sed 's/^/   /' | tee -a "$LOG" ||

@@ -124,6 +124,8 @@ def cmd_add_to_steam(args):
     if args.check:  # for the installer
         if library.added(paths.HOME / library.games.STEAM):
             return 0
+        if not shutil.which(library.TOOL):
+            return 5
         return 3 if library.running(paths.HOME) else 4
     return library.add(say)
 

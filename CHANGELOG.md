@@ -5,7 +5,7 @@ about what the player notices.
 
 ## 0.1.6
 
-- Add splitsteam to your Steam library: splitsteam add-to-steam
+- The installer asks to add splitsteam to your Steam library. Or run: splitsteam add-to-steam
 - Update without looking up the command: splitsteam update
 
 ## 0.1.5

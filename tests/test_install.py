@@ -483,18 +483,25 @@ class InstallerTest(unittest.TestCase):
                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.addCleanup(steam.communicate)
         steam.stdout.readline()
-        (self.home / ".steam/steam.pid").write_text(f"{steam.pid}\n")
         account = self.home / ".local/share/Steam/userdata/42/config"
         account.mkdir(parents=True)
         tool = self.stubs / "steamos-add-to-steam"
         tool.write_text(f'#!/bin/sh\necho add >> "$CALLS"\ncat "$1" >> "{account}/shortcuts.vdf"\n')
         tool.chmod(0o755)
 
+        again = ("already installed", "r")
         self.run_script("--yes", "--no-steam")
+        self.assertIn("open Steam and run", self.run_script("--yes"))
+        # Steam is closed, and stays closed.
+        self.run_terminal(answers=[again, ("Steam library?", ""), ("Press Enter", ""),
+                                   ("Press Enter", "s")])
+        self.run_terminal(answers=[again, ("Steam library?", "n")])
+        output = self.run_terminal(answers=[again])  # a no is remembered
+        self.assertNotIn("Your Steam library", output)
         self.assertFalse((account / "shortcuts.vdf").exists())
-        self.run_terminal(answers=[("already installed", "r"), ("Steam library?", "n")])
-        self.assertFalse((account / "shortcuts.vdf").exists())
-        output = self.run_terminal(answers=[("already installed", "r"), ("Steam library?", "")])
+        (self.home / ".local/state/splitsteam/not-in-steam").unlink()
+        (self.home / ".steam/steam.pid").write_text(f"{steam.pid}\n")
+        output = self.run_terminal(answers=[again, ("Steam library?", "")])
         self.assertIn("splitsteam is in your Steam library", output)
         self.assertIn(f"Exec={self.home}/.local/bin/splitsteam play\n",
                       (account / "shortcuts.vdf").read_text())
