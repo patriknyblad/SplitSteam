@@ -55,7 +55,7 @@ jobs:
       - name: Does "Shut down" quit Steam?
         if: steps.changed.outputs.yes
         run: |
-          podman run --rm player bash -c '
+          podman run --rm -e XDG_RUNTIME_DIR=/tmp/xdg player bash -c '
             set -e
             mkdir /tmp/bin
             printf "#!/bin/bash\necho \"\$@\" > /tmp/called\n" > /tmp/bin/steam
