@@ -346,6 +346,11 @@ controllers.
 
 - Share games that are on another drive than the players' data. Sharing within
   one Btrfs file system, with reflinks, came in 0.1.2.
+- Make "Shut down" and "Restart" in Big Picture close that player. In Game Mode,
+  Bazzite's session sets `STEAMOS_STEAM_SHUTDOWN_SENTINEL` and
+  `STEAMOS_STEAM_REBOOT_SENTINEL` to file paths, starts Steam with `-steamos3`
+  among other flags, and checks for the files after Steam exits. We still need to
+  see on real hardware what Steam does in our container.
 - HDR, and the banding that was seen on an HDR OLED TV in 0.1.1.
 - Remember players and preferred controllers.
 - Better `doctor` output and a README with screenshots.
