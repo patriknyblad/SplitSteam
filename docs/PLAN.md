@@ -370,7 +370,8 @@ Verify these instead of assuming, and record the answers in this file.
 4. Does the host Steam react to controllers while splitsteam is running,
    especially the Guide button?
    *Yes, if Steam runs in the background on the desktop: it reacts to both players'
-   DualSense pads (0.1.3). Still open when splitsteam is the game that Steam runs.*
+   DualSense pads (0.1.3). When Steam runs splitsteam, Big Picture still reacts to
+   Guide. From 0.1.4 the broker takes the players' pads away from it.*
 5. Do Gamescope windows inside nested KWin still receive input when unfocused?
 6. How large is the player image, and what latency does the nesting add?
    *Size: 2.2 GB unpacked in CI, December 2026. Latency: not measured yet.*

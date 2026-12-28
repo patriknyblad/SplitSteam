@@ -49,6 +49,9 @@ are in `docs/TESTING.md`.
 - That folder is on devtmpfs because `/run` is mounted `nodev`.
 - udev events do not reach containers. SDL uses inotify instead
   (`SDL_JOYSTICK_DISABLE_UDEV=1`).
+- The PC's own Steam would react to the players' pads too. While a pad is a
+  player's, the broker takes the PC's device files away from Steam: `hide` for the
+  permissions, `revoke` for files that are already open.
 - Bluetooth pads can live under `/devices/virtual/misc/uhid`. Only
   `/devices/virtual/input/` means uinput.
 - Steam's own sandbox needs `seccomp=unconfined` and `unmask=ALL`. Containers
@@ -68,6 +71,8 @@ are in `docs/TESTING.md`.
   ID, which `lib/splitsteam/tiling.py` finds below each container.
 - Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
   `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
+- KWin moves the focus before it reports a closed window. `tile.js` gives it to the
+  other player.
 - KWin works in scaled units, and Gamescope's sizes are in real pixels.
 
 ## Commands

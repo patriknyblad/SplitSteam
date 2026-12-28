@@ -6,6 +6,8 @@ Every player has a directory, /dev/splitsteam/pN, mounted in their container as
 /dev/input. The broker creates device nodes there for:
   * the physical controller assigned to that player
   * every virtual pad that player's Steam creates through /dev/uinput
+The PC's own Steam loses those devices until the session ends. Otherwise it would
+react to the players' buttons too, above all to Guide.
 
 Protocol: one JSON object per line.
   {"cmd": "start"}                    begin a session, owned by this connection
@@ -43,6 +45,8 @@ MAX_CLIENTS = 8
 BTN_SOUTH = 0x130
 EV_KEY = 1
 EVENT = struct.Struct("llHHi")
+EVIOCREVOKE = (1 << 30) | (4 << 16) | (ord("E") << 8) | 0x91
+HIDIOCREVOKE = (1 << 30) | (4 << 16) | (ord("H") << 8) | 0x0D  # Linux 6.12
 SYS_PIDFD_GETFD = 438
 SYSNAME_LEN = 64
 UI_GET_SYSNAME = (2 << 30) | (SYSNAME_LEN << 16) | (ord("U") << 8) | 44
@@ -234,6 +238,107 @@ def virtual_pads(uid):
     return found
 
 
+# --- Hiding pads from the PC's own programs ----------------------------------
+
+DEV = Path("/dev")
+OTHERS = 0o077  # with an ACL, the group bits limit what the ACL may give
+
+
+def host_nodes(input_dir):
+    """Return the PC's own device files of a pad. Steam prefers hidraw."""
+    nodes = [DEV / "input" / name for name in nodes_of(input_dir)]
+    if not is_uinput(input_dir):  # .../<HID device>/input/inputN
+        nodes += [DEV / each.name for each in input_dir.parents[1].glob("hidraw/hidraw*")]
+    return nodes
+
+
+def hide(node):
+    """Keep all but root from opening a device file.
+
+    Returns its file number and old permissions, or None if there was nothing to do.
+    """
+    try:
+        info = node.stat()
+        if not info.st_mode & OTHERS:
+            return None
+        node.chmod(stat.S_IMODE(info.st_mode) & ~OTHERS)
+    except OSError:
+        return None  # just unplugged
+    return info.st_ino, stat.S_IMODE(info.st_mode)
+
+
+def show(node, number, mode):
+    """Undo hide, unless the file has been replaced since."""
+    try:
+        info = node.stat()
+        if info.st_ino != number or info.st_mode & OTHERS:
+            return
+        node.chmod(mode)
+    except OSError:
+        return
+    announce(node)
+
+
+def announce(node):
+    """Repeat the kernel's message that a device was plugged in.
+
+    udev sets its permissions again, and Steam looks at it again.
+    """
+    kind = "input" if node.parent.name == "input" else "hidraw"
+    try:
+        (Path("/sys/class") / kind / node.name / "uevent").write_text("add")
+    except OSError as error:
+        print(f"can't announce {node.name}: {error.strerror}", flush=True)
+
+
+def revoke(nodes, uid):
+    """Disconnect the user's programs that already have these files open.
+
+    The players are safe: their containers have files of their own, in ROOT.
+    """
+    targets = {}
+    for node in nodes:
+        try:
+            info = node.stat()
+        except OSError:
+            continue
+        targets[info.st_dev, info.st_ino] = node
+    for proc in Path("/proc").iterdir():
+        # Only Steam. Others, such as Sunshine, may need the pads they made.
+        if (not proc.name.isdigit() or read(proc / "comm") != "steam"
+                or uid_of(proc.name) != uid):
+            continue
+        try:
+            numbers = os.listdir(proc / "fd")
+        except OSError:
+            continue
+        for number in numbers:
+            try:
+                info = os.stat(proc / "fd" / number)
+                node = targets.get((info.st_dev, info.st_ino))
+                if not node:
+                    continue
+                fd = copy_fd(int(proc.name), int(number))
+            except OSError:
+                continue
+            try:
+                fcntl.ioctl(fd, HIDIOCREVOKE if node.name.startswith("hidraw")
+                            else EVIOCREVOKE, 0)
+            except OSError as error:
+                # Expected for jsN, which can't be revoked. Steam doesn't use it.
+                if not node.name.startswith("js"):
+                    print(f"can't take {node.name} from Steam: {error.strerror}", flush=True)
+            finally:
+                os.close(fd)
+
+
+def show_leftovers():
+    """Bring back what a killed broker left hidden."""
+    for pad in physical_pads():
+        for node in host_nodes(pad.path):
+            announce(node)
+
+
 # --- Player directories -----------------------------------------------------
 
 def reset_dirs():
@@ -273,10 +378,12 @@ class Session:
         self.listening = {}  # fd -> Pad, while someone is joining
         self.nodes = {player: {} for player in PLAYERS}  # name -> (path, numbers)
         self.devices = {}    # path -> (player, name, kind)
+        self.hidden = {}     # the PC's device file -> (file number, permissions)
         hw.reset_dirs()
 
     def close(self):
         self._unlisten()
+        self._hide(())
         self.hw.remove_dirs()
 
     def assign(self, player):
@@ -288,6 +395,21 @@ class Session:
         for fd in self.listening:
             os.close(fd)
         self.listening = {}
+
+    def _hide(self, paths):
+        """Hide exactly these input devices from the PC's own Steam."""
+        nodes = {node for path in paths for node in self.hw.host_nodes(path)}
+        for node in self.hidden.keys() - nodes:
+            self.hw.show(node, *self.hidden.pop(node))
+        fresh = []
+        for node in nodes:
+            # Every time, because udev can set the permissions again.
+            before = self.hw.hide(node)
+            if before:
+                self.hidden[node] = before
+                fresh.append(node)
+        if fresh:
+            self.hw.revoke(fresh, self.uid)
 
     def _listen(self, pads, owned):
         """Listen to unassigned pads, keeping the ones already open."""
@@ -350,6 +472,8 @@ class Session:
                 self.hw.add_node(player, name, wanted[player][name][1],
                                  self.uid, self.gid)
                 nodes[name] = wanted[player][name]
+
+        self._hide(devices)
 
         before, self.devices = self.devices, devices
         for old, new, event in ((before, devices, "disconnected"),
@@ -546,7 +670,9 @@ def main():
         sys.exit("start this through splitsteam-broker.socket")
 
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    remove_dirs()  # left over if we were killed
+    if ROOT.exists():  # we were killed
+        remove_dirs()
+        show_leftovers()
     with socket.socket(fileno=3) as listener:
         broker = Broker(listener, uid)
         try:
