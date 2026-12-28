@@ -80,6 +80,12 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 47 | Start it again, join with one controller, and choose Exit | Back in Steam within a few seconds, and it reacts to the controllers | |
 | 48 | The same as 43 to 47 in Game Mode | The same | |
 
+| 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | |
+| 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | |
+| 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | |
+| 52 | When that update asks for a password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
+| 53 | The same with only a controller, in Game Mode | The same | |
+
 If something fails: `splitsteam logs join`, `splitsteam logs play` and `splitsteam logs kwin`.
 
 ## Games with problems

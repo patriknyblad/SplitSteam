@@ -78,6 +78,12 @@ are in `docs/TESTING.md`.
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable
   with only a controller.
+- Updates from the join screen (`update.py`) run the normal installer. It borrows the
+  session's lock, through `SPLITSTEAM_LOCK_FD`. Then splitsteam replaces itself.
+- `sudo` gets the password through `askpass.py`. Never store it or put it in a log,
+  error, file, environment, command line, or anything sent to the window. The window
+  only gets dots. The join screen's container has no log, because typed keys pass
+  through its output.
 - KWin works in scaled units, and Gamescope's sizes are in real pixels.
 
 ## Commands

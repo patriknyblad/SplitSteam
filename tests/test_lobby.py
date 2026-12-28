@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, inputs, lobby  # noqa: E402
+from splitsteam import client, inputs, lobby, update  # noqa: E402
 
 DUALSENSE = "DualSense Wireless Controller"
 XBOX = "Xbox Wireless Controller"
@@ -83,6 +83,13 @@ class LobbyTests(unittest.TestCase):
         self.assertEqual(self.room.focus, "exit")
         self.assertEqual(self.room.press("ok", 1, "p1"), "exit")
 
+    def test_updates_are_above_the_layouts(self):
+        self.room.joined("p1", DUALSENSE, 0)
+        self.room.press("up", 1, "p1")
+        self.assertEqual(self.room.press("ok", 1, "p1"), "update")
+        self.room.press("down", 1, "p1")
+        self.assertEqual(self.room.focus, "layout")
+
     def test_back(self):
         self.both()
         self.assertEqual(self.room.press("back", 1, "p1"), "leave")
@@ -126,7 +133,7 @@ class FakeWindow:
 
     def words(self):
         try:
-            return os.read(self.reader, 4096).decode().split()
+            return os.read(self.reader, 4096).decode().splitlines()
         except BlockingIOError:
             return []
 
@@ -167,7 +174,7 @@ class RunTests(unittest.TestCase):
     def start(self):
         result = []
         thread = threading.Thread(target=lambda: result.append(
-            lobby.run(self.broker, self.window, self.room, lambda text: None)), daemon=True)
+            lobby.run(self.broker, self.window, self.room, update.Updater(), lambda text: None)), daemon=True)
         thread.start()
 
         def finish():
@@ -212,7 +219,7 @@ class RunTests(unittest.TestCase):
             self.press("p2", 0x220, 0x223)  # up, right
             self.wait(lambda state: state["layout"] == "top-bottom")
             self.press("p1", 0x221, A)
-            self.assertTrue(finish())
+            self.assertEqual(finish(), "start")
         self.assertTrue(self.window.states[-1]["starting"])
         self.assertEqual(self.room.layout, "top-bottom")
 
@@ -232,7 +239,43 @@ class RunTests(unittest.TestCase):
             os.write(self.window.writer, b"top-bottom\n")
             self.wait(lambda state: state["layout"] == "top-bottom")
             os.write(self.window.writer, b"exit\n")
-            self.assertFalse(finish())
+            self.assertEqual(finish(), "exit")
+
+
+    def test_an_update_that_replaces_the_broker(self):
+        """The broker goes away halfway, and that must not end the session."""
+        curl = mock.patch.object(update, "curl", lambda name: ["sh", "-c", f"cat {self.top / name}"])
+        curl.start()
+        self.addCleanup(curl.stop)
+        (self.top / "release.txt").write_text("version=99.0.0\nnote=News\n")
+        (self.top / "install.sh").write_text(f"read -r < {self.top}/go; exit $(< {self.top}/code)")
+        os.mkfifo(self.top / "go")
+        for code, expected in (("0", update.UPDATED), ("1", "The update didn't work.")):
+            with self.subTest(code=code), mock.patch.object(lobby, "CALM_SECONDS", 0):
+                (self.top / "code").write_text(code)
+                updater = update.Updater()
+                result = []
+                room, window = lobby.Lobby("side-by-side"), FakeWindow()
+                self.addCleanup(window.close)
+                ours, theirs = socket.socketpair()
+                broker = client.BrokerClient.__new__(client.BrokerClient)
+                broker.sock, broker.buffer, broker.events = ours, b"", []
+                theirs.sendall(b'{"ok": true}\n')
+                thread = threading.Thread(target=lambda: result.append(lobby.run(
+                    broker, window, room, updater, lambda text: None)), daemon=True)
+                thread.start()
+                self.window = window
+                os.write(window.writer, b"update\n")
+                self.wait(lambda state: state["dialog"] and "99.0.0" in state["dialog"]["title"])
+                os.write(window.writer, b"ok\n")
+                self.wait(lambda state: state["dialog"]["title"].startswith("Updating"))
+                theirs.close()
+                self.wait(lambda state: updater.phase == "installing")
+                (self.top / "go").write_text("\n")
+                thread.join(5)
+                self.assertEqual(result, ["restart"])
+                self.assertIn(expected, updater.restart)
+                ours.close()
 
 
 class WindowTests(unittest.TestCase):
@@ -260,6 +303,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "-v"],
                          ["/run/user/1/wayland-0:/hostsock/wayland"])
         self.assertNotIn("--device", args)
+        self.assertEqual(args[args.index("--log-driver") + 1], "none")  # keys go through it
         self.assertEqual(args[args.index("--network") + 1], "none")
 
 

@@ -3,6 +3,11 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.8
+
+- Check for updates on the join screen, and install them there
+- If an update needs your password, type it on a keyboard or with a controller
+
 ## 0.1.7
 
 - A join screen: see who has joined, choose how to split the screen, and start
