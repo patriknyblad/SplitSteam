@@ -107,7 +107,7 @@ are in `docs/TESTING.md`.
 
 ## 3. The one-liner
 
-    curl -fsSL https://github.com/OWNER/splitsteam/releases/latest/download/install.sh | bash
+    curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 
 This needs a public repo. It installs, updates, repairs and uninstalls.
 
