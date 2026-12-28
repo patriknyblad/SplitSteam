@@ -20,8 +20,8 @@ has their own Steam account, their own games and saves, and their own controller
 
     curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 
-The same line updates and repairs. To uninstall, end it with
-`| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
+The same line updates and repairs, and so does `splitsteam update`. To uninstall,
+end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
 
 ## Play
 
@@ -51,6 +51,7 @@ the PC. When both players have shut down, splitsteam exits.
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `play`, `p1`, `p2`, `kwin`, `broker` or `install` |
+| `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |
 
 ## Your installed games

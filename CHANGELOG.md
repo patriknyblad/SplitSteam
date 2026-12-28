@@ -3,6 +3,10 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.6
+
+- Update without looking up the command: splitsteam update
+
 ## 0.1.5
 
 - Steam on this PC can use the controllers again when splitsteam exits, without reconnecting them

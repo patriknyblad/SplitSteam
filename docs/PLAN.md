@@ -95,7 +95,8 @@ are in `docs/TESTING.md`.
 - Single player: I use Bazzite as normal. splitsteam changes nothing.
 - Multiplayer: I start "splitsteam" from my Steam library in Game Mode. We each
   press a button, and get our own Steam side by side.
-- Install and update: I paste the same one-liner into a terminal.
+- Install and update: I paste the same one-liner into a terminal. To update, I can
+  also run `splitsteam update`.
 
 **Not in version 1**
 

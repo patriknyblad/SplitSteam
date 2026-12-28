@@ -475,6 +475,25 @@ class InstallerTest(unittest.TestCase):
 
     # --- Rollback and uninstall
 
+    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    def test_update_command(self):
+        self.publish("0.2.0")
+        self.run_script("--yes")
+        self.publish("0.3.0")
+
+        def update(**env):
+            return subprocess.run([self.home / ".local/bin/splitsteam", "update", "--yes"],
+                                  env={**self.env, **env}, stdin=subprocess.DEVNULL,
+                                  capture_output=True, text=True, timeout=60, check=False)
+
+        failed = update(SPLITSTEAM_BASE_URL="file:///nowhere")
+        self.assertEqual(failed.returncode, 1)
+        self.assertIn("Nothing was changed", failed.stderr)
+        self.assertEqual((self.data / "current").resolve().name, "0.2.0")
+        done = update()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual((self.data / "current").resolve().name, "0.3.0")
+
     def test_rollback(self):
         self.assertIn("no previous", self.run_script("--rollback", "--yes", status=1))
         self.run_script("--yes")
