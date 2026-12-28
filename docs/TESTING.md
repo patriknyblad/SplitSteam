@@ -28,3 +28,22 @@ installer's logic and the broker's logic, not anything below.
 Test 4 in 0.1.0 showed `nft`, a helper of Podman's network, being denied writing
 to `p1.log` and `p2.log`. Harmless, but its error messages were lost. 0.1.1
 changes how the logs are written, so repeat test 4: `nft` should be gone.
+
+## Phase 2: each controller only reaches its own player
+
+Quit Steam on the PC first. In Big Picture, for both players, check in the
+controller settings that Steam Input is on. Run `splitsteam play` in one terminal
+and `splitsteam doctor --input` in a second one. The players' windows go behind the
+terminal; click one to bring them back. All presses are counted meanwhile. Press
+Ctrl+C in the second terminal to see the result.
+
+| # | Do this | Expect | Result |
+|---|---|---|---|
+| 18 | Start `splitsteam doctor --input` | A tick for each container: it sees only its own device files | |
+| 19 | Both players start a game. Put controller 2 down. Press A, B, X, Y and the D-pad on controller 1 | Only `p1` lines: one physical and one virtual for each press. Only player 1's game reacts | |
+| 20 | The same with controller 2, with controller 1 down | Only `p2` lines, and only player 2's game reacts | |
+| 21 | Ctrl+C in the second terminal | "Every press reached only the player who made it" | |
+| 22 | Start it again. Turn controller 1 off and on, then press A on it. The same for controller 2 | `lost`, then `has`, for the same player. Presses still reach only that player | |
+| 23 | Turn both controllers off, then on in the opposite order, and press A on each | Each controller still belongs to the same player | |
+| 24 | Both players play at the same time, with sound | Both games are heard, and run well | |
+| 25 | Player 1 hosts a LAN game, in a game that both own. Player 2 looks for it | Player 2 sees the game and can join | |
