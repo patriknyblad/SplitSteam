@@ -57,8 +57,8 @@ are in `docs/TESTING.md`.
     make -j4 check  # shellcheck, bash -n, Python unit tests
     make package    # build the release files into dist/
 
-To release: set `VERSION`, add its notes to `CHANGELOG.md`, and push a matching
-`v*` tag.
+To release: set `VERSION`, add its notes to `CHANGELOG.md`, merge to `main`, and
+press "Run workflow" on the release workflow. Pushing a matching `v*` tag works too.
 
 ## Working here
 
