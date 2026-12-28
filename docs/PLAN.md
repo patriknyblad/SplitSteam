@@ -307,7 +307,8 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 
 - Create the repo structure and move the prototype in, renamed to splitsteam.
 - Write `install.sh`, `make check`, `make package` and both workflows. A `v*`
-  tag builds the image, then publishes the tarball, checksums and `install.sh`.
+  tag, or the "Run workflow" button on `main`, builds the image, then publishes
+  the tarball, checksums and `install.sh`.
 - Install the broker as a service. `splitsteam play` runs in Desktop Mode with
   two ordinary windows. Leave out the Steam shortcut for now.
 - Test the installer in CI against a fake home folder and a local release:
