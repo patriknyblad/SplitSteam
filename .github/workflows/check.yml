@@ -46,12 +46,17 @@ jobs:
           podman run --rm -e XDG_RUNTIME_DIR=/tmp/xdg player bash -c '
             set -e
             id
-            command -v steam dbus-run-session vulkaninfo
+            command -v steam dbus-run-session vulkaninfo flatpak
             join-screen.py --check
             help=$(gamescope --help 2>&1 || true)
             for flag in --backend --output-width --nested-refresh --borderless --steam; do
               grep -m1 -e "$flag" <<< "$help"
             done'
+      - name: Do the PC's programs run in layers?
+        if: steps.changed.outputs.yes
+        run: |
+          sudo apt-get install -qq flatpak busybox-static > /dev/null
+          tests/image_layers.py localhost/player --flatpak
       - name: Does Steam find what it needs on the system bus?
         if: steps.changed.outputs.yes
         run: |

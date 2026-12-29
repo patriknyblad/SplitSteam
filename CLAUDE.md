@@ -33,6 +33,10 @@ are in `docs/TESTING.md`.
 - Never change, move or delete what is in `players/`. It holds saves and installed
   games. `games.py` may add games there, but never replaces anything.
 - Never let two Steam clients write to one library. Share games as reflinks.
+- The PC's own files are only ever shown to players in layers (`layers.py`), so they
+  can't change. Whatever is private is covered. Nothing there knows about one emulator.
+  A layer can't contain its own storage, so folders above that are built up as a frame.
+- `shortcuts.py` changes a player's list of non-Steam games, but only our own entries.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.
 - The installer does everything that can fail before it switches versions.
@@ -95,6 +99,7 @@ are in `docs/TESTING.md`.
 ## Commands
 
     make -j4 check  # shellcheck, bash -n, Python unit tests
+    tests/image_layers.py IMAGE --flatpak   # needs Podman. CI runs it when the image changes
     make package    # build the release files into dist/
 
 The packages in the player image are in `container/base`. Releases reuse that part,

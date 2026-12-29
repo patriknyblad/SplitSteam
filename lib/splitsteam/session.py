@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import games, lobby, paths, tiling, update
+from . import games, layers, lobby, paths, shortcuts, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -46,7 +46,7 @@ def picture(settings, screen):
     }
 
 
-def podman_args(player, image, sizes, data, wayland, runtime, ntsync=False):
+def podman_args(player, image, sizes, data, wayland, runtime, ntsync=False, extra=()):
     """The podman command line for one player. sizes comes from picture()."""
     args = [
         *paths.podman_command(), "run", "--rm", "--replace", "--init", "--pull=never",
@@ -79,7 +79,7 @@ def podman_args(player, image, sizes, data, wayland, runtime, ntsync=False):
         args += ["-e", f"{key}={value}"]
     if ntsync:
         args += ["--device", "/dev/ntsync"]
-    return args + [image]
+    return [*args, *extra, image]
 
 
 def prepare_player(folder):
@@ -171,7 +171,36 @@ def start_logged(args, log, environ=None):
     return process
 
 
-def start_players(image, sizes):
+def share_pc_programs(say):
+    """Give both players the PC's non-Steam games. Returns Podman's options per player.
+
+    Without such games, the containers see nothing of the PC's files. Whatever goes
+    wrong here, the players can still play their Steam games.
+    """
+    none = {player: [] for player in PLAYERS}
+    try:
+        entries, source = shortcuts.on_this_pc(paths.HOME)
+        for player in PLAYERS:
+            shortcuts.share(entries, source, paths.PLAYER_DATA / player, say)
+        if not entries:
+            return none
+        home = paths.HOME.resolve()
+        if layers.target(home) == layers.PLAYER_HOME:
+            say("   ⚠️  Non-Steam games don't work if your user is called \"player\"")
+            return none
+        store = paths.PLAYER_DATA.resolve() / "layers"
+        plan = layers.make_plan(home, store, shortcuts.commands(entries))
+        found = layers.usable(plan.layers, store)
+        for folder in plan.layers:
+            if folder not in found:
+                say(f"   ⚠️  The players can't see {folder}: its drive can't have layers")
+        return {player: layers.podman_args(plan, found, store / player) for player in PLAYERS}
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        say(f"   ⚠️  The PC's non-Steam games don't work this time: {error}")
+        return none
+
+
+def start_players(image, sizes, extra):
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
     if subprocess.run([*paths.podman_command(), "network", "exists", NETWORK], check=False).returncode:
@@ -182,7 +211,8 @@ def start_players(image, sizes):
         for player in PLAYERS:
             prepare_player(paths.PLAYER_DATA / player)
             args = podman_args(player, image, sizes, paths.PLAYER_DATA, wayland,
-                               runtime, ntsync=Path("/dev/ntsync").exists())
+                               runtime, ntsync=Path("/dev/ntsync").exists(),
+                               extra=extra[player])
             log = paths.STATE / f"{player}.log"
             if log.exists():
                 log.replace(log.with_suffix(".old.log"))
@@ -322,11 +352,13 @@ def become_current(notice, layout):
 
 def run_players(broker, image, settings, screen, say, window):
     say("🚀 Starting both players. The first start takes a few minutes.")
+    extra = {player: [] for player in PLAYERS}
     if settings["share_games"] == "yes":
         for player in PLAYERS:
             games.share(paths.HOME / games.STEAM, paths.PLAYER_DATA / player, say)
+        extra = share_pc_programs(say)
     tiler = tiling.Tiler(screen, settings["layout"])
-    running = start_players(image, picture(settings, screen))
+    running = start_players(image, picture(settings, screen), extra)
     try:
         return watch(broker, running, tiler, say, window)
     finally:
