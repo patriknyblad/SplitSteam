@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.2.0
+
 - Up to eight screens, each with its own Steam. Choose how many on the join screen
 - With an odd number of screens, choose if screen 1 is larger or the same as the others
 - Choose the picture's shape for everyone: fill the screen, 4:3, 16:9 or 21:9
