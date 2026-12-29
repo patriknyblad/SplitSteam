@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.5.1
+
 - The installer always offers to uninstall, also after an install that failed halfway
 - Uninstalling also removes what such an install left behind
 
