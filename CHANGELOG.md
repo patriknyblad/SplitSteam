@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.5.0
+
 - SplitSteam has an icon, and its own pictures in your Steam library. Pictures that you chose stay
 
 ## 0.4.0
