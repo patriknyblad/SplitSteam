@@ -55,7 +55,8 @@ jobs:
       - name: Do the PC's programs run in layers?
         if: steps.changed.outputs.yes
         run: |
-          sudo apt-get install -qq flatpak busybox-static > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends flatpak busybox-static > /dev/null
           tests/image_layers.py localhost/player --flatpak
       - name: Does Steam find what it needs on the system bus?
         if: steps.changed.outputs.yes
