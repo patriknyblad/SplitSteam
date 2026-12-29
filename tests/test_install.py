@@ -27,6 +27,10 @@ echo "sudo $*" >> "$CALLS"
 [ "$1" = -v ] || exec "$@"''',
     "podman": '''
 echo "podman $*" >> "$CALLS"
+if [ "$1" = --root ]; then  # another drive has its own images
+    mkdir -p "$2"; IMAGES=$2/images; touch "$IMAGES"; shift 4
+    [ "$1" != pull ] || echo "TMPDIR=$TMPDIR" >> "$CALLS"
+fi
 case "$1 $2" in
     "--version ") echo "podman version 5.6.0" ;;
     "image exists") grep -qxF "$3" "$IMAGES" ;;
@@ -41,7 +45,7 @@ case "$1 $2" in
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
-    "unshare rm") shift; exec "$@" ;;
+    "unshare "*) shift; exec "$@" ;;
 esac''',
     "systemctl": '''
 echo "systemctl $*" >> "$CALLS"
@@ -53,6 +57,7 @@ case "$1" in
 esac''',
     "rpm-ostree": 'echo "rpm-ostree $*" >> "$CALLS"',
     "restorecon": 'echo "restorecon $*" >> "$CALLS"',
+    "findmnt": 'printf "$DRIVES"',
     "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
@@ -169,6 +174,7 @@ class InstallerTest(unittest.TestCase):
             os.execvpe("bash", ["bash", "-c", f"cat '{REPO}/install.sh' | bash -s -- {quoted}"],
                        {**self.env, **env})
         output, seen, waiting = "", 0, list(answers)
+        where = not any("Which one?" in text for text, _ in answers)  # then the default
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if interrupt_when and interrupt_when():
@@ -183,6 +189,9 @@ class InstallerTest(unittest.TestCase):
             if not data:
                 break
             output += data.decode(errors="replace")
+            if where and "Which one?" in output:
+                where = False
+                os.write(terminal, b"\n")
             if waiting and waiting[0][0] in output[seen:]:
                 seen = len(output)
                 os.write(terminal, waiting.pop(0)[1].encode() + b"\n")
@@ -487,6 +496,115 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "podman").unlink()
         self.assertIn("update SteamOS", self.run_script("--yes", status=1))
         self.assertNotIn("rpm-ostree", self.calls.read_text())
+
+    def drive(self, name="SD Card"):
+        path = self.top / name
+        path.mkdir()
+        return path
+
+    def test_another_drive(self):
+        card = self.drive()
+        ours = card / "splitsteam"
+        self.run_script("--yes", "--storage", str(card))
+        self.assertEqual(os.readlink(self.data / "storage"), str(ours))
+        self.assertIn(digest("0.3.0"), (ours / "containers/images").read_text())
+        self.assertEqual(self.images.read_text(), "")
+        self.assertIn(f"TMPDIR={ours}/containers/tmp", self.calls.read_text())
+        # Podman's normal storage comes first, for the user's own containers.
+        podman = [line for line in self.calls.read_text().splitlines() if "podman" in line
+                  and "--version" not in line]
+        self.assertEqual(podman[0], "podman ps --quiet")
+
+        # Updates remember it, and rolling back does too.
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        self.assertIn(digest("0.4.0"), (ours / "containers/images").read_text())
+        self.run_script("--rollback", "--yes")
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertEqual(self.images.read_text(), "")
+
+        # Saves stay when uninstalling, but only they.
+        save = ours / "players/p1/save"
+        save.parent.mkdir(parents=True)
+        save.write_text("precious")
+        self.run_script("--uninstall", "--yes")
+        self.assertEqual([path.name for path in card.rglob("*") if path.is_file()], ["save"])
+        self.assertFalse(self.data.exists())
+
+    def drives(self, *lines):
+        """What findmnt says: spaces are escaped."""
+        return "".join(line.replace(" ", "\\\\x20").replace("|", " ") + "\\n" for line in lines)
+
+    def test_question_with_the_drives(self):
+        """Only drives that work are listed, which here is our own temporary folder."""
+        script = (REPO / "install.sh").read_text()
+        function = script[script.index("find_drives() {"):script.index("# The first time, ask")]
+        card = self.drive()
+        function = function.replace("^/(run/media", f"^({self.top}|/run/media")
+        done = subprocess.run(
+            ["bash", "-c", function + "find_drives"], capture_output=True, text=True, check=True,
+            env={**self.env, "DRIVES": self.drives(
+                f"{card}|ext4", f"{card}|exfat", "/run/media/gone|ext4", "/|btrfs")})
+        self.assertEqual(done.stdout, f"{card}\n")
+
+    def test_question_with_a_typed_folder(self):
+        (self.home / "Big Files").mkdir()
+        output = self.run_terminal(answers=[
+            ("Which one?", "2"), ("Folder:", "/nowhere"),  # a mistake asks again
+            ("Which one?", "2"), ("Folder:", "~/Big Files"), ("Install now?", "y")])
+        self.assertIn("/nowhere doesn't exist", output)
+        self.assertEqual(os.readlink(self.data / "storage"),
+                         str(self.home / "Big Files/splitsteam"))
+        self.assertNotIn("image removed", output)
+        # An update doesn't ask again.
+        self.publish("0.4.0")
+        output = self.run_terminal(answers=[("Update now?", "y")])
+        self.assertNotIn("Which one?", output)
+
+    def test_question_with_the_default(self):
+        self.run_terminal(answers=[("Which one?", ""), ("Install now?", "y")])
+        self.assertFalse((self.data / "storage").is_symlink())
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0")])
+
+    def test_drive_is_missing(self):
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card))
+        card.rename(self.top / "elsewhere")
+        self.publish("0.4.0")
+        for flags in ((), ("--storage", "internal")):
+            self.assertIn("isn't there", self.run_script("--yes", *flags, status=1))
+        self.assertFalse(card.exists())  # nothing is written where the drive should be
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertIn("so what's on it stays", self.run_script("--uninstall", "--yes"))
+        self.assertFalse(self.data.exists())
+
+    def test_moving_to_another_drive(self):
+        card = self.drive()
+        self.run_script("--yes")
+        save = self.save()
+        output = self.run_script("--yes", "--storage", str(card), status=1)
+        self.assertIn("already have saves", output)
+        self.assertEqual(save.read_text(), "precious")
+        self.assertFalse((card / "splitsteam").exists())
+        shutil.rmtree(self.data / "players")
+        self.run_script("--yes", "--storage", str(card))
+        self.assertEqual(self.images.read_text(), "")  # the old image is gone
+        self.run_script("--yes", "--storage", "internal")
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0")])
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertFalse((self.data / "storage").is_symlink())
+
+    def test_unsuitable_drives(self):
+        for bad in ("relative", "/nowhere/at/all", str(self.drive("a:b"))):
+            self.run_script("--yes", "--storage", bad, status=1)
+        # Like exFAT: no permissions.
+        (self.stubs / "chmod").write_text("#!/bin/sh\nexit 1\n")
+        (self.stubs / "chmod").chmod(0o755)
+        card = self.drive()
+        self.assertIn("Linux file system", self.run_script(
+            "--yes", "--storage", str(card), status=1))
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertFalse((self.data / "current").exists())
 
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()

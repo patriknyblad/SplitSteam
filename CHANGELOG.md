@@ -3,6 +3,10 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## Unreleased
+
+- Choose where the big files go when you install, such as an SD card
+
 ## 0.1.9
 
 - Experimental: can be installed on SteamOS, for a Steam Deck with two external controllers

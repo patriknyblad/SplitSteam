@@ -23,6 +23,23 @@ has their own Steam account, their own games and saves, and their own controller
 The same line updates and repairs, and so does `splitsteam update`. To uninstall,
 end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
 
+### On another drive
+
+The player image and the players' games can take a lot of space. To keep them on
+another drive, such as the SD card of a Steam Deck, choose it when the installer asks. It
+lists your drives, and you can type any other folder. To change it later, run:
+
+    curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh \
+      | bash -s -- --yes --storage /run/media/deck/NAME
+
+It makes a folder called `splitsteam` there, and remembers it for updates. The drive
+needs a Linux file system, such as ext4, which Steam uses when it formats an SD card. It
+must be connected when you play. Only splitsteam itself, less than 1 MB, stays in your
+home folder. An SD card is slower, so starting and installing take longer.
+
+To go back, use `--storage internal`. If the players already have saves or games, the
+installer doesn't move them, but tells you how to do it.
+
 ## Play
 
 1. Connect both controllers.

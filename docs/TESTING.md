@@ -99,6 +99,8 @@ controls only show up as a virtual "Microsoft X-Box 360 pad 0", so they can't jo
 | 54 | Run the installer in Desktop Mode | It says SteamOS, and ends with "Done!" | Pass, 0.1.8 with the installer from the branch |
 | 55 | `splitsteam doctor` | Only ticks | Pass, 0.1.8 |
 | 56 | `splitsteam play` right after installing | The join screen opens within a few seconds | Fail, 0.1.8: it didn't open in 20 seconds. 0.1.9 prepares the image while installing. Not tested, because the disk was full |
+| 56a | With the installer that asks for a place, after uninstalling: install, and choose the SD card when asked | The card is in the list, with its free space. At the end, "Big files are now in …" and `splitsteam doctor` shows the storage. `df -h ~` hardly changes | |
+| 56b | Shut down, take the card out, start, and run `splitsteam doctor` | It says that the drive isn't there. Nothing is written in its place | |
 | 57 | Join with two external controllers, and choose Start | Two Steam logins, each in half of the screen. Steam on the Deck doesn't react to the controllers | |
 | 58 | Shut down both players | Back on the desktop, and the controllers work there | |
 | 59 | 56 to 58 in Game Mode | The same | |

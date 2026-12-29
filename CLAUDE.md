@@ -37,6 +37,9 @@ are in `docs/TESTING.md`.
 - The installer must be safe to run any number of times.
 - The installer does everything that can fail before it switches versions.
 - The installer and a session hold the same lock, `~/.local/state/splitsteam/lock`.
+- `~/.local/share/splitsteam/storage` links to another drive, if one was chosen. The
+  players and the image are there. So run Podman through `paths.podman_command()` and
+  `"${PODMAN[@]}"`, and never create a folder where a missing drive should be.
 - All installer output goes through the helpers in `install.sh`, so the style
   stays consistent.
 

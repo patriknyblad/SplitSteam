@@ -49,7 +49,7 @@ def picture(settings, screen):
 def podman_args(player, image, sizes, data, wayland, runtime, ntsync=False):
     """The podman command line for one player. sizes comes from picture()."""
     args = [
-        "podman", "run", "--rm", "--replace", "--init", "--pull=never",
+        *paths.podman_command(), "run", "--rm", "--replace", "--init", "--pull=never",
         "--name", container(player), "--hostname", container(player),
         "--label", f"splitsteam.player={player}",
         "--network", NETWORK,
@@ -133,7 +133,8 @@ def check_ready(image):
     if not os.access("/dev/uinput", os.W_OK):
         raise Problem("/dev/uinput is not writable, so Steam Input can't work.\n"
                       "Run: splitsteam doctor")
-    if subprocess.run(["podman", "image", "exists", image], check=False).returncode:
+    paths.check_storage()
+    if subprocess.run([*paths.podman_command(), "image", "exists", image], check=False).returncode:
         raise Problem("the player image is missing. Run the installer again to repair it")
 
 
@@ -173,8 +174,8 @@ def start_logged(args, log, environ=None):
 def start_players(image, sizes):
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
-    if subprocess.run(["podman", "network", "exists", NETWORK], check=False).returncode:
-        subprocess.run(["podman", "network", "create", NETWORK], check=True,
+    if subprocess.run([*paths.podman_command(), "network", "exists", NETWORK], check=False).returncode:
+        subprocess.run([*paths.podman_command(), "network", "create", NETWORK], check=True,
                        stdout=subprocess.DEVNULL)
     running = {}
     try:
@@ -222,7 +223,7 @@ def watch(broker, running, tiler, say, window=None):
 
 def stop_players(running=None):
     names = [container(player) for player in PLAYERS]
-    subprocess.run(["podman", "stop", "--ignore", "--time", str(STOP_SECONDS), *names],
+    subprocess.run([*paths.podman_command(), "stop", "--ignore", "--time", str(STOP_SECONDS), *names],
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for process in (running or {}).values():
         try:
@@ -232,7 +233,7 @@ def stop_players(running=None):
             process.wait()
         process.logger.join(1)  # the last lines
     # Catches a container that appeared after the stop.
-    subprocess.run(["podman", "rm", "--force", "--ignore", lobby.CONTAINER, *names],
+    subprocess.run([*paths.podman_command(), "rm", "--force", "--ignore", lobby.CONTAINER, *names],
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

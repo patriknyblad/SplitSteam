@@ -200,7 +200,7 @@ class Pads:
 
 def podman_args(image, wayland, screen):
     """No network, no home, no devices: it only draws."""
-    return ["podman", "run", "--rm", "--replace", "--init", "--interactive", "--pull=never",
+    return [*paths.podman_command(), "run", "--rm", "--replace", "--init", "--interactive", "--pull=never",
             "--log-driver", "none",  # a password can pass through its output
             "--name", CONTAINER, "--network", "none",
             "--userns", "keep-id:uid=1000,gid=1000",
@@ -266,7 +266,7 @@ class Window:
         try:
             self.process.wait(3)
         except subprocess.TimeoutExpired:
-            subprocess.run(["podman", "rm", "--force", "--ignore", "--time", "0", CONTAINER],
+            subprocess.run([*paths.podman_command(), "rm", "--force", "--ignore", "--time", "0", CONTAINER],
                            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self.process.kill()
             self.process.wait()

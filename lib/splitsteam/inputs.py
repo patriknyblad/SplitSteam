@@ -120,7 +120,7 @@ def seen_inside(player):
     script = ('for f in /dev/input/* /dev/hidraw*; do '
               '[ ! -e "$f" ] || stat -c "%n %t:%T" "$f"; done')
     try:
-        done = subprocess.run(["podman", "exec", container(player), "sh", "-c", script],
+        done = subprocess.run([*paths.podman_command(), "exec", container(player), "sh", "-c", script],
                               check=False, capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.TimeoutExpired):
         return None
