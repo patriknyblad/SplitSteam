@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.1.10
+
 - Choose where the big files go when you install, such as an SD card
 - Experimental: both players get the PC's non-Steam games, such as emulators, with their own saves
 
