@@ -54,8 +54,10 @@ class ChoicesTests(unittest.TestCase):
         choices = lobby.Choices(5)
         self.assertTrue(choices.larger and choices.spare)
         choices.larger = False
+        choices.shape = "4:3"
         choices.save()
         again = lobby.Choices.load()
+        self.assertEqual(again.shape, "4:3")
         self.assertFalse(again.larger)
         self.assertEqual(again.tiles, tiling.arrange((3, 2), 5, larger=False))
         again.screens = 7
@@ -65,9 +67,10 @@ class ChoicesTests(unittest.TestCase):
         lobby.Choices(5).save()
         file = self.top / lobby.CHOICES
         saved = json.loads(file.read_text())
-        del saved["same"]
+        del saved["same"], saved["shape"]
         file.write_text(json.dumps(saved))
-        self.assertEqual((lobby.Choices.load().screens, lobby.Choices.load().larger), (5, True))
+        self.assertEqual((lobby.Choices.load().screens, lobby.Choices.load().larger,
+                          lobby.Choices.load().shape), (5, True, "Fill"))
 
     def test_files_that_we_cannot_use(self):
         file = self.top / lobby.CHOICES
@@ -192,6 +195,12 @@ class LobbyTests(unittest.TestCase):
     def test_everything_is_reachable(self):
         self.join(2)
         self.press(1, "up")
+        self.assertEqual(self.room.focus, "shape")
+        self.press(1, "right", "right")
+        self.assertEqual(self.room.state()["ratio"], (16, 9))
+        self.press(1, *["left"] * 5)
+        self.assertEqual(self.room.state()["shape"], "Fill")
+        self.press(1, "up")
         self.assertEqual(self.room.focus, "grid")
         self.press(1, "right", "right")
         self.assertEqual(self.room.choices.grid, (1, 2))
@@ -230,10 +239,12 @@ class LobbyTests(unittest.TestCase):
     def test_keyboard_and_mouse(self):
         self.assertIsNone(self.room.click("start"))  # nobody is here
         self.assertEqual(self.room.press("back", 0), "exit")
-        for word in ("more", "grid 1", "grid 9", "player 0", "player 9", "nonsense", "grid x"):
+        for word in ("more", "grid 1", "grid 9", "player 0", "player 9", "nonsense", "grid x",
+                     "shape 4:3", "shape 9:9"):
             self.assertIsNone(self.room.click(word))
         self.assertEqual(self.room.choices.screens, 3)
         self.assertEqual(self.room.choices.grid, (1, 3))
+        self.assertEqual(self.room.choices.shape, "4:3")
         self.assertEqual(self.room.choices.playing, ["p4", "p2", "p3"])
         self.join(1)
         self.assertEqual(self.room.click("start"), "start")
@@ -387,9 +398,9 @@ class RunTests(unittest.TestCase):
             self.wait(lambda state: state["waiting"])
             self.press(3, 0x137, 0x137)  # R1 twice: to the second screen
             self.wait(lambda state: len(state["screens"][1]["pads"]) == 2)
-            self.press(1, 0x220, 0x223)  # up, right
+            self.press(1, 0x220, 0x220, 0x223)  # up, up, right
             self.wait(lambda state: state["grid"] == 1)
-            self.press(1, 0x221, A)
+            self.press(1, 0x221, 0x221, A)
             self.expect("listen", on=False)
             self.expect("assign", pad=1, player="p1")
             self.expect("assign", pad=2, player="p2")

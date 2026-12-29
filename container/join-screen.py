@@ -16,6 +16,8 @@ from ctypes import CFUNCTYPE, POINTER, c_bool, c_char_p, c_int, c_uint, c_void_p
 
 SCREENS = 8
 GRIDS = 5  # the most layouts to choose from
+WIDEST = 1.9  # the preview's width / height, on a wide screen
+SHAPES = ("Fill", "4:3", "16:9", "21:9")
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
 # While a password is typed, every other key is a character.
@@ -108,6 +110,10 @@ def load():
             "gtk_widget_add_css_class": (None, p, s), "gtk_widget_add_controller": (None, p, p),
             "gtk_widget_remove_css_class": (None, p, s), "gtk_label_set_text": (None, p, s),
             "gtk_widget_set_visible": (None, p, i), "gtk_label_set_markup": (None, p, s),
+            "gtk_widget_set_margin_start": (None, p, i),
+            "gtk_widget_set_margin_end": (None, p, i),
+            "gtk_widget_set_margin_top": (None, p, i),
+            "gtk_widget_set_margin_bottom": (None, p, i),
             "gtk_grid_attach": (None, p, p, i, i, i, i), "gtk_grid_remove": (None, p, p),
             "gdk_keyval_to_unicode": (c_uint, c_uint),
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
@@ -188,7 +194,7 @@ def interface(size, shape):
     preview = ('<child><object class="GtkGrid" id="preview">'
                '<property name="row-homogeneous">1</property>'
                '<property name="column-homogeneous">1</property>'
-               f'<property name="width-request">{round(height * min(shape, 1.9))}</property>'
+               f'<property name="width-request">{round(height * min(shape, WIDEST))}</property>'
                f'<property name="height-request">{height}</property>'
                '<property name="hexpand">0</property><property name="valign">center</property>'
                f'{style("preview")}{"".join(tile(number, size) for number in range(SCREENS))}'
@@ -212,10 +218,12 @@ def interface(size, shape):
         choice("size", "Screen 1", [
             button("larger", "", [label("", text="Larger")], size),
             button("same", "", [label("", text="Same as the others")], size)]),
+        choice("shape", "Picture", [
+            button(f"shape-{name}", "", [label("", text=name)], size) for name in SHAPES]),
         box([button("start", "start", [label("", "start-text", "Start")], size),
              button("exit", "", [label("", text="Exit")], size)], spacing=size),
         label("waiting", "note"),
-    ], vertical=True, spacing=size, more=middle + '<property name="hexpand">1</property>')
+    ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
         box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
              button("update", "", [label("", "update-text")], size, middle)]),
@@ -226,7 +234,7 @@ def interface(size, shape):
                  spacing=size // 2) for line in INFO],
             vertical=True, spacing=size // 5, classes="panel"),
         label("hint", "hint", more='<property name="halign">center</property>'),
-    ], vertical=True, spacing=round(size * 0.9), classes="page",
+    ], vertical=True, spacing=round(size * 0.7), classes="page",
         more='<property name="valign">center</property><property name="vexpand">1</property>')
     page = page.replace('class="GtkBox"', 'class="GtkBox" id="page"', 1)
     return ('<interface><object class="GtkWindow" id="window">'
@@ -345,6 +353,9 @@ class Window:
         xml = interface(size, area[2] / area[3]).encode()
         self.builder = gtk.gtk_builder_new_from_string(xml, len(xml))
         self.window = self.get("window")
+        self.shape = area[2] / area[3]
+        self.preview = 20 * size * min(self.shape, WIDEST), 20 * size
+        self.size, self.words = size, 0  # words: the height that a tile needs
         self.places = None  # where the tiles are now
         for number in range(SCREENS):  # taking one out must not destroy it
             gobject.g_object_ref(self.get(f"tile-{number}"))
@@ -354,6 +365,7 @@ class Window:
         words = {name: name for name in ("fewer", "more", "larger", "same", "start", "exit",
                                            "update")}
         words |= {f"grid-{number}": f"grid {number}" for number in range(GRIDS)}
+        words |= {f"shape-{name}": f"shape {name}" for name in SHAPES}
         words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
         words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
         words |= {f"key-{row}-{column}": f"click {row} {column}"
@@ -424,6 +436,7 @@ class Window:
         """Put the tiles where the screens will be."""
         places = [screen["place"] for screen in state["screens"]]
         if places == self.places:
+            self.shape_tiles(places, state["units"], state["ratio"])
             return
         grid = self.get("preview")
         for number in range(SCREENS):
@@ -435,6 +448,25 @@ class Window:
         self.places = places
         dense = state["units"][0] > 6 or state["units"][1] > 2
         self.style("preview", dense and "dense")
+        self.words = (5 if dense else 6) * self.size
+        self.shape_tiles(places, state["units"], state["ratio"])
+
+    def shape_tiles(self, places, units, ratio):
+        """Show the black bars that the players will have."""
+        across, down = self.preview
+        for number, (_, _, width, height) in enumerate(places):
+            bars = [0, 0]
+            if ratio:
+                tile = self.shape * width / units[0] * units[1] / height
+                wanted = ratio[0] / ratio[1]
+                bars = [round(across * width / units[0] * (1 - min(1, wanted / tile)) / 2),
+                        round(down * height / units[1] * (1 - min(1, tile / wanted)) / 2)]
+                # Leave room for the words.
+                bars[0] = max(0, min(bars[0], round(across * width / units[0] - 9 * self.size) // 2))
+                bars[1] = max(0, min(bars[1], round(down * height / units[1] - self.words) // 2))
+            for side, space in zip(("start", "end", "top", "bottom"),
+                                   (bars[0], bars[0], bars[1], bars[1])):
+                getattr(gtk, f"gtk_widget_set_margin_{side}")(self.get(f"tile-{number}"), space)
 
     def show(self, state):
         if state.get("backdrop"):
@@ -471,6 +503,9 @@ class Window:
         self.style("size", focus == "size" and "focused")
         self.style("larger", state["larger"] and "chosen")
         self.style("same", not state["larger"] and "chosen")
+        self.style("shape", focus == "shape" and "focused")
+        for name in SHAPES:
+            self.style(f"shape-{name}", name == state["shape"] and "chosen")
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
         self.style("update", focus == "update" and "focused")

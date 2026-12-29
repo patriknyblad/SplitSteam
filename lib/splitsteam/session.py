@@ -32,16 +32,21 @@ def host_socket(name, runtime):
     return name if name.startswith("/") else f"{runtime}/{name}"
 
 
-def picture(settings, screen, tiles, index):
+def picture(settings, screen, tiles, index, shape=None):
     """The sizes for one screen's Gamescope, as environment variables.
 
     OUTPUT is the window. WIDTH and HEIGHT are what games see; Gamescope scales
-    that to the window if the user chose something else.
+    that to the window if the user chose something else, and leaves the rest black.
     """
     width, height = tiles.rectangle(index, screen.width, screen.height)[2:]
+    seen = settings["width"] or width, settings["height"] or height
+    if shape:  # the settings can make it smaller, but it keeps its shape
+        seen = tiling.fit(width, height, shape)
+        if settings["height"].isdigit() and 0 < int(settings["height"]) < seen[1]:
+            seen = tiling.fit(width, int(settings["height"]), shape)
     return {
         "OUTPUT_WIDTH": width, "OUTPUT_HEIGHT": height,
-        "WIDTH": settings["width"] or width, "HEIGHT": settings["height"] or height,
+        "WIDTH": seen[0], "HEIGHT": seen[1],
         "REFRESH": settings["refresh"] or screen.refresh,
         "GAMESCOPE_ARGS": settings["gamescope_args"],
     }
@@ -378,7 +383,8 @@ def run_players(broker, image, settings, choices, screen, say, window):
             games.share(paths.HOME / games.STEAM, paths.PLAYER_DATA / player, say)
         extra = share_pc_programs(players, say)
     tiler = tiling.Tiler(screen, tiles, players)
-    sizes = {player: picture(settings, screen, tiles, index)
+    shape = tiling.SHAPES[choices.shape]
+    sizes = {player: picture(settings, screen, tiles, index, shape)
              for index, player in enumerate(players)}
     running = start_players(image, sizes, extra)
     try:

@@ -39,13 +39,15 @@ def sony(name):
 class Choices:
     """What was chosen the last time."""
 
-    def __init__(self, screens=2, players=PLAYERS, grids=None, wanted=None, same=()):
+    def __init__(self, screens=2, players=PLAYERS, grids=None, wanted=None, same=(),
+                 shape="Fill"):
         self.screens = screens if screens in tiling.GRIDS else 2
         # All players, in the order of the screens they are on.
         self.players = list(players) if sorted(players) == sorted(PLAYERS) else list(PLAYERS)
         self.grids = {count: grid for count, grid in (grids or {}).items()
                       if grid in tiling.GRIDS.get(count, ())}
         self.same = set(same)  # numbers of screens where the first one isn't larger
+        self.shape = shape if shape in tiling.SHAPES else "Fill"  # one of tiling.SHAPES
         self.wanted = wanted  # from the settings: for any number that it suits
 
     @classmethod
@@ -55,7 +57,7 @@ class Choices:
             saved = json.loads((folder / CHOICES).read_text())
             return cls(saved["screens"], saved["players"],
                        {int(count): tuple(grid) for count, grid in saved["grids"].items()}, wanted,
-                       saved.get("same", ()))
+                       saved.get("same", ()), saved.get("shape"))
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         try:
@@ -69,7 +71,7 @@ class Choices:
         with contextlib.suppress(OSError):
             (paths.STATE / CHOICES).write_text(json.dumps({
                 "screens": self.screens, "players": self.players, "grids": self.grids,
-                "same": sorted(self.same)}) + "\n")
+                "same": sorted(self.same), "shape": self.shape}) + "\n")
 
     @property
     def options(self):
@@ -201,7 +203,8 @@ class Lobby:
         """From top to bottom. The last one is Start and Exit."""
         grid = ["grid"] if len(self.choices.options) > 1 else []
         size = ["size"] if self.choices.spare else []
-        return ["update", "screens", "players", *grid, *size, "start" if self.ready else "exit"]
+        return ["update", "screens", "players", *grid, *size, "shape",
+                "start" if self.ready else "exit"]
 
     def move(self, direction):
         rows = self.rows()
@@ -222,6 +225,10 @@ class Lobby:
             self.choices.grid = options[max(0, min(place, len(options) - 1))]
         elif self.focus == "size":
             self.choices.larger = step < 0
+        elif self.focus == "shape":
+            shapes = list(tiling.SHAPES)
+            place = shapes.index(self.choices.shape) + step
+            self.choices.shape = shapes[max(0, min(place, len(shapes) - 1))]
         elif self.focus in ("start", "exit"):
             self.focus = "start" if direction == "left" and self.ready else "exit"
 
@@ -248,7 +255,7 @@ class Lobby:
         elif button == "ok":
             if self.focus == "players":
                 self.choices.next_player(self.slot)
-            elif self.focus in ("screens", "grid", "size"):
+            elif self.focus in ("screens", "grid", "size", "shape"):
                 if self.ready:
                     self.focus = "start"
             elif self.focus != "start" or self.ready:
@@ -264,6 +271,8 @@ class Lobby:
             self.set_screens(self.choices.screens + (1 if name == "more" else -1))
         elif name in ("larger", "same"):
             self.choices.larger = name == "larger"
+        elif name == "shape" and number in tiling.SHAPES:
+            self.choices.shape = number
         elif name in ("grid", "player") and number.isdigit():
             number = int(number)
             if name == "grid" and number < len(self.choices.options):
@@ -302,6 +311,7 @@ class Lobby:
             "grids": [list(grid) for grid in choices.options],
             "grid": choices.options.index(choices.grid),
             "spare": bool(choices.spare), "larger": choices.larger,
+            "shape": choices.shape, "ratio": tiling.SHAPES[choices.shape],
             "focus": self.focus, "ready": self.ready, "starting": self.starting,
             "tight": self.memory is not None and self.memory < choices.screens * MEMORY_PER_SCREEN,
             "leader": self.leader,

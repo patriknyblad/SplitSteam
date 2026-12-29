@@ -71,6 +71,8 @@ back when splitsteam exits.
 - Up to eight screens. splitsteam remembers how many, and the layout for each number.
 - With 3, 5, 7 or 8 screens, some layouts have tiles left over. Screen 1 gets those, or
   choose "Same as the others" to leave them black.
+- "Picture" sets the shape for everyone: 4:3, 16:9 or 21:9, with black around it, or Fill
+  for the whole tile.
 - A player is a Steam login with its saves and games. The join screen shows its name in
   Steam, with a number if several use the same account. Choose a screen and press A to put
   another player on it.
@@ -159,8 +161,8 @@ in Steam. The size is for one half of a 4K screen, side by side:
     -windowed -noborder -w 1920 -h 2160
 
 `splitsteam doctor` shows the size of your whole screen. Other games have other
-options. If a game can't handle the shape at all, try a common size such as
-1920x1080.
+options. If a game can't handle the shape at all, choose 16:9 or 4:3 as the Picture on
+the join screen. Games then see a normal screen of that shape.
 
 ## Settings
 
@@ -168,8 +170,9 @@ Settings go in `~/.config/splitsteam/config`. All are optional:
 
     # Or top-bottom, or columns and rows such as 2x2. Only used until you choose one
     layout=side-by-side
-    # What each player's games run at. Without these, their half of the screen
-    # at its full resolution and refresh rate. Lower is faster.
+    # What each player's games run at. Without these, their part of the screen
+    # at its full resolution and refresh rate. Lower is faster. If you chose a shape
+    # for the picture, only height and refresh count.
     width=1280
     height=1440
     refresh=60

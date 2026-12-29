@@ -93,6 +93,17 @@ class GridTests(unittest.TestCase):
         self.assertEqual(tiling.arrange((2, 3), 5).places,
                          [(0, 0, 2, 2), (2, 0, 2, 1), (2, 1, 2, 1), (0, 2, 2, 1), (2, 2, 2, 1)])
 
+    def test_shape_of_the_picture(self):
+        for tile, name, expected in (((1920, 2160), "16:9", (1920, 1080)),
+                                     ((1920, 2160), "4:3", (1920, 1440)),
+                                     ((1920, 1080), "4:3", (1440, 1080)),
+                                     ((3840, 1080), "21:9", (2560, 1080)),
+                                     ((1920, 1080), "16:9", (1920, 1080)),
+                                     ((1367, 769), "16:9", (1366, 768)),
+                                     ((853, 721), "Fill", (853, 721))):
+            with self.subTest(tile=tile, name=name):
+                self.assertEqual(tiling.fit(*tile, tiling.SHAPES[name]), expected)
+
     def test_names(self):
         for name, grid in (("side-by-side", (2, 1)), ("top-bottom", (1, 2)), ("4x2", (4, 2))):
             self.assertEqual(tiling.parse_grid(name), grid)
