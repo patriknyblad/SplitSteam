@@ -24,6 +24,34 @@ WINDOWS = entry(-6, "Win", '"/home/me/Games/a b.EXE"', "-x")
 OWN = entry(-7, "Mine", '"/home/player/mine"')
 
 
+class RemoveTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.steam = Path(folder.name)
+        self.files = [self.steam / "userdata" / user / shortcuts.FILE for user in ("1", "2")]
+        self.ours = [entry(-1, "splitsteam", '"/home/me/.local/bin/splitsteam"', "play"),
+                     entry(-2, "again", "/home/me/.local/bin/splitsteam play")]
+
+    def test_only_ours_in_every_account(self):
+        lookalike = entry(-3, "other", '"/home/me/.local/bin/splitsteam-tool"')
+        shortcuts.write(self.files[0], [XEMU, self.ours[0], lookalike, self.ours[1]])
+        shortcuts.write(self.files[1], [WINDOWS])
+        before = self.files[1].stat()
+        shortcuts.remove_ours(self.steam)
+        self.assertEqual(shortcuts.read(self.files[0]), [XEMU, lookalike])
+        self.assertEqual(self.files[1].stat(), before)
+        self.assertEqual(os.listdir(self.files[0].parent), ["shortcuts.vdf"])
+
+    def test_something_unknown_is_left_alone(self):
+        shortcuts.write(self.files[0], self.ours)
+        data = self.files[0].read_bytes() + b"new"
+        self.files[0].write_bytes(data)
+        with self.assertRaises(ValueError):
+            shortcuts.remove_ours(self.steam)
+        self.assertEqual(self.files[0].read_bytes(), data)
+
+
 class ShortcutsTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

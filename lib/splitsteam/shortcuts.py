@@ -14,6 +14,7 @@ from . import games, library
 RUNNER = "/usr/local/bin/pc-program"  # in the container
 WINDOWS = re.compile(r'^\s*("[^"]+\.(exe|bat|msi)"|\S+\.(exe|bat|msi)(\s|$))', re.I)
 FILE = "config/shortcuts.vdf"
+OURS = re.compile(r'/\.local/bin/splitsteam(["\s]|$)')
 RECORD = "shared-shortcuts.json"
 MAP, TEXT, NUMBER, BIG_NUMBER, END = 0, 1, 2, 7, 8
 SIZES = {NUMBER: "<i", BIG_NUMBER: "<Q"}
@@ -164,16 +165,36 @@ def merge(theirs, ours, given):
     return result, sorted(given & ours.keys() | set(new))
 
 
+def backup(file):
+    return file.with_name(file.name + ".splitsteam-backup")
+
+
 def write(file, entries):
     """Replace the file at once, and keep the one from before next to it."""
     file.parent.mkdir(parents=True, exist_ok=True)
     if file.exists():
-        shutil.copy2(file, file.with_name(file.name + ".splitsteam-backup"))
+        shutil.copy2(file, backup(file))
     data = build({b"shortcuts": {str(number).encode(): entry
                                  for number, entry in enumerate(entries)}})
     temporary = file.with_name(file.name + ".splitsteam-new")
     temporary.write_bytes(data)
     os.replace(temporary, file)
+
+
+def remove_ours(steam):
+    """Take splitsteam out of the PC's own list. Steam must not be running."""
+    for file in steam.glob(f"userdata/*/{FILE}"):
+        entries = read(file)
+        keep = [entry for entry in entries if not OURS.search(get(entry, "exe"))]
+        if len(keep) == len(entries):
+            continue
+        if build(parse(file.read_bytes())) != file.read_bytes():
+            raise ValueError("Steam's list has something that we don't know")
+        write(file, keep)
+        if read(file) != keep:
+            os.replace(backup(file), file)
+            raise ValueError("Steam's list could not be written")
+        backup(file).unlink()
 
 
 def copy_artwork(source, target, entries):

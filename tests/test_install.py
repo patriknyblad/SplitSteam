@@ -224,6 +224,10 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual([p for p in self.top.iterdir() if p.name.startswith("tmp")], [])
         self.assertFalse([r for r in self.releases() if r.startswith(".")])
 
+    def uninstall(self, *answers):
+        """From the menu, where it's the last but one."""
+        return self.run_terminal("--uninstall", answers=[("Type", "uninstall"), *answers])
+
     def save(self):
         path = self.data / "players/p1/home/save"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +296,7 @@ class InstallerTest(unittest.TestCase):
         (self.data / "releases/0.3.0/lib/splitsteam/cli.py").write_text("broken")
         (self.root / "usr/local/lib/splitsteam/broker.py").unlink()
         self.images.write_text("")
-        self.run_terminal(answers=[("What would you like to do?", "r")])
+        self.run_terminal(answers=[("What would you like to do?", "1")])
         self.assertEqual(self.installed(), "0.3.0")
         self.assertTrue((self.root / "usr/local/lib/splitsteam/broker.py").exists())
         self.assertIn(digest("0.3.0"), self.images.read_text())
@@ -302,7 +306,7 @@ class InstallerTest(unittest.TestCase):
     def test_reinstall(self):
         self.run_script("--yes")
         self.clear_calls()
-        self.run_terminal(answers=[("What would you like to do?", "i")])
+        self.run_terminal(answers=[("What would you like to do?", "2")])
         self.assertIn("podman pull", self.calls.read_text())
         self.assertIn("sudo install", self.calls.read_text())
 
@@ -330,7 +334,7 @@ class InstallerTest(unittest.TestCase):
         self.run_script("--yes")
         save = self.save()
         self.publish("0.4.0")
-        output = self.run_terminal(answers=[("Update now?", "y")])
+        output = self.run_terminal(answers=[("What would you like to do?", "")])
         self.assertIn("0.3.0 → 0.4.0", output)
         self.assertIn("• News in 0.4.0", output)
         self.assertNotIn("Old", output)
@@ -490,7 +494,7 @@ class InstallerTest(unittest.TestCase):
         self.run_script("--yes")
         self.assertTrue(keep.exists())
 
-        self.run_script("--uninstall", "--yes")
+        self.uninstall()
         self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
 
         (self.stubs / "podman").unlink()
@@ -523,13 +527,19 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(self.installed(), "0.3.0")
         self.assertEqual(self.images.read_text(), "")
 
-        # Saves stay when uninstalling, but only they.
         save = ours / "players/p1/save"
         save.parent.mkdir(parents=True)
         save.write_text("precious")
-        self.run_script("--uninstall", "--yes")
-        self.assertEqual([path.name for path in card.rglob("*") if path.is_file()], ["save"])
+        self.uninstall()
+        self.assertEqual(list(card.iterdir()), [])
         self.assertFalse(self.data.exists())
+
+    def test_uninstall_leaves_other_files_on_the_drive(self):
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card))
+        (card / "splitsteam/mine").write_text("not splitsteam's")
+        self.assertIn("Files that aren't ours", self.uninstall())
+        self.assertEqual([path.name for path in (card / "splitsteam").iterdir()], ["mine"])
 
     def drives(self, *lines):
         """What findmnt says: spaces are escaped."""
@@ -558,7 +568,7 @@ class InstallerTest(unittest.TestCase):
         self.assertNotIn("image removed", output)
         # An update doesn't ask again.
         self.publish("0.4.0")
-        output = self.run_terminal(answers=[("Update now?", "y")])
+        output = self.run_terminal(answers=[("What would you like to do?", "")])
         self.assertNotIn("Which one?", output)
 
     def test_question_with_the_default(self):
@@ -575,8 +585,13 @@ class InstallerTest(unittest.TestCase):
             self.assertIn("isn't there", self.run_script("--yes", *flags, status=1))
         self.assertFalse(card.exists())  # nothing is written where the drive should be
         self.assertEqual(self.installed(), "0.3.0")
-        self.assertIn("so what's on it stays", self.run_script("--uninstall", "--yes"))
+        self.run_terminal(answers=[("What would you like to do?", "2"), ("Uninstall anyway", "")])
+        self.assertTrue(self.data.exists())
+        output = self.run_terminal("--uninstall", answers=[
+            ("Uninstall anyway", "y"), ("Type", "uninstall")])
+        self.assertIn(f"on the other drive: {card}/splitsteam", output)
         self.assertFalse(self.data.exists())
+        self.assertFalse(card.exists())
 
     def test_moving_to_another_drive(self):
         card = self.drive()
@@ -680,7 +695,7 @@ class InstallerTest(unittest.TestCase):
         tool.write_text(f'#!/bin/sh\necho add >> "$CALLS"\ncat "$1" >> "{account}/shortcuts.vdf"\n')
         tool.chmod(0o755)
 
-        again = ("already installed", "r")
+        again = ("What would you like to do?", "1")
         self.run_script("--yes", "--no-steam")
         self.assertIn("open Steam and run", self.run_script("--yes"))
         # Steam is closed, and stays closed.
@@ -734,27 +749,126 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(self.installed(), "0.4.0")
         self.assertEqual(save.read_text(), "precious")
 
-    def test_uninstall_keeps_saves(self):
+    def test_menu(self):
+        self.publish("0.2.0")
         self.run_script("--yes")
-        save = self.save()
-        self.run_script("--uninstall", "--yes")
-        self.assertEqual(save.read_text(), "precious")
-        files = {path.name for path in self.home.rglob("*") if not path.is_dir()}
-        self.assertEqual(files, {"save"})
-        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
-        self.assertEqual(self.images.read_text(), "")
-        self.run_script("--yes")  # and back
-        self.assertEqual(save.read_text(), "precious")
-
-    def test_uninstall_deletes_saves_only_when_typed(self):
-        self.run_script("--yes")
-        save = self.save()
-        self.run_terminal("--uninstall", answers=[("Uninstall?", "")])
+        self.publish("0.3.0")
+        question = "What would you like to do?"
+        output = self.run_terminal(answers=[(question, "9"), (question, "x"), (question, "3")])
+        self.assertIn("Change to 0.3.0", output)
+        self.assertNotIn("Go back", output)
+        self.assertEqual(self.installed(), "0.2.0")
+        output = self.run_terminal(answers=[(question, "")])
+        self.assertNotIn("Update now?", output)  # once is enough
         self.assertEqual(self.installed(), "0.3.0")
-        self.run_terminal("--uninstall", "--yes", answers=[("Type", "y")])
-        self.assertTrue(save.exists())
-        self.run_terminal("--uninstall", "--yes", answers=[("Type", "delete")])
+        self.clear_calls()
+        output = self.run_terminal(answers=[(question, "3"), ("Go back to 0.2.0?", "")])
+        self.assertEqual(self.installed(), "0.2.0")
+        self.assert_tidy()
+        self.run_terminal(answers=[(question, "2"), ("Type", "uninstall")])
         self.assertFalse(self.data.exists())
+
+    def test_menu_without_a_connection(self):
+        self.run_script("--yes")
+        shutil.rmtree(self.server)
+        output = self.run_terminal(answers=[("What would you like to do?", "")])
+        self.assertIn("Check your connection", output)
+        self.assertNotIn("Repair", output)
+        self.assertIn("Can't find the latest", self.run_script("--yes", status=1))
+        self.run_terminal(answers=[("What would you like to do?", "1"), ("Type", "uninstall")])
+        self.assertFalse(self.data.exists())
+
+    def test_uninstall_leaves_nothing(self):
+        before = sorted(self.home.rglob("*"))
+        self.run_script("--yes")
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        self.save()
+        config = self.home / ".config/splitsteam/config"
+        config.parent.mkdir(parents=True)
+        config.write_text("share_games=no\n")
+        runtime = self.top / "runtime"
+        (runtime / "splitsteam-containers/x").mkdir(parents=True)
+        output = self.run_terminal("--uninstall", answers=[("Type", "uninstall")],
+                                   XDG_RUNTIME_DIR=str(runtime))
+        self.assertNotIn("Still there", output)
+        after = [path for path in sorted(self.home.rglob("*")) if path not in before]
+        self.assertFalse([path for path in after if not path.is_dir()], after)
+        self.assertFalse([path for path in after if "splitsteam" in path.name])
+        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
+        self.assertEqual(list(runtime.iterdir()), [])
+        self.assertEqual(self.images.read_text(), "")
+        self.assertIn("rm --force --ignore splitsteam-join splitsteam-p1",
+                      self.calls.read_text())
+        self.run_terminal(answers=[("Install now?", "")])  # as if it was never here
+        self.assertEqual(self.installed(), "0.4.0")
+
+    def test_uninstall_only_when_typed(self):
+        self.run_script("--yes")
+        save = self.save()
+        for answer in ("", "y", "yes", "delete"):
+            for flags in ((), ("--yes",)):
+                self.assertIn("Nothing was changed", self.run_terminal(
+                    "--uninstall", *flags, answers=[("Type", answer)]))
+        self.assertIn("no terminal", self.run_script("--uninstall", "--yes", status=1))
+        self.assertEqual(save.read_text(), "precious")
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_uninstall_after_a_failure(self):
+        """The rest is still there, so it can be run again."""
+        self.run_script("--yes")
+        save = self.save()
+        output = self.run_terminal("--uninstall", answers=[("Type", "uninstall")], status=1,
+                                   FAIL_SUDO="1")
+        self.assertIn("Nothing was changed", output)
+        self.assertTrue(save.exists())
+        for name in ("current", "releases", "previous"):  # as if half of it is gone
+            path = self.data / name
+            shutil.rmtree(path) if name == "releases" else path.unlink(missing_ok=True)
+        self.run_terminal(answers=[("What would you like to do?", "2"), ("Type", "uninstall")])
+        self.assertFalse(self.data.exists())
+        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
+
+    def test_uninstall_names_the_packages(self):
+        self.run_script("--yes")
+        (self.home / ".local/state/splitsteam/packages").write_text("podman\npodman\n")
+        self.assertIn("sudo rpm-ostree uninstall podman", self.uninstall())
+        self.assertNotIn("rpm-ostree", self.calls.read_text())
+
+    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    def test_uninstall_leaves_the_steam_library(self):
+        def text(key, value):
+            return b"\x01" + key + b"\0" + value + b"\0"
+
+        def entry(number, exe):
+            return (b"\0" + number + b"\0" + text(b"AppName", b"x")
+                    + text(b"Exe", exe) + b"\x08")
+
+        ours = f'"{self.home}/.local/bin/splitsteam"'.encode()
+        shortcuts = self.home / ".local/share/Steam/userdata/42/config/shortcuts.vdf"
+        shortcuts.parent.mkdir(parents=True)
+        content = (b"\0shortcuts\0" + entry(b"0", ours) + entry(b"1", b"/other") + b"\x08\x08")
+        steam = subprocess.Popen(["python3", "-c", "open('/proc/self/comm', 'w').write('steam');"
+                                  "import sys; print(flush=True); sys.stdin.read()"],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(steam.communicate)
+        steam.stdout.readline()
+        (self.home / ".steam").mkdir()
+        pid = self.home / ".steam/steam.pid"
+
+        pid.write_text(f"{steam.pid}\n")
+        shortcuts.write_bytes(content)
+        self.run_script("--yes")
+        output = self.uninstall(("Press Enter", ""), ("Press Enter", "s"))
+        self.assertIn("Remove it there", output)
+        self.assertEqual(shortcuts.read_bytes(), content)
+
+        self.run_script("--yes")
+        pid.unlink()
+        self.assertIn("Removed from your Steam library", self.uninstall())
+        self.assertEqual(shortcuts.read_bytes(),
+                         b"\0shortcuts\0" + entry(b"0", b"/other") + b"\x08\x08")
+        self.assertEqual([path.name for path in shortcuts.parent.iterdir()], ["shortcuts.vdf"])
 
 
 if __name__ == "__main__":

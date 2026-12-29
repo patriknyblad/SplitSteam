@@ -40,9 +40,9 @@ SERVICE_UNIT=$UNITS/splitsteam-broker.service
 
 OS="" BROKER_DIR="" BROKER=""
 PODMAN=(podman) STORAGE="" OLD_STORAGE="" STORAGE_WANTED=""
-YES=0 FORCE=0 STEAM=1 VERSION_WANTED="" ACTION=install
+YES=0 FORCE=0 ASKED=0 STEAM=1 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
-CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
+LEFT=() CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
 BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
 
 # --- Output -----------------------------------------------------------------
@@ -248,6 +248,7 @@ check_dependencies() {
     note "$DIM${install[*]}$RESET"
     "${install[@]}" 9>&- || die "The package could not be installed." \
         "Nothing else was changed." "${install[*]}"
+    printf '%s\n' "${packages[@]}" >> "$STATE/packages"  # for uninstalling
     title ✅ "Installed. Now reboot, then run this installer again."
     exit 0
 }
@@ -420,7 +421,8 @@ remove_storage() {
 
 valid_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 valid_image() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]]; }
-have_image() { "${PODMAN[@]}" image exists "$1" 2>/dev/null 9>&-; }
+# Podman would make folders where a missing drive should be.
+have_image() { storage_present && "${PODMAN[@]}" image exists "$1" 2>/dev/null 9>&-; }
 
 # field FILE KEY: read one value from a release.txt. Never sourced as code.
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
@@ -482,17 +484,20 @@ download() {
         --output "$2" "$1"
 }
 
-fetch_release_info() {
+make_tmp() {
+    [[ -n $TMP ]] || TMP=$(mktemp -d) || die "Can't create a temporary folder."
+}
+
+# Fails if we can't reach it. Then NEW is empty.
+find_release() {
     local url
-    TMP=$(mktemp -d) || die "Can't create a temporary folder."
+    make_tmp
     if [[ -n $VERSION_WANTED ]]; then
         url=$BASE_URL/releases/download/v$VERSION_WANTED/release.txt
     else
         url=$BASE_URL/releases/latest/download/release.txt
     fi
-    download "$url" "$TMP/release.txt" "Looking for releases" ||
-        die "Can't find ${VERSION_WANTED:-the latest} release online." \
-            "Nothing was changed." "check your connection, and $REPO_URL/releases"
+    download "$url" "$TMP/release.txt" "Looking for releases" || return 1
 
     NEW=$(field "$TMP/release.txt" version)
     IMAGE=$(field "$TMP/release.txt" image)
@@ -514,40 +519,70 @@ show_notes() {
     done < <(sed -n 's/^note=//p' "$TMP/release.txt")
 }
 
-# Sets FORCE for a reinstall. Exits if there is nothing to do.
+# Something of ours, without a version that works.
+leftovers() { [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT ]]; }
+
+newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$1" ]]; }
+
+# Sets ACTION, and FORCE for a reinstall. Exits if there is nothing to do.
 choose_what_to_do() {
+    local answer="" item best=1 menu=()
     if [[ -z $CURRENT ]]; then
-        title 📦 "Install splitsteam $NEW"
+        title 📦 "Install splitsteam${NEW:+ $NEW}"
+    elif [[ -z $NEW ]]; then
+        title 📦 "splitsteam $CURRENT is installed"
     elif [[ $CURRENT == "$NEW" ]]; then
         title 📦 "splitsteam $CURRENT is already installed"
-        # Repair changes nothing if all is well, so it is the safe default.
-        (( ! YES )) || return 0
-        if (( ! TTY )); then
+        # Repair changes nothing if all is well.
+        if (( ! TTY && ! YES )); then
             note "Nothing to do. Add --yes to check and repair it."
             exit 0
         fi
-        local answer
-        note "${BOLD}r$RESET  Repair: fix whatever is missing or changed"
-        note "${BOLD}i$RESET  Reinstall: do every step again"
-        note "${BOLD}x$RESET  Exit"
-        printf '\n   %sWhat would you like to do?%s [r/i/X] ' "$BOLD" "$RESET" >&3
-        read -r answer <&3 || answer=x
-        log "asked: repair, reinstall or exit -> ${answer:-x}"
-        case ${answer:-x} in
-            [Rr]*) ;;
-            [Ii]*) FORCE=1 ;;
-            *) note "Nothing was changed."; exit 0 ;;
-        esac
     else
-        local newest
-        newest=$(printf '%s\n' "$CURRENT" "$NEW" | sort -V | tail -n 1)
-        if [[ $newest == "$NEW" ]]; then
+        if newer "$NEW" "$CURRENT"; then
             title 📦 "Update available   $CURRENT → $NEW"
         else
             title 📦 "Go back to an older version   $CURRENT → $NEW"
         fi
         show_notes
     fi
+    (( TTY && ! YES )) || return 0
+    [[ -n $CURRENT ]] || leftovers || return 0  # show_plan asks
+
+    [[ -n $CURRENT ]] || note "Something from an earlier splitsteam is still here."
+    # Each is "action:what it says".
+    if [[ -z $NEW ]]; then
+        warn "Can't look for new versions. Check your connection."
+    elif [[ -z $CURRENT ]]; then
+        menu+=("install:Install, and keep what is there")
+    elif [[ $CURRENT == "$NEW" ]]; then
+        menu+=("repair:Repair: fix whatever is missing or changed"
+            "reinstall:Reinstall: do every step again")
+    else
+        menu+=("update:Change to $NEW  $DIM$(size "$((DOWNLOAD_SIZE + ARCHIVE_SIZE))") to download$RESET")
+    fi
+    [[ -z $PREVIOUS || $PREVIOUS == "$CURRENT" || $PREVIOUS == "$NEW" ]] ||
+        menu+=("rollback:Go back to $PREVIOUS, the version from before")
+    menu+=("uninstall:Uninstall: remove everything, also the players and their games" "exit:Exit")
+    # Enter never deletes anything, and only changes something if there is news.
+    [[ -n $NEW && $CURRENT != "$NEW" ]] || best=${#menu[@]}
+    say
+    for item in "${!menu[@]}"; do
+        note "$BOLD$(( item + 1 ))$RESET  ${menu[item]#*:}"
+    done
+    until [[ $answer =~ ^[0-9]{1,2}$ ]] && (( 10#$answer >= 1 && 10#$answer <= ${#menu[@]} )); do
+        printf '\n   %sWhat would you like to do?%s [%s] ' "$BOLD" "$RESET" "$best" >&3
+        read -r answer <&3 || answer=${#menu[@]}
+        answer=${answer:-$best}
+    done
+    answer=${menu[10#$answer - 1]%%:*}
+    log "asked: what to do -> $answer"
+    case $answer in
+        update|repair) ASKED=1 ;;
+        reinstall) ASKED=1 FORCE=1 ;;
+        rollback|uninstall) ACTION=$answer ;;
+        exit) note "Nothing was changed."; exit 0 ;;
+    esac
 }
 
 # Room for the image if we don't have it: unpacked, and once more for the copy that
@@ -587,8 +622,7 @@ show_plan() {
             "This needs about $(size "$need"), and $(size "$free") is free." "$try"
     fi
 
-    # The menu already asked about a repair or reinstall.
-    [[ $CURRENT != "$NEW" ]] || return 0
+    (( ! ASKED )) && [[ $CURRENT != "$NEW" ]] || return 0
     [[ -z $CURRENT ]] || question="Update now?"
     if ! confirm "$question" Y; then
         note "Nothing was changed."
@@ -842,9 +876,16 @@ take_lock() {
 }
 
 install_or_update() {
-    check_system
-    fetch_release_info
+    find_release
     choose_what_to_do
+    case $ACTION in
+        rollback) rollback; return ;;
+        uninstall) uninstall; return ;;
+    esac
+    check_system
+    [[ -n $NEW ]] || find_release ||
+        die "Can't find ${VERSION_WANTED:-the latest} release online." \
+            "Nothing was changed." "check your connection, and $REPO_URL/releases"
     ask_storage
     show_plan
     stage_release
@@ -911,7 +952,7 @@ rollback() {
     [[ -z $STORAGE ]] || grep -q STORAGE_LINK "$RELEASES/$PREVIOUS/install.sh" ||
         die "splitsteam $PREVIOUS can't use another drive." \
             "The big files are in $STORAGE. Nothing was changed."
-    TMP=$(mktemp -d) || die "Can't create a temporary folder."
+    make_tmp
     NEW=$PREVIOUS
     IMAGE=$(field "$RELEASES/$NEW/release.txt" image)
     IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
@@ -923,34 +964,90 @@ rollback() {
     activate
 }
 
+# Removes everything that we ever added. Never covered by --yes, because saves are lost.
 uninstall() {
-    title 📦 "Uninstall splitsteam${CURRENT:+ $CURRENT}"
-    note "This removes the program, its settings, the player image and the"
-    note "controller service. ${BOLD}Saves and installed games are kept$RESET, unless you"
-    note "answer otherwise when asked separately."
-    if ! confirm "Uninstall?" N; then
+    local answer="" absent="" folder package
+    (( TTY )) || die "Uninstalling deletes the players' saves, and there is no terminal to ask you in." \
+        "Nothing was changed." "run it in a terminal"
+    title 🗑️ "Uninstall splitsteam${CURRENT:+ $CURRENT}"
+    if ! storage_present; then
+        warn "The drive with the players and their games isn't there:"
+        note "$OLD_STORAGE"
+        note "To remove everything, connect it and run this again."
+        if ! ask "Uninstall anyway, and leave what's on that drive?" N; then
+            note "Nothing was changed."
+            exit 0
+        fi
+        absent=$OLD_STORAGE
+        use_storage ""
+    fi
+    note "This removes everything that splitsteam added to this PC:"
+    note "• ${BOLD}All players$RESET: their Steam logins, saves, settings and downloaded games"
+    for folder in "$DATA/players" ${STORAGE:+"$STORAGE/players"}; do
+        [[ ! -d $folder ]] || note "  $DIM$folder$RESET"
+    done
+    note "• The player image, the controller service, the program and its settings"
+    note "• splitsteam in your Steam library"
+    note "The PC's own Steam, games and files stay as they are."
+    warn "Saves that aren't in Steam Cloud are lost. This can't be undone."
+    printf '\n   Type %suninstall%s to do it, or press Enter to stop: ' "$BOLD" "$RESET" >&3
+    read -r answer <&3 || answer=""
+    log "asked: type uninstall -> $answer"
+    if [[ $answer != uninstall ]]; then
         note "Nothing was changed."
         exit 0
     fi
-    if ! storage_present; then
-        warn "The drive with the players' games isn't there, so what's on it stays:"
-        note "$STORAGE"
-        use_storage ""
-    fi
+    say
+    # If something fails, the rest is still there, so this can be run again.
     uninstall_broker
+    remove_from_steam
     uninstall_images
-    [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
-    rm -rf "${RELEASES:?}" "${CONFIG_DIR:?}"
-    rm -f "${DATA:?}/current" "${DATA:?}/previous" "${DATA:?}/splitsteam.desktop"
-    ok "Program removed"
     uninstall_players
     remove_storage
-    rm -f "${STORAGE_LINK:?}"
-    rmdir "$DATA" 2>/dev/null
+    [[ -z $STORAGE || ! -e $STORAGE ]] || LEFT+=("Files that aren't ours: $STORAGE")
+    [[ -z $absent ]] || LEFT+=("What's on the other drive: $absent")
+    [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
+    rm -rf "${CONFIG_DIR:?}" "${DATA:?}" ||
+        die "The program could not be removed completely." "" "look in $DATA"
+    ok "Program and settings removed"
+    if [[ -s $STATE/packages ]]; then
+        package=$(sort -u "$STATE/packages" | tr '\n' ' ')
+        LEFT+=("Installed for splitsteam, but maybe used by more: sudo rpm-ostree uninstall ${package% }")
+    fi
     title ✅ "splitsteam is uninstalled."
-    note "If it's in your Steam library, remove it there: Manage, then Remove."
+    if (( ${#LEFT[@]} )); then
+        note "Still there:"
+        for folder in "${LEFT[@]}"; do
+            note "• $folder"
+        done
+    fi
     LOGGING=0
     rm -rf "${STATE:?}"
+}
+
+in_steam() {
+    grep -qsaF .local/bin/splitsteam "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf
+}
+
+# Steam only reads its list when it starts, and writes it whenever it likes.
+remove_from_steam() {
+    local status answer
+    in_steam || return 0
+    while true; do
+        status=0
+        "$COMMAND" remove-from-steam >> "$LOG" 2>&1 9>&- || status=$?
+        (( status == 4 )) || break
+        note "Steam is open. To take splitsteam out of your library, close it completely:"
+        note "in Steam's own menu, choose Exit."
+        printf '\n   %sPress Enter when it is closed, or type s to skip:%s ' "$BOLD" "$RESET" >&3
+        read -r answer <&3 || answer=s
+        [[ $answer != [Ss]* ]] || break
+    done
+    if in_steam; then
+        LEFT+=("splitsteam in your Steam library. Remove it there: Manage, then Remove")
+    else
+        ok "Removed from your Steam library"
+    fi
 }
 
 uninstall_broker() {
@@ -963,7 +1060,7 @@ uninstall_broker() {
         as_root systemctl stop splitsteam-broker.service
         as_root rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
         [[ -z $KEEP_LIST ]] || as_root rm -f "$KEEP_LIST"
-        as_root rmdir "$BROKER_DIR"
+        as_root rmdir "$BROKER_DIR" "$ROOT/run/splitsteam"
         as_root systemctl daemon-reload
     } >> "$LOG" 2>&1 9>&-
     [[ ! -e $BROKER && ! -e $SOCKET_UNIT && ! -e $SERVICE_UNIT ]] ||
@@ -987,28 +1084,21 @@ uninstall_images() {
     fi
 }
 
-# Never covered by --yes, because this can't be undone.
 uninstall_players() {
-    local players=${STORAGE:-$DATA}/players answer=""
-    [[ -d $players ]] || return 0
-    if (( TTY )); then
-        say
-        warn "${BOLD}Delete all players' saves and installed games too?"
-        note "$players  $(du -sh "$players" 2>/dev/null | cut -f1)"
-        printf '\n   Type %sdelete%s to delete them, or press Enter to keep them: ' \
-            "$BOLD" "$RESET" >&3
-        read -r answer <&3 || answer=""
-    fi
-    if [[ $answer != delete ]]; then
-        ok "Player data kept" "$players"
-        return
-    fi
-    # Containers can leave files owned by other user IDs, which only Podman's
-    # user namespace may remove.
-    rm -rf "${players:?}" 2>/dev/null ||
-        podman unshare rm -rf "${players:?}" >> "$LOG" 2>&1 9>&- ||
-        die "The player data could not be deleted completely." "" "look in $players"
-    ok "Player data deleted"
+    local players runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    # Containers can leave files owned by other user IDs, which only Podman's user
+    # namespace may remove. It never goes into something that is still mounted.
+    for players in "$DATA/players" ${STORAGE:+"$STORAGE/players"}; do
+        [[ -d $players ]] || continue
+        spin "Deleting the players and their games" \
+            podman unshare rm -rf --one-file-system "${players:?}" ||
+            rm -rf --one-file-system "${players:?}" 2>> "$LOG" ||  # if Podman is broken
+            die "The players could not be deleted completely." \
+                "The program itself is still there." "again, or look in $players"
+        ok "Players deleted"
+    done
+    podman unshare rm -rf --one-file-system "$runtime/splitsteam" \
+        "$runtime/splitsteam-containers" >> "$LOG" 2>&1 9>&-
 }
 
 usage() {
@@ -1024,7 +1114,7 @@ splitsteam installer
                  players' saves and games. "internal" goes back to your home folder
   --no-steam     don't offer to add splitsteam to Steam
   --rollback     go back to the previously installed version
-  --uninstall    remove splitsteam; asks separately about player data
+  --uninstall    remove everything, also the players and their games; always asks
   --help         show this
 END
 }

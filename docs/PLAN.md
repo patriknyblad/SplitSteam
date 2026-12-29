@@ -122,7 +122,7 @@ Flags go after `bash -s --`:
 | `--yes` | Accept normal prompts. Never accepts host package installs. |
 | `--version X` | Install a specific version |
 | `--no-steam` | Don't offer to add it to Steam |
-| `--uninstall` | Remove splitsteam. Asks separately before deleting player data. |
+| `--uninstall` | Remove everything, also the players. The menu has it too. Always asks. |
 
 ### What it does
 

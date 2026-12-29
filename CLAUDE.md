@@ -32,6 +32,8 @@ are in `docs/TESTING.md`.
   file that the user can write to.
 - `players/` holds saves and installed games. Only delete there what the user chose on the
   storage pages (`storage.py`), after saying what is lost. Each choice does one thing.
+- Uninstalling is the exception: it removes everything that we ever added, after the user
+  typed "uninstall". So whatever splitsteam writes somewhere new, `uninstall` must remove.
 - `storage.py` deletes by name, never by a path it was given, and never follows a link out
   of a player's folder.
 - Never let two Steam clients write to one library. A player sees the PC's games in layers
