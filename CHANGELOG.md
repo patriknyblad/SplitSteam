@@ -5,7 +5,11 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.4.0
+
 ## Unreleased
+
+## 0.4.0
 
 - The installer always asks what to do: update, repair, reinstall, go back or uninstall
 - Uninstalling removes everything, also the players, their games and the entry in Steam
