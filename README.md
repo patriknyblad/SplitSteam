@@ -166,6 +166,30 @@ the easiest.
 *From public descriptions, as of December 2026. We haven't tried them side by side. Is something wrong?
 Please tell us.*
 
+## Why I made this
+
+Some of the best gaming happens on a couch, shoulder to shoulder, with someone you like close enough
+to elbow. For years I've wanted to bring that feeling to the games that never got a split screen.
+
+And I tried. Oh, how I tried. I ran several virtual machines with a graphics card each, so that two
+gamers could have a LAN on one PC. I streamed two PCs to a third, just to get a split screen on the
+living room TV. I put Steam in Docker containers and had them show up on my Ubuntu desktop. I
+isolated a game's files to run several copies side by side. And there were many more. Every one of
+them somewhat worked, and every one of them was janky. But I could never quite let go of the idea.
+
+Then came Bazzite, and the pieces finally fell into place. Only one was missing: time. I've been a
+software developer for more than 15 years, but I'm also a dad, and I would never have found the hours
+to solve this by myself. Thanks to Claude, the project I had carried around for so long finally got
+to see the light of day.
+
+So now my friends and I can sink into the couch for a good old co-op session by the TV, with a
+massive library of PC games and emulators, ready for a LAN. No jank. Just us, the
+controllers, and "one more round".
+
+I hope it brings your friends to your couch too.
+
+*Sincerely, Patrik Nyblad*
+
 ## Help out
 
 Tell us which games work and which don't, on which PC. That helps most right now.
