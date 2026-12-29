@@ -174,7 +174,8 @@ gpu_name() {
     say "AMD ${name:-graphics}"
 }
 
-free_bytes() { df -B1 --output=avail "${STORAGE:-$HOME}" | tail -n 1 | tr -d ' '; }
+# free_bytes [FOLDER]
+free_bytes() { df -B1 --output=avail "${1:-${STORAGE:-$HOME}}" | tail -n 1 | tr -d ' '; }
 
 check_system() {
     local gpu
@@ -273,11 +274,64 @@ read_storage() {
 
 storage_present() { [[ -z $OLD_STORAGE || -e $OLD_STORAGE/$STORAGE_MARKER ]]; }
 
-# Other drives that could hold the big files, for a full disk.
-suggest_drives() {
-    findmnt -rnlo TARGET,FSTYPE 2>/dev/null |
+# Other drives that could hold the big files.
+find_drives() {
+    local drive
+    findmnt -rno TARGET,FSTYPE 2>/dev/null |
         awk '$1 ~ "^/(run/media|var/mnt|mnt)/" && $2 ~ "^(ext4|btrfs|xfs)$" { print $1 }' |
-        while IFS= read -r drive; do printf '%b\n' "$drive"; done
+        while IFS= read -r drive; do
+            printf -v drive '%b' "$drive"  # it writes a space as \x20
+            [[ ! -w $drive ]] || printf '%s\n' "$drive"
+        done
+}
+
+# The first time, ask where the big files go. Later, --storage changes it.
+ask_storage() {
+    local drives=() drive number answer best=1 most
+    [[ -z $CURRENT && -z $STORAGE_WANTED ]] && (( TTY && ! YES )) || return 0
+    if [[ -d $DATA/players ]]; then
+        note "The players' saves from before are used again: $DATA/players"
+        return
+    fi
+    mapfile -t drives < <(find_drives | head -n 5)
+    most=$(free_bytes)
+    title 💾 "Where should the big files go?"
+    note "The player image needs about $(size "$(space_needed)"), and the players' games come on top."
+    note "${BOLD}1$RESET  Your home folder  $DIM$(size "$most") free$RESET"
+    for number in "${!drives[@]}"; do
+        drive=${drives[number]}
+        note "${BOLD}$(( number + 2 ))$RESET  $drive  $DIM$(size "$(free_bytes "$drive")") free$RESET"
+        # Only suggest another drive if the home folder is too small.
+        if (( $(free_bytes) < $(space_needed) && $(free_bytes "$drive") > most )); then
+            best=$(( number + 2 ))
+            most=$(free_bytes "$drive")
+        fi
+    done
+    number=$(( ${#drives[@]} + 2 ))
+    note "${BOLD}$number$RESET  Somewhere else: type a folder"
+    while true; do
+        printf '\n   %sWhich one?%s [%s] ' "$BOLD" "$RESET" "$best" >&3
+        read -r answer <&3 || die "I need an answer." "Nothing was changed."
+        answer=${answer:-$best}
+        log "asked: where the big files go -> $answer"
+        if [[ $answer == "$number" ]]; then
+            printf '   %sFolder:%s ' "$BOLD" "$RESET" >&3
+            read -r answer <&3 || die "I need an answer." "Nothing was changed."
+            log "asked: folder -> $answer"
+        elif [[ $answer == 1 ]]; then
+            return
+        elif [[ $answer =~ ^[0-9]+$ ]] && (( 10#$answer >= 2 && 10#$answer < number )); then
+            answer=${drives[10#$answer - 2]}
+        fi
+        # Anything else can be a folder too.
+        STORAGE_WANTED=${answer/#\~/$HOME}
+        # First in a subshell, so that a mistake leads back to the question.
+        if (choose_storage); then
+            choose_storage
+            ok "Big files go in $STORAGE" "$(size "$(free_bytes)") free"
+            return
+        fi
+    done
 }
 
 # Changes nothing but the new folder. record_storage makes it count.
@@ -291,8 +345,8 @@ choose_storage() {
     else
         # Podman, and its options, can't handle these characters.
         [[ $STORAGE_WANTED == /?* && $STORAGE_WANTED != *[:,\"\\[:cntrl:]]* ]] ||
-            die "--storage needs a full path, without : , \" or \\." "" \
-                "--storage /run/media/deck/NAME"
+            die "The folder needs a full path, without : , \" or \\." \
+                "Nothing was changed." "a path such as /run/media/deck/NAME"
         [[ -d $STORAGE_WANTED ]] || die "$STORAGE_WANTED doesn't exist." \
             "Nothing was changed." "check that the drive is connected"
         folder=$(realpath "$STORAGE_WANTED")
@@ -493,14 +547,24 @@ choose_what_to_do() {
     fi
 }
 
+# Room for the image if we don't have it: unpacked, and once more for the copy that
+# prepare_image makes.
+space_needed() {
+    local need=1000000000
+    if (( FORCE )) || ! have_image "$IMAGE"; then
+        (( need += 3 * DOWNLOAD_SIZE + 3 * IMAGE_SIZE ))
+    fi
+    printf '%s' "$need"
+}
+
 show_plan() {
-    local need=1000000000 free try drive question="Install now?"
+    local need free try drive question="Install now?"
+    need=$(space_needed)
     say
     note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
     if (( FORCE )) || ! have_image "$IMAGE"; then
-        # Unpacked, and once more for the copy that prepare_image makes.
-        (( need += 3 * DOWNLOAD_SIZE + 3 * IMAGE_SIZE ))
         note "${BOLD}Download$RESET  player image, $(size "$DOWNLOAD_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
+        [[ -z $STORAGE ]] || note "          ${DIM}to $STORAGE$RESET"
         note "          It stays inside Podman and adds no packages to your system."
     fi
     if (( FORCE )) || ! broker_unchanged; then
@@ -513,7 +577,7 @@ show_plan() {
     free=$(free_bytes)
     if (( free < need )); then
         try="free some space"
-        drive=$(suggest_drives | head -n 1)
+        drive=$(find_drives | head -n 1)
         [[ -z $drive || -n $STORAGE || -n $CURRENT ]] ||
             try="another drive. Add this at the end: -s -- --storage '$drive'"
         die "Not enough disk space." \
@@ -778,6 +842,7 @@ install_or_update() {
     check_system
     fetch_release_info
     choose_what_to_do
+    ask_storage
     show_plan
     stage_release
     pull_image

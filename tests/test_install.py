@@ -57,6 +57,7 @@ case "$1" in
 esac''',
     "rpm-ostree": 'echo "rpm-ostree $*" >> "$CALLS"',
     "restorecon": 'echo "restorecon $*" >> "$CALLS"',
+    "findmnt": 'printf "$DRIVES"',
     "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
@@ -173,6 +174,7 @@ class InstallerTest(unittest.TestCase):
             os.execvpe("bash", ["bash", "-c", f"cat '{REPO}/install.sh' | bash -s -- {quoted}"],
                        {**self.env, **env})
         output, seen, waiting = "", 0, list(answers)
+        where = not any("Which one?" in text for text, _ in answers)  # then the default
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if interrupt_when and interrupt_when():
@@ -187,6 +189,9 @@ class InstallerTest(unittest.TestCase):
             if not data:
                 break
             output += data.decode(errors="replace")
+            if where and "Which one?" in output:
+                where = False
+                os.write(terminal, b"\n")
             if waiting and waiting[0][0] in output[seen:]:
                 seen = len(output)
                 os.write(terminal, waiting.pop(0)[1].encode() + b"\n")
@@ -525,6 +530,40 @@ class InstallerTest(unittest.TestCase):
         self.run_script("--uninstall", "--yes")
         self.assertEqual([path.name for path in card.rglob("*") if path.is_file()], ["save"])
         self.assertFalse(self.data.exists())
+
+    def drives(self, *lines):
+        """What findmnt says: spaces are escaped."""
+        return "".join(line.replace(" ", "\\\\x20").replace("|", " ") + "\\n" for line in lines)
+
+    def test_question_with_the_drives(self):
+        """Only drives that work are listed, which here is our own temporary folder."""
+        script = (REPO / "install.sh").read_text()
+        function = script[script.index("find_drives() {"):script.index("# The first time, ask")]
+        card = self.drive()
+        function = function.replace("^/(run/media", f"^({self.top}|/run/media")
+        done = subprocess.run(
+            ["bash", "-c", function + "find_drives"], capture_output=True, text=True, check=True,
+            env={**self.env, "DRIVES": self.drives(
+                f"{card}|ext4", f"{card}|exfat", "/run/media/gone|ext4", "/|btrfs")})
+        self.assertEqual(done.stdout, f"{card}\n")
+
+    def test_question_with_a_typed_folder(self):
+        (self.home / "Big Files").mkdir()
+        output = self.run_terminal(answers=[
+            ("Which one?", "2"), ("Folder:", "/nowhere"),  # a mistake asks again
+            ("Which one?", "2"), ("Folder:", "~/Big Files"), ("Install now?", "y")])
+        self.assertIn("/nowhere doesn't exist", output)
+        self.assertEqual(os.readlink(self.data / "storage"),
+                         str(self.home / "Big Files/splitsteam"))
+        # An update doesn't ask again.
+        self.publish("0.4.0")
+        output = self.run_terminal(answers=[("Update now?", "y")])
+        self.assertNotIn("Which one?", output)
+
+    def test_question_with_the_default(self):
+        self.run_terminal(answers=[("Which one?", ""), ("Install now?", "y")])
+        self.assertFalse((self.data / "storage").is_symlink())
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0")])
 
     def test_drive_is_missing(self):
         card = self.drive()

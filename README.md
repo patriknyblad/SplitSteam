@@ -26,10 +26,11 @@ end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say
 ### On another drive
 
 The player image and the players' games can take a lot of space. To keep them on
-another drive, such as the SD card of a Steam Deck, name its folder when you install:
+another drive, such as the SD card of a Steam Deck, choose it when the installer asks. It
+lists your drives, and you can type any other folder. To change it later, run:
 
     curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh \
-      | bash -s -- --storage /run/media/deck/NAME
+      | bash -s -- --yes --storage /run/media/deck/NAME
 
 It makes a folder called `splitsteam` there, and remembers it for updates. The drive
 needs a Linux file system, such as ext4, which Steam uses when it formats an SD card. It

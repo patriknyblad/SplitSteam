@@ -3,9 +3,9 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
-## 0.1.10
+## Unreleased
 
-- Keep the big files on another drive, such as an SD card: install with --storage
+- Choose where the big files go when you install, such as an SD card
 
 ## 0.1.9
 
