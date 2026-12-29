@@ -228,3 +228,16 @@ Tested here with the real lock screen of KWin 6, but not with a whole desktop, a
 | 102 | In Desktop Mode, set the screen to lock and turn off after 1 minute, in the system settings. Start a session, and touch nothing for 3 minutes | The picture stays on | |
 | 103 | End the session, move the mouse, and then touch nothing for 2 minutes | The screen locks and turns off, as before | |
 | 104 | On the Deck in Game Mode, set the shortest time to sleep. Start a session, and play with a controller for longer than that | Write down if the screen gets dark, or the Deck sleeps | |
+
+## SD card, after the fix
+
+The Deck's error was repeated here with the same kind of folder and a similar `crun` (1.27), and
+the fix makes it go away. Not tried with a real Deck, or with the whole image on such a drive.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | |
+| 106 | Start a session with two players from the card, log in, and quit | It works as from the home folder | |
+| 107 | With a game of the Deck's own Steam on the card, start a session with a player who has logged in before | The game is in the player's library, and starts | |
+| 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
+| 109 | Uninstall | The `splitsteam` folder on the card is gone, and your own games there are still there | |

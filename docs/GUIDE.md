@@ -147,6 +147,8 @@ needs a Linux file system, such as ext4, which Steam uses when it formats an SD 
 must be connected when you play. Only SplitSteam itself, less than 1 MB, stays in your
 home folder. An SD card is slower, so starting and installing take longer.
 
+While you play, SplitSteam keeps its drives in use, so end the session before you take one out.
+
 To go back, use `--storage internal`. If the players already have saves or games, the
 installer doesn't move them, but tells you how to do it.
 

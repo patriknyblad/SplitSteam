@@ -11,7 +11,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, inputs, library, lobby, nested, paths, session, shortcuts, storage,
+from . import (artwork, cleaner, drives, inputs, library, lobby, nested, paths, session, shortcuts, storage,
                tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
@@ -103,7 +103,11 @@ def cmd_doctor(args):
                    "--security-opt", "label=disable", "--device", "/dev/dri",
                    "-e", "XDG_RUNTIME_DIR=/tmp/xdg", paths.image(),
                    "vulkaninfo", "--summary"]
-        return subprocess.run(command, check=False).returncode
+        if session.session_pid():  # it has opened the way to the drive, and closes it
+            return subprocess.run(command, check=False).returncode
+        with session.session_lock(), drives.opened(paths.podman_command(),
+                                                   [paths.PLAYER_DATA.parent]):
+            return subprocess.run(command, check=False).returncode
     failed = False
     for what, passed, advice in checks():
         say(f"  ✓ {what}" if passed else f"  ❌ {what}: {advice}")

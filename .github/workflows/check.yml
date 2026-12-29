@@ -29,7 +29,8 @@ jobs:
         run: |
           if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
              git diff --quiet "$BEFORE" HEAD -- container tests/image_layers.py \
-               lib/splitsteam/layers.py lib/splitsteam/games.py lib/splitsteam/shortcuts.py; then
+               lib/splitsteam/layers.py lib/splitsteam/games.py lib/splitsteam/shortcuts.py \
+               lib/splitsteam/drives.py; then
             echo "The image and the layers are unchanged"
           else
             echo "yes=1" >> "$GITHUB_OUTPUT"
@@ -57,8 +58,8 @@ jobs:
         if: steps.changed.outputs.yes
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq --no-install-recommends flatpak busybox-static > /dev/null
-          tests/image_layers.py localhost/player --flatpak
+          sudo apt-get install -qq --no-install-recommends flatpak busybox-static acl > /dev/null
+          tests/image_layers.py localhost/player --flatpak --sudo
       - name: Does Steam find what it needs on the system bus?
         if: steps.changed.outputs.yes
         run: |

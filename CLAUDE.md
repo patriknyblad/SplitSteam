@@ -42,6 +42,9 @@ are in `docs/TESTING.md`.
 - The PC's own files are only ever shown to players in layers (`layers.py`), so they
   can't change. Whatever is private is covered. Nothing there knows about one emulator.
   A layer can't contain its own storage, so folders above that are built up as a frame.
+- `/run/media/USER` is private to the user, which keeps our containers out of drives there.
+  `drives.py` opens it in Podman's mount namespace only, while we hold the lock. The
+  installer runs that file alone, so it must not import anything of ours.
 - `shortcuts.py` changes a player's list of non-Steam games, but only our own entries.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.
