@@ -146,12 +146,12 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 67 | Update from 0.1.10. Look at the join screen | It asks for the PC password once. The join screen shows both players by their names in Steam, and their saves are still there | |
-| 68 | Join with one controller, set Screens to 1 and choose Start | One Steam that fills the whole screen | |
+| 67 | Update from 0.1.10. Look at the join screen | It asks for the PC password once. The join screen shows both players by their names in Steam, and their saves are still there | Pass, 2026-12-29 |
+| 68 | Join with one controller, set Screens to 1 and choose Start | One Steam that fills the whole screen | Pass, 2026-12-29 |
 | 69 | Join with two controllers. Press R1 on the second one, and start | Both are on screen 1. In a local multiplayer game there, both work. Screen 2 reacts to neither | |
-| 70 | Go to the screens, and press A on the second one | It changes to "New player (p3)". After Start, that screen asks for a Steam login | |
+| 70 | Go to the screens, and press A on the second one | It changes to "New player (p3)". After Start, that screen asks for a Steam login | Pass, 2026-12-29 |
 | 71 | Set Screens to 4 and start, with as many controllers as you have | Four tiles. Each one reacts only to its own controllers | |
-| 72 | Set Screens to 5 | Five tiles that fill the screen. The first is twice as wide as the others | |
+| 72 | Set Screens to 5 | Five tiles that fill the screen. The first is twice as wide as the others | Pass, 2026-12-29 |
 | 72a | The same, but choose "Same as the others" for Screen 1 | Three tiles above two, and black next to them, also after switching to another window and back | |
 | 72b | With two screens side by side, choose 16:9 for Picture | Both pictures are 16:9, centred, with black above and below. In a game's settings, the resolution is 16:9 too | |
 | 72c | Start Left 4 Dead with that, without any launch options | It starts. Before, it said "No D3D device" | |
