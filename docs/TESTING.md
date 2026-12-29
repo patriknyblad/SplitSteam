@@ -232,11 +232,11 @@ Tested here with the real lock screen of KWin 6, but not with a whole desktop, a
 ## SD card, after the fix
 
 The Deck's error was repeated here with the same kind of folder and a similar `crun` (1.27), and
-the fix makes it go away. Not tried with a real Deck, or with the whole image on such a drive.
+the fix makes it go away.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | |
+| 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | Pass, SteamOS 3.9.10, 0.5.3 |
 | 106 | Start a session with two players from the card, log in, and quit | It works as from the home folder | |
 | 107 | With a game of the Deck's own Steam on the card, start a session with a player who has logged in before | The game is in the player's library, and starts | |
 | 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
