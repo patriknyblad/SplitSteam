@@ -1,20 +1,14 @@
-"""Sharing installed games. Reflinks need Btrfs, so most tests copy for real."""
-import subprocess
+"""Sharing installed games. tests/image_layers.py tries the layers themselves."""
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "lib"))
 
 from splitsteam import games  # noqa: E402
-
-
-def copy(source, target):
-    subprocess.run(["cp", "--archive", "--", source, target], check=True)
 
 
 class VdfTests(unittest.TestCase):
@@ -40,115 +34,187 @@ class ShareTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.top = Path(folder.name)
-        self.host, self.player = self.top / "host", self.top / "p1"
-        self.library = self.player / "home" / games.STEAM / "steamapps"
-        self.library.mkdir(parents=True)
-        self.drive = self.top / "drive"
-        self.install(self.host, "620", "Portal 2")
-        self.install(self.drive, "105600", "Terraria")
+        self.host, self.drive = self.top / "host", self.top / "drive"
+        self.player = self.top / "p1"
+        self.steamapps = self.player / "home" / games.STEAM / "steamapps"
+        self.steamapps.mkdir(parents=True)
+        self.store = self.top / "layers/p1/games"
+        self.library = games.Library(self.player, self.store)
+        self.install(self.host / "steamapps", "620", "Portal 2")
+        self.install(self.drive / "steamapps", "105600", "Terraria")
         (self.host / "steamapps/libraryfolders.vdf").write_text(
             f'"libraryfolders" {{ "0" {{ "path" "{self.host}" }} "1" {{ "path" "{self.drive}" }}'
             ' "2" { "path" "/not/plugged/in" } }')
-        patch = mock.patch.object(games, "reflink", side_effect=copy)
-        self.reflink = patch.start()
-        self.addCleanup(patch.stop)
         self.said = []
 
-    def install(self, steam, app, name, state="4", folder=None):
-        folder = name if folder is None else folder
-        path = steam / "steamapps/common" / name
+    def install(self, steamapps, app, name, state="4", folder=None, build="1"):
+        path = steamapps / "common" / name
         path.mkdir(parents=True, exist_ok=True)
         (path / "game.bin").write_text(name)
-        (steam / f"steamapps/appmanifest_{app}.acf").write_text(
-            f'"AppState"\n{{\n"appid" "{app}"\n"name" "{name}"\n'
-            f'"StateFlags" "{state}"\n"installdir" "{folder}"\n}}\n')
+        self.manifest(steamapps, app, name, state, name if folder is None else folder, build)
 
-    def share(self):
+    def manifest(self, steamapps, app, name="Portal 2", state="4", folder=None, build="1"):
+        (steamapps / f"appmanifest_{app}.acf").write_text(
+            f'"AppState"\n{{\n"appid" "{app}"\n"name" "{name}"\n"buildid" "{build}"\n'
+            f'"StateFlags" "{state}"\n"installdir" "{folder or name}"\n}}\n')
+
+    def on_pc(self, **changes):
+        self.manifest(self.host / "steamapps", "620", **changes)
+
+    def by_player(self, **changes):
+        self.manifest(self.steamapps, "620", **changes)
+
+    def start(self, usable=None):
+        """Returns what is mounted: the folder's name in the library -> the PC's folder."""
         self.said.clear()
-        games.share(self.host, self.player, self.said.append)
+        found = games.on_this_pc(self.host)
+        folders = {game.folder.parent for game in found.values()}
+        args = games.share(found, self.library, folders if usable is None else usable,
+                           self.said.append)
+        self.assertEqual(args[::2], ["-v"] * (len(args) // 2))
+        mounts = {}
+        for volume in args[1::2]:
+            source, target, options = volume.split(":")
+            self.assertTrue(options.startswith("O,upperdir="))
+            self.assertEqual(volume.count(","), 2 + target.count(","))
+            place = self.steamapps / "common" / target.rpartition("/")[2]
+            self.assertTrue(place.is_dir())
+            mounts[place.name] = Path(source).resolve()
+        return mounts
 
-    def shared(self):
-        return sorted(path.name for path in self.library.iterdir())
+    def version(self):
+        """What Steam thinks that the player has."""
+        return games.build(self.steamapps / "appmanifest_620.acf")[0]
+
+    def files(self):
+        return sorted(str(path.relative_to(self.steamapps))
+                      for path in self.steamapps.rglob("*"))
 
     def test_games_from_all_drives(self):
-        self.share()
-        self.assertEqual(self.shared(),
-                         ["appmanifest_105600.acf", "appmanifest_620.acf", "common"])
-        self.assertEqual((self.library / "common/Portal 2/game.bin").read_text(), "Portal 2")
+        self.assertEqual(self.start(), {
+            "Portal 2": self.host / "steamapps/common/Portal 2",
+            "Terraria": self.drive / "steamapps/common/Terraria"})
         self.assertIn("2 new", self.said[0])
-        self.share()
-        self.assertEqual(self.said, [])
+        self.assertEqual(self.files(), ["appmanifest_105600.acf", "appmanifest_620.acf", "common",
+                                        "common/Portal 2", "common/Terraria"])
+        self.library.collect()
+        self.assertEqual(self.files(), ["common"])
+        self.assertEqual(len(self.start()), 2)
+        self.assertEqual(self.said, [])  # nothing new
 
-    def test_only_complete_and_sane_games(self):
-        self.install(self.host, "1", "Updating", state="1026")
-        self.install(self.host, "2", "Evil", folder="../../..")
-        self.install(self.host, "3", "Dots", folder="..")
-        self.install(self.host, "4", "Gone", folder="Missing")
-        (self.host / "steamapps/appmanifest_5.acf").write_text('"AppState" {')
-        (self.host / "steamapps/appmanifest_6.acf").write_text('"AppState" "x"')
-        self.assertEqual([game.app for game in games.installed(self.host / "steamapps")], ["620"])
+    def test_after_a_crash(self):
+        self.start()
+        self.by_player(build="1", state="6")
+        self.assertEqual(len(self.start()), 2)  # without collect()
+        self.assertEqual(games.build(self.steamapps / "appmanifest_620.acf"), ("1", "6"))
 
-    def test_nothing_of_the_player_is_replaced(self):
-        mine = self.library / "common/Portal 2/save"
-        mine.parent.mkdir(parents=True)
-        mine.write_text("precious")
-        (self.library / "appmanifest_105600.acf").write_text("mine")
-        self.share()
-        self.assertEqual(self.said, [])
-        self.assertEqual(mine.read_text(), "precious")
-        self.assertEqual((self.library / "appmanifest_105600.acf").read_text(), "mine")
+    def test_updated_on_the_pc(self):
+        self.start()
+        self.library.collect()
+        self.on_pc(build="2")
+        self.start()
+        self.assertEqual((self.version(), self.said), ("2", []))
 
-    def test_removed_game_stays_removed(self):
-        self.share()
-        (self.library / "appmanifest_620.acf").unlink()
-        (self.library / "common/Portal 2/game.bin").unlink()
-        (self.library / "common/Portal 2").rmdir()
-        self.share()
-        self.assertFalse((self.library / "common/Portal 2").exists())
+    def test_updated_by_the_player(self):
+        self.start()
+        self.by_player(build="2")
+        self.library.collect()
+        self.start()
+        self.assertEqual(self.version(), "2")
+        self.library.collect()
+        self.on_pc(build="2")  # now the PC has it too
+        self.start()
+        self.assertEqual((self.version(), self.said), ("2", []))
+        self.library.collect()
+        self.on_pc(build="3")
+        self.start()
+        self.assertEqual((self.version(), self.said), ("3", []))
 
-    def test_drive_without_reflinks(self):
-        def fail(source, target):
-            if self.drive in Path(source).parents:
-                raise OSError("Invalid cross-device link")
-            copy(source, target)
+    def test_updated_by_both(self):
+        for changes in ({"build": "2"}, {"build": "1", "state": "1026"}):
+            with self.subTest(changes):
+                self.on_pc(build="1")
+                self.start()
+                self.by_player(**changes)
+                self.library.collect()
+                self.on_pc(build="3")
+                for _ in range(2):  # it stays like that until they do it
+                    self.assertIn("Portal 2", self.start())
+                    self.assertIn("Choose Install", self.said[0])
+                    self.assertFalse((self.steamapps / "appmanifest_620.acf").exists())
+                    self.library.collect()
+                self.start()
+                self.by_player(build="3")  # they did
+                self.library.collect()
+                self.assertIn("Portal 2", self.start())
+                self.assertEqual((self.version(), self.said), ("3", []))
+                self.library.collect()
+                games.shutil.rmtree(self.store)
 
-        self.reflink.side_effect = fail
-        self.share()
-        self.assertEqual(self.shared(), ["appmanifest_620.acf", "common"])
-        self.assertIn("Terraria: Invalid cross-device link", self.said[-1])
-        self.reflink.side_effect = copy  # it is tried again
-        self.share()
-        self.assertIn("appmanifest_105600.acf", self.shared())
+    def test_removed_by_the_player_stays_removed(self):
+        self.start()
+        (self.steamapps / "appmanifest_620.acf").unlink()
+        self.library.collect()
+        for _ in range(2):
+            self.assertEqual(list(self.start()), ["Terraria"])
+            self.library.collect()
+        self.on_pc(build="2")
+        self.assertEqual(list(self.start()), ["Terraria"])
 
-    def test_interrupted(self):
-        """Steam must never see half a game."""
-        def stop(source, target):
-            copy(source, target)
-            if Path(target).name == "game":
-                raise SystemExit(130)
+    def test_removed_from_the_pc(self):
+        self.start()
+        self.library.collect()
+        (self.host / "steamapps/appmanifest_620.acf").unlink()
+        self.assertEqual(list(self.start()), ["Terraria"])
+        self.library.collect()
+        self.on_pc()
+        self.assertEqual(sorted(self.start()), ["Portal 2", "Terraria"])
 
-        self.reflink.side_effect = stop
-        with self.assertRaises(SystemExit):
-            self.share()
-        self.assertEqual(self.shared(), [])
-        self.reflink.side_effect = copy
-        self.share()
-        self.assertIn("appmanifest_620.acf", self.shared())
+    def test_own_games_are_never_touched(self):
+        self.install(self.steamapps, "620", "Portal 2", build="7")
+        before = self.files()
+        self.assertEqual(list(self.start()), ["Terraria"])
+        self.assertEqual(self.version(), "7")
+        self.library.collect()
+        self.assertEqual(self.files(), sorted(before))
+        # Files that Steam doesn't know about are theirs too.
+        (self.steamapps / "appmanifest_620.acf").unlink()
+        self.assertEqual(list(self.start()), ["Terraria"])
+
+    def test_copies_from_before(self):
+        """Until 0.2 we made copies. Those stay, and so do the removals."""
+        (self.player / "shared-games").write_text("620\n105600\n")
+        self.install(self.steamapps, "620", "Portal 2")
+        self.assertEqual(self.start(), {})
+
+    def test_drive_without_layers(self):
+        self.assertEqual(list(self.start(usable=[self.host / "steamapps/common"])), ["Portal 2"])
+        self.assertEqual(self.start(usable=[]), {})
+        self.assertEqual(self.files(), ["common"])
+
+    def test_strange_names(self):
+        self.install(self.host / "steamapps", "1", "War 40,000")
+        self.install(self.host / "steamapps", "2", "Half: Life")
+        self.assertEqual(sorted(self.start()), ["Portal 2", "Terraria", "War 40,000"])
+
+    def test_unusable_games_are_skipped(self):
+        for number, (state, folder) in enumerate(
+                [("1026", "Busy"), ("4", ".."), ("4", "../../x"), ("4", "Missing")]):
+            self.manifest(self.host / "steamapps", str(number), "Busy", state, folder)
+        self.assertEqual(sorted(self.start()), ["Portal 2", "Terraria"])
 
     def test_before_the_first_login(self):
-        self.library.rmdir()
-        self.share()
-        self.assertFalse(self.library.exists())
-        self.assertIn("next time", self.said[0])
+        self.steamapps.rmdir()
+        self.assertEqual(self.start(), {})
+        self.assertIn("after logging in", self.said[0])
 
-
-class ReflinkTests(unittest.TestCase):
-    def test_never_a_full_copy(self):
-        with mock.patch("subprocess.run") as run:
-            run.return_value = mock.Mock(returncode=1, stderr="cp: failed to clone\nmore\n")
-            with self.assertRaisesRegex(OSError, "^cp: failed to clone$"):
-                games.reflink("a", "b")
-        self.assertIn("--reflink=always", run.call_args.args[0])
+    def test_library_that_is_a_link(self):
+        """It could lead to the PC's own files."""
+        self.steamapps.rmdir()
+        (self.top / "elsewhere").mkdir()
+        self.steamapps.symlink_to(self.top / "elsewhere")
+        self.assertEqual(self.start(), {})
+        self.assertEqual(list((self.top / "elsewhere").iterdir()), [])
 
 
 if __name__ == "__main__":

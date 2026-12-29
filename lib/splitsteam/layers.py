@@ -14,7 +14,6 @@ from . import games, paths
 
 DRIVES = ("/run/media", "/var/mnt", "/mnt")
 FLATPAK = "/var/lib/flatpak"
-PLAYER_HOME = "/home/player"
 UNSUPPORTED = re.compile(r'[:,"\\\x00-\x1f]')  # by Podman's or the kernel's options
 
 # Private, or of no use to a game. The players see an empty folder instead.

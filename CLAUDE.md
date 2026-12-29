@@ -32,10 +32,11 @@ are in `docs/TESTING.md`.
   file that the user can write to.
 - `players/` holds saves and installed games. Only delete there what the user chose on the
   storage pages (`storage.py`), after saying what is lost. Each choice does one thing.
-  `games.py` may add games there, but never replaces anything.
 - `storage.py` deletes by name, never by a path it was given, and never follows a link out
   of a player's folder.
-- Never let two Steam clients write to one library. Share games as reflinks.
+- Never let two Steam clients write to one library. A player sees the PC's games in layers
+  (`games.py`). Steam's manifest must fit the files that it sees, so we lend it for one
+  session, and take it back. A player's own games and copies are never touched.
 - The PC's own files are only ever shown to players in layers (`layers.py`), so they
   can't change. Whatever is private is covered. Nothing there knows about one emulator.
   A layer can't contain its own storage, so folders above that are built up as a frame.

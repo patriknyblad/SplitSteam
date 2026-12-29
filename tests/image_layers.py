@@ -69,6 +69,38 @@ def make_flatpak():
         "org.test.Game", env=environ)
 
 
+def try_games(image, games, layers):
+    """Two players with one game of the PC."""
+    common = HOME / ".local/share/Steam/steamapps/common"
+    write(common / "War 40,000/data", "from the PC\n")
+    write(common / "War 40,000/old", "old\n")
+    write(common.parent / "appmanifest_1.acf", '"AppState" { "appid" "1" "name" "War" '
+          '"buildid" "1" "StateFlags" "4" "installdir" "War 40,000" }')
+    store = TOP / "game-layers"
+    usable = layers.usable([common], store)
+    assert usable == [common], "games can't have layers here"
+    place = f"{games.PLAYER_HOME}/{games.STEAM}/steamapps"
+    for session in (1, 2):
+        for player in ("p1", "p2"):
+            home = TOP / player / "home"
+            (home / games.STEAM / "steamapps").mkdir(parents=True, exist_ok=True)
+            library = games.Library(TOP / player, store / player / "games")
+            args = games.share(games.on_this_pc(HOME / games.STEAM), library, usable, print)
+            done = run("podman", "run", "--rm", "--pull=never", "--network", "none",
+                       "--userns", "keep-id:uid=1000,gid=1000", "--security-opt", "label=disable",
+                       "-v", f"{home}:{games.PLAYER_HOME}", *args, "--entrypoint", "sh",
+                       image, "-c", f"cd '{place}'; ls; cd 'common/War 40,000'; cat data; ls; "
+                       f"echo {player} >> data; rm -f old; echo > new-{player}", stdout=subprocess.PIPE)
+            library.collect()
+            expected = ["appmanifest_1.acf", "common", "from the PC"]
+            expected += ["data", "old"] if session == 1 else [player, "data", f"new-{player}"]
+            assert done.stdout.split("\n")[:-1] == expected, done.stdout
+            assert not (home / games.STEAM / "steamapps/appmanifest_1.acf").exists()
+    assert (common / "War 40,000/data").read_text() == "from the PC\n"
+    assert sorted(path.name for path in (common / "War 40,000").iterdir()) == ["data", "old"]
+    print("Each player has their own changes to the PC's game")
+
+
 def main():
     image, flatpak = sys.argv[1], "--flatpak" in sys.argv
     write(HOME / "Emulation/saves/disk", "original\n")
@@ -84,8 +116,9 @@ def main():
     # Before the import, which looks for the home folder.
     real_home, os.environ["HOME"] = os.environ["HOME"], str(HOME)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-    from splitsteam import layers, paths
+    from splitsteam import games, layers, paths
     os.environ["HOME"] = real_home  # for Podman, which has the image there
+    try_games(image, games, layers)
     store = paths.PLAYER_DATA / "layers"
     plan = layers.make_plan(HOME, store, "", drives=())
     found = layers.usable([*plan.layers, Path("/proc")], store)

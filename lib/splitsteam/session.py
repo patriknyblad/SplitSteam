@@ -184,6 +184,36 @@ def start_logged(args, log, environ=None):
     return process
 
 
+def library(player):
+    """What this player has from the PC's Steam."""
+    return games.Library(paths.PLAYER_DATA / player,
+                         paths.PLAYER_DATA.resolve() / "layers" / player / "games")
+
+
+def collect_pc_games(players, say):
+    for player in players:
+        try:
+            library(player).collect()
+        except OSError as error:
+            say(f"   ⚠️  {player}'s list of games couldn't be put back in order: {error}")
+
+
+def share_pc_games(players, say):
+    """Give the players the PC's Steam games. Returns Podman's options per player."""
+    try:
+        found = games.on_this_pc(paths.HOME / games.STEAM)
+        folders = sorted({game.folder.parent for game in found.values()})
+        usable = layers.usable(folders, paths.PLAYER_DATA.resolve() / "layers") if folders else []
+        for folder in folders:
+            if folder not in usable:
+                say(f"   ⚠️  The games in {folder} aren't shared: that drive, or the one with "
+                    "the players, can't have layers")
+        return {player: games.share(found, library(player), usable, say) for player in players}
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        say(f"   ⚠️  The PC's games can't be shared this time: {error}")
+        return {player: [] for player in players}
+
+
 def share_pc_programs(players, say):
     """Give the players the PC's non-Steam games. Returns Podman's options per player.
 
@@ -198,7 +228,7 @@ def share_pc_programs(players, say):
         if not entries:
             return none
         home = paths.HOME.resolve()
-        if layers.target(home) == layers.PLAYER_HOME:
+        if layers.target(home) == games.PLAYER_HOME:
             say("   ⚠️  Non-Steam games don't work if your user is called \"player\"")
             return none
         store = paths.PLAYER_DATA.resolve() / "layers"
@@ -378,11 +408,11 @@ def run_players(broker, image, settings, choices, screen, say, window):
     players, tiles = choices.playing, choices.tiles
     say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
         "The first start takes a few minutes.")
+    collect_pc_games(players, say)  # if the last session crashed
     extra = {player: [] for player in players}
     if settings["share_games"] == "yes":
-        for player in players:
-            games.share(paths.HOME / games.STEAM, paths.PLAYER_DATA / player, say)
-        extra = share_pc_programs(players, say)
+        steam, other = share_pc_games(players, say), share_pc_programs(players, say)
+        extra = {player: steam[player] + other[player] for player in players}
     tiler = tiling.Tiler(screen, tiles, players)
     shape = tiling.SHAPES[choices.shape]
     sizes = {player: picture(settings, screen, tiles, index, shape)
@@ -393,4 +423,5 @@ def run_players(broker, image, settings, choices, screen, say, window):
     finally:
         say("   Cleaning up")
         stop_players(running)
+        collect_pc_games(players, say)
         tiler.close()

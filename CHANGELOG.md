@@ -6,6 +6,8 @@ about what the player notices.
 ## Unreleased
 
 - See what each player takes on your drive, under Storage on the join screen
+- The PC's games take no extra space for the players, on any Linux file system or drive
+- Update a game on the PC, and all players have the update
 - Remove a player's games, clear their caches, or delete a player completely
 
 ## 0.2.0

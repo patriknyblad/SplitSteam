@@ -156,3 +156,18 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 | 78 | Compare with `df -h ~` before and after "Clear caches" for one player | The free space grows by about the size that was shown. The player still starts, and is logged in | |
 | 79 | Remove a game that a player downloaded, then start that player | Steam shows it as not installed. The PC and the other players still have theirs | |
 | 80 | Put a new player on a screen, log in, end the session, and choose "Delete player" | They are gone from the list. On that screen, a new login is needed | |
+
+## The PC's games in layers
+
+The player should own these games too. Use a small one that is installed on the PC, and that
+the player doesn't have a copy of. If they do, remove it under Storage first.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 81 | Start a session | The game shows up as installed, with "Play". It starts, and nothing is downloaded | |
+| 82 | Play it as two players, on two screens | Both run | |
+| 83 | End the session. Look at Storage for that player | "Changes to the PC's files" is small. "Remove games" doesn't list the game | |
+| 84 | Start the game on the PC itself | It works as before | |
+| 85 | Uninstall the game in the player's Steam, and start a new session | It stays uninstalled for this player. The PC and the others have it. Steam may say that it couldn't remove a folder | |
+| 86 | After an update of a game on the PC: start a session | The player can play without downloading the update | |
+| 87 | On the Deck, with a game on the SD card and one on the internal drive: start a session | Both show up, or the terminal says which drive can't have layers. Write down the message | |

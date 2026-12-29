@@ -108,10 +108,11 @@ the PC. The other screens stay as they are. When all have shut down, splitsteam 
 | splitsteam: Linux, Gamescope and graphics drivers | Once for everyone |
 | The Steam program | For each player |
 | Games that a player downloads | For each player, at full size |
-| Games installed on the PC | Shared, see below |
+| Games installed on the PC | Once for everyone, see below |
+| What a player changes in those | For each player |
 | Logins, saves, settings, and Proton's data for each game | For each player |
 
-If deleting something frees less than its size, the rest is shared with the PC. Each of
+If deleting something frees less than its size, the rest is still used by the PC. Each of
 these does one thing, for one player, and asks first:
 
 - **Remove games** deletes one game from that player. If the PC has it too, the player
@@ -122,36 +123,39 @@ these does one thing, for one player, and asks first:
 
 ## Your installed games
 
-Each time you start, the players get the games installed on the PC, without
-downloading them. Steam only lets a player play the games they own.
+Each time you start, the players get the games installed on the PC, without downloading or
+copying them. Steam only lets a player play the games they own.
 
-The PC and every player have a library of their own. Games
-are only ever copied from the PC to the players, never back or between players.
-On Btrfs, Bazzite's usual file system, a new copy is instant and shares its disk
-space with the original. Only the parts that change later take up extra space.
+They all use the PC's files. Whatever a player changes, such as settings in the game's
+folder, goes into a layer of their own. The PC's files never change, and a layer only takes
+space for what is different. This works on any drive with a Linux file system, such as
+Btrfs or ext4, also if the players are on another drive than the games.
 
 | What happens | This player | The PC and the other players |
 |---|---|---|
-| **A player plays a game from the PC** | Uses their own copy. Anything the game writes stays with them. | Not affected |
-| **A player installs a game** | Steam downloads it into their library, at full size. | Don't get it. If two players install it, it is downloaded and stored twice. |
-| **A player deletes a game** | It's gone, and splitsteam won't add it again. They can still install it from Steam. | Keep theirs. Disk space is only freed for parts that no other copy uses. |
-| **A player updates a game** | Steam downloads the update. The changed parts now take up space of their own. | Stay on their version until their own Steam updates it |
-| **You install a game on the PC** | Gets it the next time you start, unless they already have it. | The other players get it too |
-| **You update a game on the PC** | Keeps their version. Their own Steam downloads the update. | Same for the other players |
-| **You delete a game on the PC** | Keeps their copy. | Same for the other players |
-
-So if a game is on neither the PC nor the players, install it on the PC first.
-Then it's downloaded only once.
+| **You update a game on the PC** | Gets the update the next time you start, without downloading it | The same |
+| **You delete a game on the PC** | It's gone, but their changes are kept in case it returns | The same |
+| **A player deletes one of the PC's games** | It's gone, and splitsteam won't add it again | Not affected |
+| **A player updates one of the PC's games** | Steam downloads the update into their layer | Stay on their version until the PC updates it |
+| **A player installs another game** | Steam downloads it into their own library, at full size | Don't get it |
 
 Good to know:
 
+- Install and update games on the PC first. Then everyone has them, and it's downloaded once.
+- Don't update games on the PC while somebody plays them.
+- If a player and the PC both updated a game to different versions, the terminal says so.
+  Choose Install in that player's Steam. It then only checks the files, and downloads what
+  is missing.
+- When a player's Steam updates a large file on ext4, it takes that file's full size again.
+  On Btrfs, only what is different takes space.
 - A player must have logged in to Steam in splitsteam once before.
-- Games on another drive or file system than your home folder aren't shared yet.
+- If a drive can't have layers, its games aren't shared, and the terminal says so.
 - Games that are being installed or updated are skipped until they are done.
-- Only the game's own folder is copied, not Workshop items or Proton's data,
-  where most Windows games keep their saves. If a game keeps saves or mods in its
-  own folder, those come along with the first copy.
-- To turn sharing off, set `share_games=no`. Games already copied stay.
+- Workshop items and Proton's data, where most Windows games keep their saves, aren't
+  shared.
+- Until version 0.2, players got copies of the games. Those stay, and count as the player's
+  own. To use the PC's files instead, remove them under Storage.
+- To turn sharing off, set `share_games=no`.
 
 ## Your non-Steam games and emulators
 
