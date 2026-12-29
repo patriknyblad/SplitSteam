@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.3.0
+
 - See what each player takes on your drive, under Storage on the join screen
 - The PC's games take no extra space for the players, on any Linux file system or drive
 - Update a game on the PC, and all players have the update
