@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.5.2
+
 - The PC's screen saver, lock screen and sleep stay away while you play
 
 ## 0.5.1
