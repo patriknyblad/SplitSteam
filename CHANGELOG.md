@@ -3,6 +3,10 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.10
+
+- Keep the big files on another drive, such as an SD card: install with --storage
+
 ## 0.1.9
 
 - Experimental: can be installed on SteamOS, for a Steam Deck with two external controllers

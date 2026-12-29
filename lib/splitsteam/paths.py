@@ -1,14 +1,18 @@
 """Where everything lives, and the small files we read."""
+import functools
 import os
+import subprocess
 from pathlib import Path
 
 RELEASE = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ["HOME"])
 DATA = HOME / ".local/share/splitsteam"
-PLAYER_DATA = DATA / "players"
+STORAGE = DATA / "storage"  # a link to another drive, if the installer was told to use one
+PLAYER_DATA = (STORAGE if STORAGE.is_symlink() else DATA) / "players"
 CONFIG = HOME / ".config/splitsteam/config"
 STATE = HOME / ".local/state/splitsteam"
 LOCK = STATE / "lock"  # held by a running session, and by the installer
+STORAGE_MARKER = ".splitsteam"
 BROKER_SOCKET = "/run/splitsteam/broker.sock"
 PLAYERS = ("p1", "p2")
 
@@ -19,6 +23,29 @@ DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
 
 class Problem(Exception):
     """Something the user should read, without a traceback."""
+
+
+def check_storage():
+    """Never create a folder where a drive should be."""
+    if STORAGE.is_symlink() and not (STORAGE / STORAGE_MARKER).exists():
+        raise Problem(f"the drive with the players' games isn't there: {os.readlink(STORAGE)}\n"
+                      "Connect it, and try again")
+
+
+@functools.cache
+def podman_command():
+    """Podman, with its images on the chosen drive.
+
+    Podman notices a reboot only once for all storage folders. Whoever comes later
+    keeps containers that look like they still run. So the user's own go first.
+    """
+    if not STORAGE.is_symlink():
+        return ("podman",)
+    subprocess.run(["podman", "ps", "--quiet"], check=False, stdin=subprocess.DEVNULL,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return ("podman", "--root", f"{STORAGE.resolve()}/containers",
+            "--runroot", f"{runtime}/splitsteam-containers")
 
 
 def container(player):

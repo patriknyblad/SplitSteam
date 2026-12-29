@@ -61,9 +61,12 @@ def checks():
     """Yield (what, passed, what to do about it)."""
     yield f"splitsteam {paths.version()}", True, ""
     yield "podman", bool(shutil.which("podman")), "run the installer again"
+    if paths.STORAGE.is_symlink():
+        yield (f"storage: {os.readlink(paths.STORAGE)}",
+               (paths.STORAGE / paths.STORAGE_MARKER).exists(), "connect that drive")
     try:
         image = paths.image()
-        present = subprocess.run(["podman", "image", "exists", image],
+        present = subprocess.run([*paths.podman_command(), "image", "exists", image],
                                  check=False).returncode == 0
     except (Problem, OSError):
         present = False
@@ -93,7 +96,7 @@ def cmd_doctor(args):
     if args.input:
         return inputs.watch(say)
     if args.gpu:
-        command = ["podman", "run", "--rm", "--pull=never",
+        command = [*paths.podman_command(), "run", "--rm", "--pull=never",
                    "--userns", "keep-id:uid=1000,gid=1000",
                    "--security-opt", "label=disable", "--device", "/dev/dri",
                    "-e", "XDG_RUNTIME_DIR=/tmp/xdg", paths.image(),

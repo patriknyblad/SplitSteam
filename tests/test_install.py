@@ -27,6 +27,10 @@ echo "sudo $*" >> "$CALLS"
 [ "$1" = -v ] || exec "$@"''',
     "podman": '''
 echo "podman $*" >> "$CALLS"
+if [ "$1" = --root ]; then  # another drive has its own images
+    mkdir -p "$2"; IMAGES=$2/images; touch "$IMAGES"; shift 4
+    [ "$1" != pull ] || echo "TMPDIR=$TMPDIR" >> "$CALLS"
+fi
 case "$1 $2" in
     "--version ") echo "podman version 5.6.0" ;;
     "image exists") grep -qxF "$3" "$IMAGES" ;;
@@ -41,7 +45,7 @@ case "$1 $2" in
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
-    "unshare rm") shift; exec "$@" ;;
+    "unshare "*) shift; exec "$@" ;;
 esac''',
     "systemctl": '''
 echo "systemctl $*" >> "$CALLS"
@@ -487,6 +491,80 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "podman").unlink()
         self.assertIn("update SteamOS", self.run_script("--yes", status=1))
         self.assertNotIn("rpm-ostree", self.calls.read_text())
+
+    def drive(self, name="SD Card"):
+        path = self.top / name
+        path.mkdir()
+        return path
+
+    def test_another_drive(self):
+        card = self.drive()
+        ours = card / "splitsteam"
+        self.run_script("--yes", "--storage", str(card))
+        self.assertEqual(os.readlink(self.data / "storage"), str(ours))
+        self.assertIn(digest("0.3.0"), (ours / "containers/images").read_text())
+        self.assertEqual(self.images.read_text(), "")
+        self.assertIn(f"TMPDIR={ours}/containers/tmp", self.calls.read_text())
+        # Podman's normal storage comes first, for the user's own containers.
+        podman = [line for line in self.calls.read_text().splitlines() if "podman" in line
+                  and "--version" not in line]
+        self.assertEqual(podman[0], "podman ps --quiet")
+
+        # Updates remember it, and rolling back does too.
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        self.assertIn(digest("0.4.0"), (ours / "containers/images").read_text())
+        self.run_script("--rollback", "--yes")
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertEqual(self.images.read_text(), "")
+
+        # Saves stay when uninstalling, but only they.
+        save = ours / "players/p1/save"
+        save.parent.mkdir(parents=True)
+        save.write_text("precious")
+        self.run_script("--uninstall", "--yes")
+        self.assertEqual([path.name for path in card.rglob("*") if path.is_file()], ["save"])
+        self.assertFalse(self.data.exists())
+
+    def test_drive_is_missing(self):
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card))
+        card.rename(self.top / "elsewhere")
+        self.publish("0.4.0")
+        for flags in ((), ("--storage", "internal")):
+            self.assertIn("isn't there", self.run_script("--yes", *flags, status=1))
+        self.assertFalse(card.exists())  # nothing is written where the drive should be
+        self.assertEqual(self.installed(), "0.3.0")
+        self.assertIn("so what's on it stays", self.run_script("--uninstall", "--yes"))
+        self.assertFalse(self.data.exists())
+
+    def test_moving_to_another_drive(self):
+        card = self.drive()
+        self.run_script("--yes")
+        save = self.save()
+        output = self.run_script("--yes", "--storage", str(card), status=1)
+        self.assertIn("already have saves", output)
+        self.assertEqual(save.read_text(), "precious")
+        self.assertFalse((card / "splitsteam").exists())
+        shutil.rmtree(self.data / "players")
+        self.run_script("--yes", "--storage", str(card))
+        self.assertEqual(self.images.read_text(), "")  # the old image is gone
+        self.run_script("--yes", "--storage", "internal")
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0")])
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertFalse((self.data / "storage").is_symlink())
+
+    def test_unsuitable_drives(self):
+        for bad in ("relative", "/nowhere/at/all", str(self.drive("a:b"))):
+            self.run_script("--yes", "--storage", bad, status=1)
+        # Like exFAT: no permissions.
+        (self.stubs / "chmod").write_text("#!/bin/sh\nexit 1\n")
+        (self.stubs / "chmod").chmod(0o755)
+        card = self.drive()
+        self.assertIn("Linux file system", self.run_script(
+            "--yes", "--storage", str(card), status=1))
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertFalse((self.data / "current").exists())
 
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()

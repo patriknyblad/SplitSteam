@@ -26,6 +26,8 @@ DATA=$HOME/.local/share/splitsteam
 RELEASES=$DATA/releases
 CONFIG_DIR=$HOME/.config/splitsteam
 STATE=$HOME/.local/state/splitsteam
+STORAGE_LINK=$DATA/storage  # to a folder on another drive, if there is one
+STORAGE_MARKER=.splitsteam
 LOG=$STATE/install.log
 COMMAND=$HOME/.local/bin/splitsteam
 COMMAND_TARGET=../share/splitsteam/current/bin/splitsteam
@@ -37,6 +39,7 @@ SOCKET_UNIT=$UNITS/splitsteam-broker.socket
 SERVICE_UNIT=$UNITS/splitsteam-broker.service
 
 OS="" BROKER_DIR="" BROKER=""
+PODMAN=(podman) STORAGE="" OLD_STORAGE="" STORAGE_WANTED=""
 YES=0 FORCE=0 STEAM=1 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
 CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
@@ -171,7 +174,7 @@ gpu_name() {
     say "AMD ${name:-graphics}"
 }
 
-free_bytes() { df -B1 --output=avail "$HOME" | tail -n 1 | tr -d ' '; }
+free_bytes() { df -B1 --output=avail "${STORAGE:-$HOME}" | tail -n 1 | tr -d ' '; }
 
 check_system() {
     local gpu
@@ -190,7 +193,8 @@ check_system() {
     ok "$gpu"
     check_dependencies
     ok "Podman $(podman --version 9>&- | awk '{print $NF}')"
-    ok "$(size "$(free_bytes)") free" "$HOME"
+    choose_storage
+    ok "$(size "$(free_bytes)") free" "${STORAGE:-$HOME}"
 }
 
 check_dependencies() {
@@ -247,11 +251,119 @@ check_dependencies() {
     exit 0
 }
 
+# --- Another drive for the big files ----------------------------------------
+
+# use_storage FOLDER: where the big files are, or nothing for the home folder.
+# Podman notices a reboot only once for all storage folders, and whoever comes later
+# keeps containers that look like they still run. So the user's own go first.
+use_storage() {
+    STORAGE=$1
+    PODMAN=(podman)
+    [[ -n $STORAGE ]] || return 0
+    podman ps --quiet > /dev/null 2>&1 9>&-
+    PODMAN=(podman --root "$STORAGE/containers"
+        --runroot "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/splitsteam-containers")
+}
+
+read_storage() {
+    [[ -L $STORAGE_LINK ]] || return 0
+    OLD_STORAGE=$(readlink "$STORAGE_LINK")
+    use_storage "$OLD_STORAGE"
+}
+
+storage_present() { [[ -z $OLD_STORAGE || -e $OLD_STORAGE/$STORAGE_MARKER ]]; }
+
+# Other drives that could hold the big files, for a full disk.
+suggest_drives() {
+    findmnt -rnlo TARGET,FSTYPE 2>/dev/null |
+        awk '$1 ~ "^/(run/media|var/mnt|mnt)/" && $2 ~ "^(ext4|btrfs|xfs)$" { print $1 }' |
+        while IFS= read -r drive; do printf '%b\n' "$drive"; done
+}
+
+# Changes nothing but the new folder. record_storage makes it count.
+choose_storage() {
+    local folder old_players=${OLD_STORAGE:-$DATA}/players
+    storage_present || die "The drive with the players' games isn't there." \
+        "It should be at $OLD_STORAGE. Nothing was changed." "connect it, and run this again"
+    [[ -n $STORAGE_WANTED ]] || return 0
+    if [[ $STORAGE_WANTED == internal ]]; then
+        use_storage ""
+    else
+        # Podman, and its options, can't handle these characters.
+        [[ $STORAGE_WANTED == /?* && $STORAGE_WANTED != *[:,\"\\[:cntrl:]]* ]] ||
+            die "--storage needs a full path, without : , \" or \\." "" \
+                "--storage /run/media/deck/NAME"
+        [[ -d $STORAGE_WANTED ]] || die "$STORAGE_WANTED doesn't exist." \
+            "Nothing was changed." "check that the drive is connected"
+        folder=$(realpath "$STORAGE_WANTED")
+        [[ $folder == */splitsteam ]] || folder=${folder%/}/splitsteam
+        use_storage "$folder"
+    fi
+    [[ $STORAGE != "$OLD_STORAGE" ]] || return 0
+    # We never move saves ourselves.
+    folder=${STORAGE:-$DATA}
+    [[ ! -d $old_players ]] || die "The players already have saves and games." \
+        "They are in $old_players, and I never move those by myself." \
+        "mkdir -p '$folder' && podman unshare mv '$old_players' '$folder/'   Then run this again"
+    [[ -n $STORAGE ]] || return 0
+    test_storage
+}
+
+# Steam and Podman need links and permissions, which exFAT and NTFS don't have.
+test_storage() {
+    local test=$STORAGE/.test.$$ works=0
+    mkdir -p "$STORAGE" 2>> "$LOG" || die "Can't write to $STORAGE_WANTED." "Nothing was changed."
+    if : > "$test" && chmod 600 "$test" && [[ $(stat -c %a "$test") == 600 ]] &&
+        chmod 755 "$test" && [[ -x $test ]] && ln -s x "$test.link"
+    then
+        works=1
+    fi 2>> "$LOG"
+    rm -f "$test" "$test.link"
+    if (( ! works )); then
+        rmdir "$STORAGE" 2>/dev/null
+        die "This drive can't hold Linux programs." \
+            "It must have a Linux file system, such as ext4. Nothing was changed." \
+            "another drive. Steam can format an SD card, which erases it"
+    fi
+    : > "$STORAGE/$STORAGE_MARKER"
+}
+
+# Part of switching versions: everything that can fail has already worked.
+record_storage() {
+    [[ $STORAGE != "$OLD_STORAGE" ]] || return 0
+    if [[ -n $STORAGE ]]; then
+        link "$STORAGE" "$STORAGE_LINK" || die "Can't record where the big files are."
+    else
+        rm -f "$STORAGE_LINK"
+    fi
+    ok "Big files are now in ${STORAGE:-$DATA}"
+}
+
+# After switching: the image that was used until now.
+clean_old_storage() {
+    local now=$STORAGE
+    [[ $now != "$OLD_STORAGE" ]] || return 0
+    use_storage "$OLD_STORAGE"
+    uninstall_images
+    remove_storage
+    use_storage "$now"
+    OLD_STORAGE=$now
+}
+
+# Removes only what is ours, and leaves the players' data.
+remove_storage() {
+    [[ -n $STORAGE && -e $STORAGE/$STORAGE_MARKER ]] || return 0
+    # From the normal storage, because ours must not be in use.
+    podman unshare rm -rf "${STORAGE:?}/containers" >> "$LOG" 2>&1 9>&-
+    rm -f "${STORAGE:?}/$STORAGE_MARKER"
+    rmdir "$STORAGE" 2>/dev/null
+}
+
 # --- Releases ---------------------------------------------------------------
 
 valid_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
 valid_image() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]]; }
-have_image() { podman image exists "$1" 2>/dev/null 9>&-; }
+have_image() { "${PODMAN[@]}" image exists "$1" 2>/dev/null 9>&-; }
 
 # field FILE KEY: read one value from a release.txt. Never sourced as code.
 field() { sed -n "s/^$2=//p" "$1" 2>/dev/null | head -n 1; }
@@ -285,6 +397,7 @@ linked_version() {
 read_installed() {
     CURRENT=$(linked_version current)
     PREVIOUS=$(linked_version previous)
+    read_storage
 }
 
 # link TARGET PATH: replace a symlink in one step.
@@ -381,7 +494,7 @@ choose_what_to_do() {
 }
 
 show_plan() {
-    local need=1000000000 free question="Install now?"
+    local need=1000000000 free try drive question="Install now?"
     say
     note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
     if (( FORCE )) || ! have_image "$IMAGE"; then
@@ -398,8 +511,14 @@ show_plan() {
         check_password
     fi
     free=$(free_bytes)
-    (( free >= need )) || die "Not enough disk space." \
-        "This needs about $(size "$need"), and $(size "$free") is free." "free some space"
+    if (( free < need )); then
+        try="free some space"
+        drive=$(suggest_drives | head -n 1)
+        [[ -z $drive || -n $STORAGE || -n $CURRENT ]] ||
+            try="another drive. Add this at the end: -s -- --storage '$drive'"
+        die "Not enough disk space." \
+            "This needs about $(size "$need"), and $(size "$free") is free." "$try"
+    fi
 
     # The menu already asked about a repair or reinstall.
     [[ $CURRENT != "$NEW" ]] || return 0
@@ -468,11 +587,16 @@ pull_image() {
         prepare_image
         return
     fi
-    local coffee=""
+    local coffee="" pull=("${PODMAN[@]}" pull)
+    if [[ -n $STORAGE ]]; then
+        # Podman writes a download there first, and the other disk may be full.
+        mkdir -p "$STORAGE/containers/tmp"
+        pull=(env TMPDIR="$STORAGE/containers/tmp" "${pull[@]}")
+    fi
     (( DOWNLOAD_SIZE < 100000000 )) || coffee=" Time for a coffee."
     (( FANCY )) || note "Downloading the player image, $(size "$DOWNLOAD_SIZE")"
     spin "Downloading the player image, $(size "$DOWNLOAD_SIZE").$coffee" \
-        podman pull --quiet "$IMAGE" ||
+        "${pull[@]}" --quiet "$IMAGE" ||
         image_failed "The player image could not be downloaded." "again in a moment"
     ok "Player image downloaded"
     prepare_image
@@ -484,7 +608,7 @@ pull_image() {
 prepare_image() {
     (( FANCY )) || note "Preparing the player image"
     spin "Preparing the player image. This can take a few minutes." \
-        podman run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
+        "${PODMAN[@]}" run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
         --security-opt label=disable --entrypoint /bin/true "$IMAGE" ||
         image_failed "The player image doesn't start." "again, or read the log"
     ok "Player image is ready"
@@ -495,6 +619,7 @@ activate() {
         link "releases/$CURRENT" "$DATA/previous" || die "Can't record the previous version."
         PREVIOUS=$CURRENT
     fi
+    record_storage
     link "releases/$NEW" "$DATA/current" || die "Can't switch to the new version."
     CURRENT=$NEW
     if [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]]; then
@@ -504,6 +629,7 @@ activate() {
         link "$COMMAND_TARGET" "$COMMAND" || die "Can't create $COMMAND."
     fi
     ok "splitsteam $NEW is ready"
+    clean_old_storage
 }
 
 # Keep the current and previous releases only.
@@ -516,7 +642,7 @@ remove_old_releases() {
         image=$(field "$folder/release.txt" image)
         rm -rf "${RELEASES:?}/${version:?}"
         if valid_image "$image" && ! grep -qsxF "image=$image" "$RELEASES"/*/release.txt; then
-            podman rmi --ignore "$image" >> "$LOG" 2>&1 9>&-
+            "${PODMAN[@]}" rmi --ignore "$image" >> "$LOG" 2>&1 9>&-
         fi
         log "removed release $version"
     done
@@ -712,6 +838,11 @@ rollback() {
         note "Nothing was changed."
         exit 0
     fi
+    storage_present || die "The drive with the players' games isn't there." \
+        "It should be at $OLD_STORAGE. Nothing was changed." "connect it, and run this again"
+    [[ -z $STORAGE ]] || grep -q STORAGE_LINK "$RELEASES/$PREVIOUS/install.sh" ||
+        die "splitsteam $PREVIOUS can't use another drive." \
+            "The big files are in $STORAGE. Nothing was changed."
     TMP=$(mktemp -d) || die "Can't create a temporary folder."
     NEW=$PREVIOUS
     IMAGE=$(field "$RELEASES/$NEW/release.txt" image)
@@ -733,6 +864,11 @@ uninstall() {
         note "Nothing was changed."
         exit 0
     fi
+    if ! storage_present; then
+        warn "The drive with the players' games isn't there, so what's on it stays:"
+        note "$STORAGE"
+        use_storage ""
+    fi
     uninstall_broker
     uninstall_images
     [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
@@ -740,6 +876,8 @@ uninstall() {
     rm -f "${DATA:?}/current" "${DATA:?}/previous" "${DATA:?}/splitsteam.desktop"
     ok "Program removed"
     uninstall_players
+    remove_storage
+    rm -f "${STORAGE_LINK:?}"
     rmdir "$DATA" 2>/dev/null
     title ✅ "splitsteam is uninstalled."
     note "If it's in your Steam library, remove it there: Manage, then Remove."
@@ -772,9 +910,9 @@ uninstall_images() {
         image=$(field "$file" image)
         ! valid_image "$image" || images+=("$image")
     done
-    podman rm --force --ignore splitsteam-join splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
-    podman network rm --force splitsteam >> "$LOG" 2>&1 9>&-
-    if (( ${#images[@]} )) && ! podman rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
+    "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
+    "${PODMAN[@]}" network rm --force splitsteam >> "$LOG" 2>&1 9>&-
+    if (( ${#images[@]} )) && ! "${PODMAN[@]}" rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
         warn "Podman could not remove the player image. See: podman images"
     else
         ok "Player image removed"
@@ -783,7 +921,7 @@ uninstall_images() {
 
 # Never covered by --yes, because this can't be undone.
 uninstall_players() {
-    local players=$DATA/players answer=""
+    local players=${STORAGE:-$DATA}/players answer=""
     [[ -d $players ]] || return 0
     if (( TTY )); then
         say
@@ -799,8 +937,8 @@ uninstall_players() {
     fi
     # Containers can leave files owned by other user IDs, which only Podman's
     # user namespace may remove.
-    rm -rf "${DATA:?}/players" 2>/dev/null ||
-        podman unshare rm -rf "${DATA:?}/players" >> "$LOG" 2>&1 9>&- ||
+    rm -rf "${players:?}" 2>/dev/null ||
+        podman unshare rm -rf "${players:?}" >> "$LOG" 2>&1 9>&- ||
         die "The player data could not be deleted completely." "" "look in $players"
     ok "Player data deleted"
 }
@@ -814,6 +952,8 @@ splitsteam installer
 
   --yes          accept normal prompts; never installs packages on your system
   --version X    install a specific version
+  --storage DIR  keep the big files on another drive: the player image, and the
+                 players' saves and games. "internal" goes back to your home folder
   --no-steam     don't offer to add splitsteam to Steam
   --rollback     go back to the previously installed version
   --uninstall    remove splitsteam; asks separately about player data
@@ -830,6 +970,11 @@ parse_flags() {
                 VERSION_WANTED=${VERSION_WANTED#v}
                 valid_version "$VERSION_WANTED" ||
                     die "--version needs a version number, such as 0.4.0."
+                shift
+                ;;
+            --storage)
+                STORAGE_WANTED=${2:-}
+                [[ -n $STORAGE_WANTED ]] || die "--storage needs a folder on another drive."
                 shift
                 ;;
             --no-steam) STEAM=0 ;;

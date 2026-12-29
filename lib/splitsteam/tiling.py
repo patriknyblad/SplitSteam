@@ -124,7 +124,7 @@ class Tiler:
 
     @staticmethod
     def _container_pid(name):
-        done = subprocess.run(["podman", "inspect", "--format", "{{.State.Pid}}", name],
+        done = subprocess.run([*paths.podman_command(), "inspect", "--format", "{{.State.Pid}}", name],
                               check=False, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, text=True)
         pid = done.stdout.strip()
