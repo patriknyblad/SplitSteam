@@ -125,6 +125,7 @@ def try_private_drive(image, drives):
     with drives.opened(["podman"], [game]) as worked:
         assert worked and play() == "from the PC\n"
     assert play() == "", "it's still open"
+    run("sudo", "chown", f"{os.getuid()}:{os.getgid()}", media)  # so that we can remove it
     print("The players can have games from a private drive")
 
 
