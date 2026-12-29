@@ -1,13 +1,23 @@
 name: tag
 
-# Press "Run workflow" on main to tag the version in VERSION. Publishing it is
-# the release workflow's job.
+# Press "Run workflow" on main, and choose the size of the release. This gives the
+# notes under "Unreleased" their version, in a commit on main, and tags that commit.
+# Publishing it is the release workflow's job.
 on:
   workflow_dispatch:
+    inputs:
+      size:
+        description: "0.1.9 becomes 0.1.10 (patch), 0.2.0 (minor) or 1.0.0 (major)"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+        required: true
 
 permissions:
-  contents: write  # push the tag
+  contents: write  # push the commit and the tag
   actions: write   # start the release workflow
+
+concurrency: tag
 
 jobs:
   tag:
@@ -15,15 +25,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Can this be tagged?
+      - name: Choose the version
+        env:
+          SIZE: ${{ inputs.size }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          tag=v$(< VERSION)
           [[ $GITHUB_REF == refs/heads/main ]] || fail "Run this on main, not $GITHUB_REF_NAME."
-          if git ls-remote --exit-code origin "refs/tags/$tag" > /dev/null; then
-            fail "The tag $tag already exists. Raise VERSION first."
+          version=$(scripts/next-version.sh "$SIZE" 2> problem.txt) || fail "$(< problem.txt)"
+          rm problem.txt
+          if git ls-remote --exit-code origin "refs/tags/v$version" > /dev/null; then
+            fail "The tag v$version already exists, but VERSION on main is older."
           fi
-          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
+          echo "Releasing $version" >> "$GITHUB_STEP_SUMMARY"
 
       # A tag is hard to take back, so find mistakes first. Packaging with a
       # made-up image checks VERSION and its notes in the changelog.
@@ -33,10 +47,15 @@ jobs:
           digest=sha256:$(printf '0%.0s' {1..64})
           IMAGE=dry-run@$digest IMAGE_LAYERS=$digest:0 make package
 
-      - name: Push the tag
+      # Both or neither. It fails if main has changed since we started.
+      - name: Push the version and the tag
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Release ${TAG#v}" VERSION CHANGELOG.md
           git tag "$TAG"
-          git push origin "refs/tags/$TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG" ||
+            { echo "::error::Nothing was released. If main has just changed, run this again."; exit 1; }
 
       - name: Start the release
         env:
