@@ -1,7 +1,7 @@
 """Adds splitsteam to the PC's own Steam library.
 
-Steam does it itself: Bazzite's steamos-add-to-steam passes it a .desktop file. So
-we never write to Steam's files, and only read them to avoid a second entry.
+Steam does it itself: steamos-add-to-steam, which Bazzite has too, passes it a .desktop
+file. So we never write to Steam's files, and only read them to avoid a second entry.
 """
 import subprocess
 import time
@@ -80,7 +80,7 @@ def add(say):
                               f"{paths.HOME}/.local/bin/splitsteam   with launch option: play")
             time.sleep(0.5)
     except FileNotFoundError:
-        raise Problem(f"{TOOL} is missing. Is this Bazzite?") from None
+        raise Problem(f"{TOOL} is missing. Is this Bazzite or SteamOS?") from None
     except subprocess.TimeoutExpired:
         raise Problem("Steam doesn't answer. Look in your library before you try "
                       "again") from None

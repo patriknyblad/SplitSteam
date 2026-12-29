@@ -86,6 +86,24 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 52 | When that update asks for a password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
 | 53 | The same with only a controller, in Game Mode | The same | |
 
+The owner tested the join screen as a whole on 2026-12-29, with 0.1.7: it works.
+Tests 43 to 48 have no results of their own.
+
+## SteamOS on a Steam Deck
+
+SteamOS with KWin 6.7.3, Podman 6.0.2 and a 1280x800 screen, on 2026-12-29. Its own
+controls only show up as a virtual "Microsoft X-Box 360 pad 0", so they can't join yet.
+
+| # | Do this | Expect | Result |
+|---|---|---|---|
+| 54 | Run the installer in Desktop Mode | It says SteamOS, and ends with "Done!" | Pass, 0.1.8 with the installer from the branch |
+| 55 | `splitsteam doctor` | Only ticks | Pass, 0.1.8 |
+| 56 | `splitsteam play` right after installing | The join screen opens within a few seconds | Fail, 0.1.8: it didn't open in 20 seconds. 0.1.9 prepares the image while installing. Not tested, because the disk was full |
+| 57 | Join with two external controllers, and choose Start | Two Steam logins, each in half of the screen. Steam on the Deck doesn't react to the controllers | |
+| 58 | Shut down both players | Back on the desktop, and the controllers work there | |
+| 59 | 56 to 58 in Game Mode | The same | |
+| 60 | After an update of SteamOS: `splitsteam doctor` | Only ticks. The controller service is still there | |
+
 If something fails: `splitsteam logs join`, `splitsteam logs play` and `splitsteam logs kwin`.
 
 ## Games with problems

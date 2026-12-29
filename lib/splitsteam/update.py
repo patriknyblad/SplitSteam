@@ -366,7 +366,7 @@ class Updater:
 
     def progress(self):
         for line in reversed(self.task.lines()):
-            if line.startswith(("✓", "Downloading")):
+            if line.startswith(("✓", "Downloading", "Preparing")):
                 self.text = line.lstrip("✓ ")
                 return
 

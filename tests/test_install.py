@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 STUBS = {
     "sudo": '''
 [ -z "$FAIL_SUDO" ] || exit 1
+[ "$1" != -n ] || exit 1  # it needs a password
 echo "sudo $*" >> "$CALLS"
 [ "$1" != -A ] || { shift; "$SUDO_ASKPASS" "password" >> "$CALLS" || exit 1; }
 [ "$1" = -v ] || exec "$@"''',
@@ -36,6 +37,7 @@ case "$1 $2" in
             [ ! -e "/proc/$$/fd/$fd" ] || echo "$fd" >> "$LEFTOVER"
         done
         echo "$3" >> "$IMAGES" ;;
+    "run --rm") [ -z "$FAIL_RUN" ] || { echo "$FAIL_RUN"; exit 125; } ;;
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
@@ -51,6 +53,7 @@ case "$1" in
 esac''',
     "rpm-ostree": 'echo "rpm-ostree $*" >> "$CALLS"',
     "restorecon": 'echo "restorecon $*" >> "$CALLS"',
+    "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
     "kwin_wayland": "",
@@ -435,7 +438,7 @@ class InstallerTest(unittest.TestCase):
 
         refused("root", FAKE_UID="0")
         self.os_release("fedora")
-        refused("isn't Bazzite")
+        refused("isn't Bazzite or SteamOS")
         self.os_release("bazzite")
         self.gpu("0x10de")
         refused("No AMD")
@@ -443,6 +446,47 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "kwin_wayland").unlink()
         refused("KDE")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
+
+    def test_the_image_is_prepared_before_switching(self):
+        """Otherwise the first start is so slow that the join screen gives up."""
+        self.run_script("--yes")
+        source = (REPO / "lib/splitsteam/session.py").read_text()
+        ids = re.search(r'"--userns", "([^"]+)"', source)[1]
+        self.assertRegex(self.calls.read_text(),
+                         f"podman run .*--userns {ids} .*{digest('0.3.0')}")
+        self.publish("0.4.0")
+        self.assertIn("doesn't start", self.run_script("--yes", status=1, FAIL_RUN="1"))
+        self.assertIn("Not enough disk space", self.run_script(
+            "--yes", status=1, FAIL_RUN="Error: write /x: no space left on device"))
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_steamos(self):
+        """/usr is read-only there, and updates of SteamOS undo most of /etc."""
+        self.os_release("steamos")
+        output = self.run_script("--yes", status=1, PASSWORD="NP")
+        self.assertIn("running: passwd", output)
+        self.assertFalse(self.data.exists())
+        self.assertIn("SteamOS 43", self.run_script("--yes"))
+        self.assertFalse((self.root / "usr").exists())
+        self.assertTrue((self.root / "etc/splitsteam/broker.py").exists())
+        service = (self.root / "etc/systemd/system/splitsteam-broker.service").read_text()
+        self.assertIn(" /etc/splitsteam/broker.py ", service)
+        keep = self.root / "etc/atomic-update.conf.d/splitsteam.conf"
+        self.assertIn("\n/etc/splitsteam/**\n", keep.read_text())
+
+        self.clear_calls()
+        self.run_script("--yes")
+        self.assertNotIn("sudo", self.calls.read_text())
+        keep.unlink()  # repaired
+        self.run_script("--yes")
+        self.assertTrue(keep.exists())
+
+        self.run_script("--uninstall", "--yes")
+        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
+
+        (self.stubs / "podman").unlink()
+        self.assertIn("update SteamOS", self.run_script("--yes", status=1))
+        self.assertNotIn("rpm-ostree", self.calls.read_text())
 
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()
