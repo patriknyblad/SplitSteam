@@ -164,7 +164,7 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 77 | Open Storage on the join screen, with a controller | Each player appears with a size within a minute. Choosing one shows what it's made of | |
+| 77 | Open Storage on the join screen, with a controller | Each player appears with a size within a minute. Choosing one shows what it's made of | Pass, 2026-12-29, 0.3.0 |
 | 78 | Compare with `df -h ~` before and after "Clear caches" for one player | The free space grows by about the size that was shown. The player still starts, and is logged in | |
 | 79 | Remove a game that a player downloaded, then start that player | Steam shows it as not installed. The PC and the other players still have theirs | |
 | 80 | Put a new player on a screen, log in, end the session, and choose "Delete player" | They are gone from the list. On that screen, a new login is needed | |
