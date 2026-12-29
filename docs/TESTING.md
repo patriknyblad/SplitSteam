@@ -11,7 +11,7 @@ installer's logic and the broker's logic, not anything below.
 | 2 | `splitsteam doctor` | Only ticks | Pass, 2026-12-28, 0.1.0 |
 | 3 | `splitsteam doctor --gpu` | Your AMD card, with driver name `radv` | Pass, 2026-12-28, 0.1.0 |
 | 4 | After playing: `sudo ausearch -m avc -ts today -i`, which lists what SELinux blocked | `<no matches>`, or only lines about other programs, such as `tuned-ppd` and `logrotate` | Pass, 2026-12-28, 0.1.0 |
-| 5 | Run the one-liner again, choose `r` | No password prompt. Nothing is downloaded except splitsteam itself | Pass, 2026-12-28, 0.1.0 |
+| 5 | Run the one-liner again, choose `r` | No password prompt. Nothing is downloaded except SplitSteam itself | Pass, 2026-12-28, 0.1.0 |
 | 6 | Quit Steam. `splitsteam play`, press a button on each controller | Two Steam windows, each showing a login screen | Pass, 2026-12-28, 0.1.0 |
 | 7 | Run the one-liner while playing | It refuses, because a session is running | Pass, 2026-12-28, 0.1.0 |
 | 8 | Quit Steam in one window | The other keeps running | Pass, 2026-12-28, 0.1.0 |
@@ -55,7 +55,7 @@ Ctrl+C in the second terminal to see the result.
 
 ## Phase 3: Game Mode
 
-Add splitsteam to Steam with the launch option `play`, and turn Steam Input off for it.
+Add SplitSteam to Steam with the launch option `play`, and turn Steam Input off for it.
 
 | # | Do this | Expect | Result |
 |---|---|---|---|
@@ -74,14 +74,14 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 41 | From 0.1.6: remove splitsteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
+| 41 | From 0.1.6: remove SplitSteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
 | 42 | Run `splitsteam add-to-steam` again | "Already in your Steam library", and no second entry | |
 
 ### The join screen
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 43 | From 0.1.7: start splitsteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | |
+| 43 | From 0.1.7: start SplitSteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | |
 | 44 | Use only a controller: D-pad and left stick to change the layout, then go to Start | The background shows the layout. Both players can do this, and Steam on the PC doesn't react | |
 | 45 | Press B (○) on one controller, then any button | They leave, and join again after about a second | |
 | 46 | Choose Start | "Starting", until both players' Steam appears in the chosen layout | |
@@ -136,7 +136,7 @@ works with any other non-Steam game.
 | 61 | Start a session | The terminal says "Giving p1 this PC's non-Steam games", and the same for p2. Both libraries show them, with their pictures | |
 | 62 | Start the same emulator game for both players | Both run, and each controller only controls its own | |
 | 63 | Save in the game as both players, quit, and start again | Each player has their own save | |
-| 64 | Start that game on the PC itself, without splitsteam | Your own save, as before | |
+| 64 | Start that game on the PC itself, without SplitSteam | Your own save, as before | |
 | 65 | In a player's emulator, open a file dialog and look in `.ssh` and `Documents` | Both are empty | |
 | 66 | Link two copies of xemu: Settings, Network, UDP Tunnel | They find each other. Write down which addresses worked | |
 
@@ -199,8 +199,21 @@ These delete all players on the PC. Do them last, or before a fresh start.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 92 | Run the one-liner while splitsteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | |
-| 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "splitsteam is uninstalled", without "Still there" | |
-| 94 | Open Steam | splitsteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
-| 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system \| grep splitsteam` | No file is found, and nothing named splitsteam is listed | |
+| 92 | Run the one-liner while SplitSteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | |
+| 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "SplitSteam is uninstalled", without "Still there" | |
+| 94 | Open Steam | SplitSteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
+| 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system \| grep splitsteam` | No file is found, and nothing named SplitSteam is listed | |
 | 96 | Compare `df -h ~` with before | The space of the players and the image is back. On Btrfs, that can take a minute | |
+
+## Name and pictures
+
+Not tested yet. The names of the picture files come from what other projects describe, not from
+Valve. Do these with the first version after 0.4.0.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 97 | Update with the one-liner, with SplitSteam already in your library. Restart Steam | The installer says that it added pictures. In the library, SplitSteam has a cover with four screens, and a wide background with the logo at the bottom left | |
+| 98 | Look at it in Big Picture or Game Mode too, and at the small icon in the list on the left | The same pictures. The icon may be missing if SplitSteam was in the library before | |
+| 99 | Choose a cover of your own for it in Steam, and run the one-liner again with Repair | Your cover stays | |
+| 100 | Remove SplitSteam from Steam, restart Steam, and run `splitsteam add-to-steam` | It's called SplitSteam, with the icon and the pictures | |
+| 101 | Start it | The join screen says SplitSteam, and still stays behind the players' windows | |

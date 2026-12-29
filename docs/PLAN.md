@@ -19,9 +19,9 @@ You are starting in a new, nearly empty repo. Read this whole file first, then:
 ## 1. Contents of CLAUDE.md
 
 ~~~~markdown
-# splitsteam
+# SplitSteam
 
-splitsteam lets two people play on one Bazzite PC with a split screen. You
+SplitSteam lets two people play on one Bazzite PC with a split screen. You
 launch it from Steam like any other game. Each player gets their own Steam
 client in Big Picture, in their own container, controlled only by their own
 controller. They can play different games, or the same game together over a
@@ -92,7 +92,7 @@ are in `docs/TESTING.md`.
 
 **The experience I want**
 
-- Single player: I use Bazzite as normal. splitsteam changes nothing.
+- Single player: I use Bazzite as normal. SplitSteam changes nothing.
 - Multiplayer: I start "splitsteam" from my Steam library in Game Mode. We each
   press a button, and get our own Steam side by side.
 - Install and update: I paste the same one-liner into a terminal. To update, I can
@@ -155,7 +155,7 @@ If something is missing, stop and show a bold yellow box such as:
         Package   podman
         Why       Runs each player's Steam in its own container
         How       sudo rpm-ostree install podman
-        Reboot    Yes, before splitsteam will work
+        Reboot    Yes, before SplitSteam will work
 
         Install it now? [y/N]
 
@@ -176,7 +176,7 @@ If something is missing, stop and show a bold yellow box such as:
 
 Example of an update:
 
-    🎮 splitsteam
+    🎮 SplitSteam
        Two players. One screen. Zero fighting over the controller.
 
     🔍 Checking your system
@@ -289,7 +289,7 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 
 ### Adding to Steam
 
-- Ask first: "Add splitsteam to your Steam library? [Y/n]"
+- Ask first: "Add SplitSteam to your Steam library? [Y/n]"
 - Prefer `steamos-add-to-steam` with a `.desktop` file, if it is present and
   works on current Bazzite.
 - Otherwise edit `shortcuts.vdf`. Ask before closing Steam, back up the file,
@@ -309,7 +309,7 @@ Adapt the prototype's `broker.py` into a socket-activated systemd service.
 
 *Done: 0.1.3, 2026-12-28.*
 
-- Create the repo structure and move the prototype in, renamed to splitsteam.
+- Create the repo structure and move the prototype in, renamed to SplitSteam.
 - Write `install.sh`, `make check`, `make package` and the workflows. A `v*`
   tag builds the image, then publishes the tarball, checksums and `install.sh`.
   A separate workflow makes the tag from `main`.
@@ -369,10 +369,10 @@ Verify these instead of assuming, and record the answers in this file.
    *It's there, in `/usr/bin`, and passes a `.desktop` file to Steam. That's what
    `splitsteam add-to-steam` uses. Not tried on real hardware yet.*
 3. Can Steam Input be disabled for one shortcut from a script?
-4. Does the host Steam react to controllers while splitsteam is running,
+4. Does the host Steam react to controllers while SplitSteam is running,
    especially the Guide button?
    *Yes, if Steam runs in the background on the desktop: it reacts to both players'
-   DualSense pads (0.1.3). When Steam runs splitsteam, Big Picture still reacts to
+   DualSense pads (0.1.3). When Steam runs SplitSteam, Big Picture still reacts to
    Guide. From 0.1.4 the broker takes the players' pads away from it.*
 5. Do Gamescope windows inside nested KWin still receive input when unfocused?
 6. How large is the player image, and what latency does the nesting add?

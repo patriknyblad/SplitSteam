@@ -1,5 +1,5 @@
 #!/bin/bash
-# splitsteam installer: installs, updates, repairs and uninstalls.
+# SplitSteam installer: installs, updates, repairs and uninstalls.
 #
 #   curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 #
@@ -183,14 +183,14 @@ check_system() {
     local name=Bazzite
     [[ $OS != steamos ]] || name=SteamOS
     [[ $OS == bazzite || $OS == steamos ]] || die "This isn't Bazzite or SteamOS." \
-        "splitsteam is only made for those so far."
+        "SplitSteam is only made for those so far."
     [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
     # Part of the KDE image. It can't sensibly be added to the GNOME one.
     command -v kwin_wayland >/dev/null || die "KDE isn't installed." \
-        "splitsteam needs the KDE version of $name."
+        "SplitSteam needs the KDE version of $name."
     ok "$name $(os_field VERSION_ID), KDE"
     gpu=$(gpu_name) || die "No AMD graphics card found." \
-        "splitsteam only supports AMD graphics so far."
+        "SplitSteam only supports AMD graphics so far."
     ok "$gpu"
     check_dependencies
     ok "Podman $(podman --version 9>&- | awk '{print $NF}')"
@@ -202,9 +202,9 @@ check_dependencies() {
     local entry command package why line missing=() packages=()
     for entry in \
         "podman|podman|Runs each player's Steam in its own container" \
-        "python3|python3|Runs splitsteam itself" \
-        "curl|curl|Downloads splitsteam" \
-        "tar|tar|Unpacks splitsteam" \
+        "python3|python3|Runs SplitSteam itself" \
+        "curl|curl|Downloads SplitSteam" \
+        "tar|tar|Unpacks SplitSteam" \
         "sha256sum|coreutils|Checks that downloads are intact" \
         "flock|util-linux|Prevents updates during a session" \
         "systemctl|systemd|Runs the controller service"
@@ -233,7 +233,7 @@ check_dependencies() {
     done
     say
     say "       How       $BOLD${install[*]}$RESET"
-    say "       Reboot    ${BOLD}Yes, before splitsteam will work$RESET"
+    say "       Reboot    ${BOLD}Yes, before SplitSteam will work$RESET"
     say "   $BOLD$YELLOW$line$RESET"
 
     # Never covered by --yes.
@@ -528,11 +528,11 @@ newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "
 choose_what_to_do() {
     local answer="" item best=1 menu=()
     if [[ -z $CURRENT ]]; then
-        title 📦 "Install splitsteam${NEW:+ $NEW}"
+        title 📦 "Install SplitSteam${NEW:+ $NEW}"
     elif [[ -z $NEW ]]; then
-        title 📦 "splitsteam $CURRENT is installed"
+        title 📦 "SplitSteam $CURRENT is installed"
     elif [[ $CURRENT == "$NEW" ]]; then
-        title 📦 "splitsteam $CURRENT is already installed"
+        title 📦 "SplitSteam $CURRENT is already installed"
         # Repair changes nothing if all is well.
         if (( ! TTY && ! YES )); then
             note "Nothing to do. Add --yes to check and repair it."
@@ -549,7 +549,7 @@ choose_what_to_do() {
     (( TTY && ! YES )) || return 0
     [[ -n $CURRENT ]] || leftovers || return 0  # show_plan asks
 
-    [[ -n $CURRENT ]] || note "Something from an earlier splitsteam is still here."
+    [[ -n $CURRENT ]] || note "Something from an earlier SplitSteam is still here."
     # Each is "action:what it says".
     if [[ -z $NEW ]]; then
         warn "Can't look for new versions. Check your connection."
@@ -599,7 +599,7 @@ show_plan() {
     local need free try drive question="Install now?"
     need=$(space_needed)
     say
-    note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
+    note "${BOLD}Download$RESET  SplitSteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
     if (( FORCE )) || ! have_image "$IMAGE"; then
         note "${BOLD}Download$RESET  player image, $(size "$DOWNLOAD_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
         [[ -z $STORAGE ]] || note "          ${DIM}to $STORAGE$RESET"
@@ -636,7 +636,7 @@ stage_release() {
     local url=$BASE_URL/releases/download/v$NEW
     title 🚀 "Installing"
     if ! download "$url/SHA256SUMS" "$TMP/SHA256SUMS" "Downloading checksums" ||
-        ! download "$url/$archive" "$TMP/$archive" "Downloading splitsteam $NEW"
+        ! download "$url/$archive" "$TMP/$archive" "Downloading SplitSteam $NEW"
     then
         die "The download failed." "Nothing was changed." "again in a moment"
     fi
@@ -729,7 +729,7 @@ activate() {
         mkdir -p "$(dirname "$COMMAND")"
         link "$COMMAND_TARGET" "$COMMAND" || die "Can't create $COMMAND."
     fi
-    ok "splitsteam $NEW is ready"
+    ok "SplitSteam $NEW is ready"
     clean_old_storage
 }
 
@@ -846,10 +846,10 @@ install_broker() {
         copy_broker "$TMP/old-broker" >> "$LOG" 2>&1 9>&-
     then
         die "The controller service could not be installed." \
-            "The old one was put back, and splitsteam $CURRENT still works."
+            "The old one was put back, and SplitSteam $CURRENT still works."
     fi
     die "The controller service could not be installed." \
-        "splitsteam won't work until this is fixed." "again, or read the log"
+        "SplitSteam won't work until this is fixed." "again, or read the log"
 }
 
 # --- Actions ----------------------------------------------------------------
@@ -868,7 +868,7 @@ take_lock() {
         exec 9>> "$STATE/lock"
     fi
     command -v flock >/dev/null || return 0  # check_dependencies reports it
-    flock -n 9 || die "splitsteam is running, or another install is." \
+    flock -n 9 || die "SplitSteam is running, or another install is." \
         "Continuing would interrupt your game." "splitsteam stop"
     [[ -n $lent ]] || : > "$STATE/lock"
     # Left over if an install was killed.
@@ -898,7 +898,7 @@ install_or_update() {
 
     title ✅ "Done!"
     note "1. Connect the controllers."
-    note "2. Start splitsteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
+    note "2. Start SplitSteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
     note "3. Press any button on each controller to join, and choose Start."
     note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
     if ! command -v splitsteam >/dev/null; then
@@ -910,14 +910,20 @@ install_or_update() {
 # Exit status: 0 it's there, 3 it can be added, 4 Steam is closed, others: it can't.
 steam_status() { "$COMMAND" add-to-steam --check > /dev/null 2>> "$LOG" 9>&-; }
 
-# Never fatal: splitsteam also works without it. A no is remembered.
+# Newer versions can have new pictures.
+add_pictures() {
+    "$COMMAND" add-to-steam --pictures 9>&- 2>&1 | sed 's/^/   /' | tee -a "$LOG" || :
+}
+
+# Never fatal: SplitSteam also works without it. A no is remembered.
 offer_steam() {
     local status=0 answer
     steam_status || status=$?
+    (( status )) || add_pictures  # it's there already
     (( status == 3 || status == 4 )) || return 0
     [[ ! -e $STATE/not-in-steam ]] || return 0
     title 📚 "Your Steam library"
-    if ! confirm "Add splitsteam to your Steam library?" Y; then
+    if ! confirm "Add SplitSteam to your Steam library?" Y; then
         : > "$STATE/not-in-steam"
         note "To do it later, run: ${BOLD}splitsteam add-to-steam$RESET"
         return
@@ -935,7 +941,7 @@ offer_steam() {
         return
     fi
     "$COMMAND" add-to-steam 9>&- 2>&1 | sed 's/^/   /' | tee -a "$LOG" ||
-        warn "splitsteam isn't in your Steam library yet."
+        warn "SplitSteam isn't in your Steam library yet."
 }
 
 rollback() {
@@ -950,14 +956,14 @@ rollback() {
     storage_present || die "The drive with the players' games isn't there." \
         "It should be at $OLD_STORAGE. Nothing was changed." "connect it, and run this again"
     [[ -z $STORAGE ]] || grep -q STORAGE_LINK "$RELEASES/$PREVIOUS/install.sh" ||
-        die "splitsteam $PREVIOUS can't use another drive." \
+        die "SplitSteam $PREVIOUS can't use another drive." \
             "The big files are in $STORAGE. Nothing was changed."
     make_tmp
     NEW=$PREVIOUS
     IMAGE=$(field "$RELEASES/$NEW/release.txt" image)
     IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
     valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
-        die "splitsteam $NEW is damaged." "Nothing was changed."
+        die "SplitSteam $NEW is damaged." "Nothing was changed."
     measure_download "$RELEASES/$NEW/release.txt"
     pull_image
     install_broker "$RELEASES/$NEW"
@@ -969,7 +975,7 @@ uninstall() {
     local answer="" absent="" folder package
     (( TTY )) || die "Uninstalling deletes the players' saves, and there is no terminal to ask you in." \
         "Nothing was changed." "run it in a terminal"
-    title 🗑️ "Uninstall splitsteam${CURRENT:+ $CURRENT}"
+    title 🗑️ "Uninstall SplitSteam${CURRENT:+ $CURRENT}"
     if ! storage_present; then
         warn "The drive with the players and their games isn't there:"
         note "$OLD_STORAGE"
@@ -981,13 +987,13 @@ uninstall() {
         absent=$OLD_STORAGE
         use_storage ""
     fi
-    note "This removes everything that splitsteam added to this PC:"
+    note "This removes everything that SplitSteam added to this PC:"
     note "• ${BOLD}All players$RESET: their Steam logins, saves, settings and downloaded games"
     for folder in "$DATA/players" ${STORAGE:+"$STORAGE/players"}; do
         [[ ! -d $folder ]] || note "  $DIM$folder$RESET"
     done
     note "• The player image, the controller service, the program and its settings"
-    note "• splitsteam in your Steam library"
+    note "• SplitSteam in your Steam library"
     note "The PC's own Steam, games and files stay as they are."
     warn "Saves that aren't in Steam Cloud are lost. This can't be undone."
     printf '\n   Type %suninstall%s to do it, or press Enter to stop: ' "$BOLD" "$RESET" >&3
@@ -1012,9 +1018,9 @@ uninstall() {
     ok "Program and settings removed"
     if [[ -s $STATE/packages ]]; then
         package=$(sort -u "$STATE/packages" | tr '\n' ' ')
-        LEFT+=("Installed for splitsteam, but maybe used by more: sudo rpm-ostree uninstall ${package% }")
+        LEFT+=("Installed for SplitSteam, but maybe used by more: sudo rpm-ostree uninstall ${package% }")
     fi
-    title ✅ "splitsteam is uninstalled."
+    title ✅ "SplitSteam is uninstalled."
     if (( ${#LEFT[@]} )); then
         note "Still there:"
         for folder in "${LEFT[@]}"; do
@@ -1032,19 +1038,19 @@ in_steam() {
 # Steam only reads its list when it starts, and writes it whenever it likes.
 remove_from_steam() {
     local status answer
-    in_steam || return 0
+    in_steam || [[ -e $DATA/steam-artwork.json ]] || return 0
     while true; do
         status=0
         "$COMMAND" remove-from-steam >> "$LOG" 2>&1 9>&- || status=$?
         (( status == 4 )) || break
-        note "Steam is open. To take splitsteam out of your library, close it completely:"
+        note "Steam is open. To take SplitSteam out of your library, close it completely:"
         note "in Steam's own menu, choose Exit."
         printf '\n   %sPress Enter when it is closed, or type s to skip:%s ' "$BOLD" "$RESET" >&3
         read -r answer <&3 || answer=s
         [[ $answer != [Ss]* ]] || break
     done
     if in_steam; then
-        LEFT+=("splitsteam in your Steam library. Remove it there: Manage, then Remove")
+        LEFT+=("SplitSteam in your Steam library. Remove it there: Manage, then Remove")
     else
         ok "Removed from your Steam library"
     fi
@@ -1103,7 +1109,7 @@ uninstall_players() {
 
 usage() {
     cat <<'END'
-splitsteam installer
+SplitSteam installer
 
   curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh \
     | bash -s -- [flags]
@@ -1112,7 +1118,7 @@ splitsteam installer
   --version X    install a specific version
   --storage DIR  keep the big files on another drive: the player image, and the
                  players' saves and games. "internal" goes back to your home folder
-  --no-steam     don't offer to add splitsteam to Steam
+  --no-steam     don't offer to add SplitSteam to Steam
   --rollback     go back to the previously installed version
   --uninstall    remove everything, also the players and their games; always asks
   --help         show this
@@ -1155,8 +1161,8 @@ main() {
     trap cleanup EXIT
     trap interrupted INT TERM HUP
     say
-    say "🎮 ${BOLD}splitsteam$RESET"
-    say "   Many players. One screen. Zero fighting over the controller."
+    say "🎮 ${BOLD}SplitSteam$RESET"
+    say "   Split screen anything."
     take_lock
     LOGGING=1
     log ""

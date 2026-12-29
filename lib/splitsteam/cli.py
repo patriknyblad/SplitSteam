@@ -1,4 +1,4 @@
-"""The splitsteam command."""
+"""The SplitSteam command."""
 import argparse
 import os
 import shlex
@@ -11,7 +11,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (cleaner, inputs, library, lobby, nested, paths, session, shortcuts, storage,
+from . import (artwork, cleaner, inputs, library, lobby, nested, paths, session, shortcuts, storage,
                tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
@@ -61,7 +61,7 @@ def cmd_stop(_args):
 
 def checks():
     """Yield (what, passed, what to do about it)."""
-    yield f"splitsteam {paths.version()}", True, ""
+    yield f"SplitSteam {paths.version()}", True, ""
     yield "podman", bool(shutil.which("podman")), "run the installer again"
     if paths.STORAGE.is_symlink():
         yield (f"storage: {os.readlink(paths.STORAGE)}",
@@ -129,11 +129,20 @@ def cmd_add_to_steam(args):
         if not shutil.which(library.TOOL):
             return 5
         return 3 if library.running(paths.HOME) else 4
-    return library.add(say)
+    if not args.pictures:
+        library.add(say)
+    try:
+        if artwork.add(paths.HOME / library.games.STEAM):
+            say("🖼️  Added SplitSteam's pictures to Steam. You may have to restart Steam to "
+                "see them.")
+    except OSError as error:
+        say(f"⚠️  The pictures couldn't be added to Steam: {error}")
+    return 0
 
 
 def cmd_remove_from_steam(_args):
     """For the installer. 4 means that Steam has to be closed first."""
+    artwork.remove()  # always fine, and the user may not want to close Steam
     if library.running(paths.HOME):
         say("Steam is running")
         return 4
@@ -227,7 +236,7 @@ def cmd_storage(args):
         if not scans:
             say("There are no players yet.")
         if not args.player and (size := storage.image_size()):
-            say(f"    {storage.text(size):>28}  splitsteam, once for all players")
+            say(f"    {storage.text(size):>28}  SplitSteam, once for all players")
         if (left := storage.free()) is not None:
             say(f"This drive has {storage.text(left)} free.")
         if scans and not args.player:
@@ -284,8 +293,9 @@ def parser():
     logs = commands.add_parser("logs", help="show a log")
     logs.add_argument("which", choices=["play", "join", *PLAYERS, "kwin", "broker", "install"])
     logs.set_defaults(run=cmd_logs)
-    add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
+    add = commands.add_parser("add-to-steam", help="add SplitSteam to your Steam library")
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
+    add.add_argument("--pictures", action="store_true", help="only add the pictures")
     add.set_defaults(run=cmd_add_to_steam)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)

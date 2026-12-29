@@ -1,4 +1,4 @@
-"""Tests for adding splitsteam to the PC's Steam library."""
+"""Tests for adding SplitSteam to the PC's Steam library."""
 import os
 import sys
 import tempfile

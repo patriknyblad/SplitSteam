@@ -92,5 +92,5 @@ def image():
     reference = read_pairs(RELEASE / "release.txt").get("image")
     if not reference:
         raise Problem("this copy has no release.txt, so it has no player image.\n"
-                      "Install splitsteam with the one-liner in README.md")
+                      "Install SplitSteam with the one-liner in README.md")
     return reference

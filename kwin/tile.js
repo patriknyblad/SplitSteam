@@ -25,7 +25,7 @@ function isPlayer(window) {
 // container/join-screen.py, which stays in front until all players have a window. If the
 // tiles don't fill the screen, it then stays behind them as a black backdrop.
 function isJoinScreen(window) {
-    return window.caption === "splitsteam" && window.fullScreen;
+    return window.caption === "SplitSteam" && window.fullScreen;
 }
 
 function playerWindows() {

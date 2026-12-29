@@ -53,7 +53,7 @@ class NextVersionTests(unittest.TestCase):
     def test_the_notes_reach_the_release(self):
         for name in ("LICENSE", "README.md", "install.sh"):
             shutil.copy(REPO / name, self.top)
-        for name in ("bin", "lib", "broker", "kwin"):
+        for name in ("bin", "lib", "broker", "kwin", "art"):
             shutil.copytree(REPO / name, self.top / name)
         self.run_script("minor")
         digest = "sha256:" + "0" * 64

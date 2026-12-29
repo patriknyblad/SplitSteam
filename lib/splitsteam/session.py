@@ -105,7 +105,7 @@ def session_lock():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Problem("splitsteam is already running, or being updated.\n"
+            raise Problem("SplitSteam is already running, or being updated.\n"
                           "To end a session: splitsteam stop") from None
         lock.truncate(0)
         lock.write(str(os.getpid()))
@@ -398,7 +398,7 @@ def play(say, layout=None):
 
 
 def become_current(notice, layout):
-    """Replace this process with the splitsteam that is installed now."""
+    """Replace this process with the SplitSteam that is installed now."""
     command = [str(paths.DATA / "current/bin/splitsteam"), "play"]
     os.environ[NOTICE_VARIABLE] = notice
     os.execv(command[0], command + (["--layout", layout] if layout else []))

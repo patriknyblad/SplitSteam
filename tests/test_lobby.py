@@ -2,6 +2,7 @@
 import concurrent.futures
 import json
 import os
+import select
 import socket
 import sys
 import tempfile
@@ -399,6 +400,14 @@ class RunTests(unittest.TestCase):
         for code in codes:
             os.write(self.pads[number], event(inputs.EV_KEY, code, 1))
 
+    def wait_until_read(self, number):
+        """What the window says after this can't come before the presses."""
+        for _ in range(200):
+            if not select.select([self.pads[number]], [], [], 0)[0]:
+                return
+            threading.Event().wait(0.02)
+        self.fail("the presses weren't read")
+
     def test_join_choose_and_start(self):
         with mock.patch.object(lobby, "CALM_SECONDS", 0):
             finish = self.start()
@@ -442,6 +451,7 @@ class RunTests(unittest.TestCase):
             self.wait(lambda state: state["dialog"] and "no players" in state["dialog"]["text"])
             self.press(2, B)  # only the first controller chooses
             self.press(2, 0x137)
+            self.wait_until_read(2)
             os.write(self.window.writer, b"start\nback\n")  # Start is hidden behind it
             self.wait(lambda state: not state["dialog"])
             self.assertEqual(len(self.window.states[-1]["screens"][1]["pads"]), 1)

@@ -104,7 +104,7 @@ class Cleaner:
                                 (lambda player=player: self.open_player(player)) if scan
                                 else None))
             if self.image:
-                rows.append(Row("splitsteam", "Once for all players: Linux, Gamescope and "
+                rows.append(Row("SplitSteam", "Once for all players: Linux, Gamescope and "
                                 "graphics drivers", storage.text(self.image)))
             return rows
         scan = self.scans.get(self.player)
