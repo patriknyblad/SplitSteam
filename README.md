@@ -118,6 +118,12 @@ these does one thing, for one player, and asks first:
 - **Remove games** deletes one game from that player. If the PC has it too, the player
   gets it again the next time.
 - **Clear caches** deletes what Steam makes again by itself. Nothing else is lost.
+- **Undo changes to the PC's files** makes the player see a game or folder as it is on the
+  PC. It also brings back a game of the PC that the player uninstalled.
+- **Delete data of Windows games** deletes what Proton keeps for a game: its settings, and
+  saves that aren't in Steam Cloud. The game stays.
+- **Reinstall Steam** deletes the Steam program, which is downloaded again at the next
+  start. Games, saves and the login stay.
 - **Delete player** deletes everything of that player, with the login and all saves that
   aren't in Steam Cloud.
 

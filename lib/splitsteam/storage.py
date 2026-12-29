@@ -16,6 +16,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from urllib.parse import unquote
 
 from . import games, paths
 
@@ -25,7 +26,8 @@ SHARED_GAMES = "shared-games"
 CACHES = (".cache", *(f"{games.STEAM}/{name}" for name in (
     "appcache/httpcache", "steamapps/shadercache", "steamapps/downloading", "steamapps/temp",
     "steamapps/workshop/downloads", "steamapps/workshop/temp", "steamapps/.splitsteam-copy")))
-NOT_CLIENT = {"steamapps", "userdata", "config"}  # in Steam's folder
+# In Steam's folder: games, saves and the login. The rest is the program.
+NOT_CLIENT = {"steamapps", "userdata", "config", "local.vdf", "registry.vdf"}
 
 # From linux/fs.h and linux/fiemap.h
 FIEMAP = 0xC020660B
@@ -149,6 +151,35 @@ class Player:
     def caches(self):
         return [self.home / name for name in CACHES]
 
+    def client(self):
+        """The Steam program. Without its links in .steam, it installs itself again."""
+        return [path for path in self.children(self.home / games.STEAM)
+                if path.name not in NOT_CLIENT and not path.name.startswith("ssfn")]
+
+    def changes(self):
+        """ID -> (name, detail, its files), for the layers over the PC's files."""
+        found = {}
+        for folder in self.children(self.layers / "games"):
+            state = games.Library(self.folder, self.layers / "games").load(folder.name)
+            if state.get("removed") or self.children(folder / "changes"):
+                found[f"game {folder.name}"] = (
+                    str(state.get("name") or folder.name),
+                    "Uninstalled by this player" if state.get("removed") else "", [folder])
+        for folder in self.children(self.layers / "changes"):
+            if self.children(folder):
+                found[f"folder {folder.name}"] = (
+                    unquote(folder.name), "", [folder, self.layers / "work" / folder.name])
+        return found
+
+    def data_of_games(self):
+        """ID -> (name, its files), for what Proton keeps for each Windows game."""
+        names = {app: name for app, (name, _) in self.games().items()}
+        library = games.Library(self.folder, self.layers / "games")
+        return {folder.name: (names.get(folder.name) or library.load(folder.name).get("name")
+                              or f"Game {folder.name}", [folder])
+                for folder in self.children(self.steamapps / "compatdata")
+                if folder.name.isdigit()}
+
     def scan(self):
         """What takes how much. "back" is what deleting the player really frees."""
         size = Size()
@@ -156,32 +187,48 @@ class Player:
         for number, (name, files) in self.games().items():
             total, shared = size.of(*self.only(files), look=True)
             listed.append({"id": number, "name": name, "size": total, "back": total - shared})
-        listed.sort(key=lambda game: (-game["size"], game["name"]))
+        data = [{"id": number, "name": name, "size": size.of(*self.only(files))[0]}
+                for number, (name, files) in self.data_of_games().items()]
+        changes = [{"id": number, "name": name, "detail": detail,
+                    "size": size.of(*self.only(files))[0]}
+                   for number, (name, detail, files) in self.changes().items()]
+        for each in (listed, data, changes):
+            each.sort(key=lambda item: (-item["size"], item["name"]))
         parts = {
             "caches": size.of(*self.only(self.caches()))[0],
-            "client": size.of(*(path for path in self.children(self.home / games.STEAM)
-                                if path.name not in NOT_CLIENT))[0],
-            "data": size.of(*self.only([self.steamapps / "compatdata"]))[0],
-            "changes": size.of(*self.only([self.layers]))[0],
+            "client": size.of(*self.client())[0],
+            "data": sum(item["size"] for item in data),
+            "changes": sum(item["size"] for item in changes)
+            + size.of(*self.only([self.layers]))[0],
             "rest": size.of(*self.only([self.folder]))[0]}
         together = sum(parts.values())
-        return {"player": self.name, "games": listed, "parts": parts,
+        return {"player": self.name, "games": listed, "data": data, "changes": changes,
+                "parts": parts,
                 "size": together + sum(game["size"] for game in listed),
                 "back": together + sum(game["back"] for game in listed)}
 
     def delete(self, what):
-        """what: "player", "caches", or "game" and its ID."""
+        """what: "player", "caches", "steam", or "game", "data" or "changes" and an ID."""
         kind, _, number = what.partition(" ")
         if what == "player":
             targets = [self.folder, self.layers]
         elif what == "caches":
             targets = self.caches()
+        elif what == "steam":
+            targets = self.client() + [path for path in self.children(self.home / ".steam")
+                                       if path.is_symlink()]
         elif kind == "game" and number in self.games():
             targets = self.games()[number][1]
+        elif kind == "data" and number in self.data_of_games():
+            targets = self.data_of_games()[number][1]
+        elif kind == "changes" and number in self.changes():
+            targets = self.changes()[number][2]
         else:
             raise Gone(f"{self.name} doesn't have that: {number or kind}")
         if kind == "game":
             self.forget(number)
+        elif kind == "changes" and number.startswith("game "):
+            self.forget(number.removeprefix("game "))
         trash = self.data / TRASH
         trash.mkdir(exist_ok=True)
         for path in targets:

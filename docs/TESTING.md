@@ -171,3 +171,12 @@ the player doesn't have a copy of. If they do, remove it under Storage first.
 | 85 | Uninstall the game in the player's Steam, and start a new session | It stays uninstalled for this player. The PC and the others have it. Steam may say that it couldn't remove a folder | |
 | 86 | After an update of a game on the PC: start a session | The player can play without downloading the update | |
 | 87 | On the Deck, with a game on the SD card and one on the internal drive: start a session | Both show up, or the terminal says which drive can't have layers. Write down the message | |
+
+## More cleaning up
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 88 | Under Storage, choose "Reinstall Steam" for a player, and start them | Steam downloads itself, which takes a few minutes. Write down if they are still logged in. Their games are still there | |
+| 89 | Change a setting in one of the PC's games that is kept in its own folder. Then undo the changes to that game | The setting is back to what the PC has | |
+| 90 | After test 85, undo the changes to the game that the player uninstalled | The player has it again the next time | |
+| 91 | Delete the data of a small Windows game with Steam Cloud, and start it | It starts as if it's new, and gets its saves from the cloud | |
