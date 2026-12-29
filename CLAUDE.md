@@ -1,10 +1,10 @@
 # splitsteam
 
-splitsteam lets two people play on one Bazzite PC with a split screen. You
-launch it from Steam like any other game. Each player gets their own Steam
-client in Big Picture, in their own container, controlled only by their own
-controller. They can play different games, or the same game together over a
-virtual LAN.
+splitsteam divides the screen of one Bazzite PC among one to eight players. You
+launch it from Steam like any other game. Each player has their own Steam
+client in Big Picture, in their own container, controlled only by the controllers
+that chose that screen. They can play different games, or the same game together
+over a virtual LAN.
 
 The full plan and current phase are in `docs/PLAN.md`. Hardware test results
 are in `docs/TESTING.md`.
@@ -13,10 +13,10 @@ are in `docs/TESTING.md`.
 
 1. Steam on the host starts `splitsteam play` as a non-Steam game.
 2. The CLI asks the broker, a small root service, for a session.
-3. The join screen shows who has joined. Any button joins, and assigns the controller.
-4. A nested KWin session opens and tiles two windows side by side.
-5. Each window is a rootless Podman container running Gamescope and Steam.
-6. When both players quit, or the host exits the game, everything is cleaned up.
+3. On the join screen, any button joins. The first controller chooses the screens.
+4. KWin gives every screen a tile.
+5. Each tile is the window of a rootless Podman container running Gamescope and Steam.
+6. When all players quit, or the host exits the game, everything is cleaned up.
 
 ## Rules
 
@@ -54,6 +54,10 @@ are in `docs/TESTING.md`.
 - The broker finds the owner by copying the process's uinput file descriptor
   with `pidfd_getfd`, then calling `UI_GET_SYSNAME`. The player is read from the
   `SPLITSTEAM_PLAYER` environment variable.
+- A player (`p1` to `p8`) is a login with its saves. It can be on any screen, and have any
+  number of controllers. `paths.PLAYERS` has all of them, not only those who play.
+- A controller that joined has a folder of its own (`/dev/splitsteam/cN`), where the join
+  screen reads it. At the start, `assign` moves it to its player.
 - Each container's `/dev/input` is a bind mount of `/dev/splitsteam/pN`. The
   broker adds and removes device nodes there live.
 - That folder is on devtmpfs because `/run` is mounted `nodev`.
@@ -78,12 +82,14 @@ are in `docs/TESTING.md`.
 
 ## Windows
 
-- Both windows are called "gamescope". `kwin/tile.js` tells them apart by process
+- All windows are called "gamescope". `kwin/tile.js` tells them apart by process
   ID, which `lib/splitsteam/tiling.py` finds below each container.
 - Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
   `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
-- KWin moves the focus before it reports a closed window. `tile.js` gives it to the
-  other player.
+- `tiling.arrange` decides where the tiles are, for KWin, Gamescope and the join screen's
+  preview. If they leave a gap, the join screen stays behind them as a black backdrop.
+- KWin moves the focus before it reports a closed window. `tile.js` gives it to
+  another player.
 - The join screen is `container/join-screen.py`, in the player image. It only draws:
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable

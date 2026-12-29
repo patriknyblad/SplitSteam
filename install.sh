@@ -856,7 +856,7 @@ install_or_update() {
     (( ! STEAM )) || offer_steam
 
     title ✅ "Done!"
-    note "1. Connect both controllers."
+    note "1. Connect the controllers."
     note "2. Start splitsteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
     note "3. Press any button on each controller to join, and choose Start."
     note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
@@ -978,7 +978,7 @@ uninstall_images() {
         image=$(field "$file" image)
         ! valid_image "$image" || images+=("$image")
     done
-    "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-p1 splitsteam-p2 >> "$LOG" 2>&1 9>&-
+    "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-p{1..8} >> "$LOG" 2>&1 9>&-
     "${PODMAN[@]}" network rm --force splitsteam >> "$LOG" 2>&1 9>&-
     if (( ${#images[@]} )) && ! "${PODMAN[@]}" rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
         warn "Podman could not remove the player image. See: podman images"
@@ -993,7 +993,7 @@ uninstall_players() {
     [[ -d $players ]] || return 0
     if (( TTY )); then
         say
-        warn "${BOLD}Delete both players' saves and installed games too?"
+        warn "${BOLD}Delete all players' saves and installed games too?"
         note "$players  $(du -sh "$players" 2>/dev/null | cut -f1)"
         printf '\n   Type %sdelete%s to delete them, or press Enter to keep them: ' \
             "$BOLD" "$RESET" >&3
@@ -1066,7 +1066,7 @@ main() {
     trap interrupted INT TERM HUP
     say
     say "🎮 ${BOLD}splitsteam$RESET"
-    say "   Two players. One screen. Zero fighting over the controller."
+    say "   Many players. One screen. Zero fighting over the controller."
     take_lock
     LOGGING=1
     log ""

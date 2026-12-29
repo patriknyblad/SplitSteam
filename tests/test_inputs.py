@@ -29,7 +29,7 @@ P2, V2 = device("p2", "physical", 3), device("p2", "virtual", 4)
 class ReportTests(unittest.TestCase):
     def setUp(self):
         self.said = []
-        self.report = inputs.Report(self.said.append)
+        self.report = inputs.Report(self.said.append, ["p1", "p2"])
 
     def press(self, *presses):
         self.report.add([inputs.Press(when, pad, "A") for when, pad in presses])
@@ -138,7 +138,7 @@ class DeviceTests(unittest.TestCase):
     def test_containers(self):
         self.plug("event1", "/dev/null", "p1")
         said = []
-        report = inputs.Report(said.append)
+        report = inputs.Report(said.append, ["p1", "p2"])
         views = {"p1": ["/dev/input/event1 1:3"], "p2": []}
         with mock.patch.object(inputs, "seen_inside", views.get), mock.patch("time.sleep"):
             inputs.check_containers(report, said.append)
@@ -156,7 +156,7 @@ class MonitorTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.said, self.found = [], []
-        self.report = inputs.Report(self.said.append)
+        self.report = inputs.Report(self.said.append, ["p1", "p2"])
         self.monitor = inputs.Monitor(self.report, self.said.append)
         self.addCleanup(self.monitor.close)
         patch = mock.patch.object(inputs, "find_devices", lambda: list(self.found))
@@ -211,7 +211,7 @@ class MonitorTests(unittest.TestCase):
 
 class WatchTests(unittest.TestCase):
     def test_needs_a_session(self):
-        with mock.patch.object(inputs, "session_active", return_value=False), \
+        with mock.patch.object(inputs, "playing", return_value=None), \
                 self.assertRaisesRegex(paths.Problem, "splitsteam play first"):
             inputs.watch(print)
 
@@ -219,7 +219,7 @@ class WatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for here, scan in ((Path(folder), KeyboardInterrupt), (Path("/nonexistent"), None)):
                 said = []
-                with mock.patch.object(inputs, "session_active", return_value=True), \
+                with mock.patch.object(inputs, "playing", return_value=["p1", "p2"]), \
                         mock.patch.object(inputs, "PLAYER_INPUT", here), \
                         mock.patch.object(inputs, "check_containers") as look, \
                         mock.patch.object(inputs.Monitor, "scan", side_effect=scan):

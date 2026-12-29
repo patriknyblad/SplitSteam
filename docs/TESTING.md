@@ -127,3 +127,20 @@ works with any other non-Steam game.
 | 64 | Start that game on the PC itself, without splitsteam | Your own save, as before | |
 | 65 | In a player's emulator, open a file dialog and look in `.ssh` and `Documents` | Both are empty | |
 | 66 | Link two copies of xemu: Settings, Network, UDP Tunnel | They find each other. Write down which addresses worked | |
+
+## More screens and controllers
+
+From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 67 | Update from 0.1.10. Look at the join screen | It asks for the PC password once. The join screen shows both players by their names in Steam, and their saves are still there | |
+| 68 | Join with one controller, set Screens to 1 and choose Start | One Steam that fills the whole screen | |
+| 69 | Join with two controllers. Press R1 on the second one, and start | Both are on screen 1. In a local multiplayer game there, both work. Screen 2 reacts to neither | |
+| 70 | Go to the screens, and press A on the second one | It changes to "New player (p3)". After Start, that screen asks for a Steam login | |
+| 71 | Set Screens to 4 and start, with as many controllers as you have | Four tiles. Each one reacts only to its own controllers | |
+| 72 | Set Screens to 5 | Three tiles above two, and black next to them, also after switching to another window and back | |
+| 73 | Join with three controllers on two screens | The third waits, and Start is grey until it presses L1 or R1 | |
+| 74 | Press the D-pad on the second controller | Only its number lights up. The first one, with ★, makes the choices | |
+| 75 | While playing: turn a controller off and on on a shared screen | It works on the same screen again | |
+| 76 | Shut down one of three screens | Its tile goes black or shows the desktop. The others stay where they are, and one of them has the focus | |

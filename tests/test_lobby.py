@@ -1,10 +1,12 @@
 """Tests for the join screen: the choices, the controllers and the conversation."""
+import concurrent.futures
 import json
 import os
 import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -13,7 +15,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, inputs, lobby, update  # noqa: E402
+from splitsteam import client, inputs, lobby, paths, update  # noqa: E402
 
 DUALSENSE = "DualSense Wireless Controller"
 XBOX = "Xbox Wireless Controller"
@@ -24,84 +26,211 @@ def event(kind, code, value):
     return inputs.EVENT.pack(0, 0, kind, code, value)
 
 
+class ChoicesTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name)
+        patch = mock.patch.object(paths, "STATE", self.top)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_remembered_for_each_number_of_screens(self):
+        choices = lobby.Choices.load()
+        self.assertEqual((choices.screens, choices.grid), (2, (2, 1)))
+        choices.grid = (1, 2)
+        choices.screens = 4
+        self.assertEqual(choices.grid, (2, 2))
+        choices.grid = (4, 1)
+        choices.next_player(0)
+        choices.save()
+        again = lobby.Choices.load()
+        self.assertEqual((again.screens, again.grid), (4, (4, 1)))
+        self.assertEqual(again.playing, ["p5", "p2", "p3", "p4"])
+        again.screens = 2
+        self.assertEqual(again.grid, (1, 2))
+
+    def test_files_that_we_cannot_use(self):
+        file = self.top / lobby.CHOICES
+        for text in ("", "[]", "{}", '{"screens": 99, "players": ["p1"], "grids": {"2": [9, 9]}}',
+                     '{"screens": 1, "players": [], "grids": []}'):
+            file.write_text(text)
+            with self.subTest(text):
+                choices = lobby.Choices.load()
+                self.assertEqual((choices.screens, choices.grid, choices.players),
+                                 (2, (2, 1), list(paths.PLAYERS)))
+
+    def test_from_before(self):
+        (self.top / lobby.OLD_LAYOUT).write_text("top-bottom\n")
+        self.assertEqual(lobby.Choices.load((2, 1)).grid, (1, 2))
+
+    def test_from_the_settings_and_the_command_line(self):
+        choices = lobby.Choices.load((1, 2))
+        self.assertEqual(choices.grid, (1, 2))
+        choices.screens = 3
+        self.assertEqual(choices.grid, (3, 1))  # it's for two
+        choices.prefer((2, 2))
+        self.assertEqual((choices.screens, choices.grid), (4, (2, 2)))
+
+    def test_next_player_is_never_on_two_screens(self):
+        choices = lobby.Choices(3)
+        seen = []
+        for _ in range(6):
+            choices.next_player(1)
+            seen.append(choices.playing[1])
+            self.assertEqual(sorted(choices.players), sorted(paths.PLAYERS))
+        self.assertEqual(seen, ["p4", "p5", "p6", "p7", "p8", "p2"])
+        choices = lobby.Choices(8)
+        choices.next_player(0)
+        self.assertEqual(choices.playing, list(paths.PLAYERS))
+
+    def test_steam_names(self):
+        file = self.top / "p2/home" / lobby.games.STEAM / "config/loginusers.vdf"
+        file.parent.mkdir(parents=True)
+        file.write_text('"users" { "1" { "PersonaName" "Old" "MostRecent" "0" } '
+                        '"2" { "PersonaName" "New" "MostRecent" "1" } }')
+        with mock.patch.object(paths, "PLAYER_DATA", self.top):
+            self.assertEqual(lobby.steam_names(), {"p2": "New"})
+
+
 class LobbyTests(unittest.TestCase):
     def setUp(self):
-        self.room = lobby.Lobby("side-by-side")
+        self.room = lobby.Lobby()
 
-    def both(self):
-        self.room.joined("p1", DUALSENSE, 0)
-        self.room.joined("p2", XBOX, 0)
+    def join(self, count):
+        for number in range(1, count + 1):
+            self.room.joined(number, XBOX if number % 2 else DUALSENSE, 0)
 
-    def slots(self):
-        return [slot["state"] for slot in self.room.state()["slots"].values()]
+    def screens(self):
+        return [[pad["number"] for pad in screen["pads"]]
+                for screen in self.room.state()["screens"]]
 
-    def test_slots(self):
-        self.assertEqual(self.slots(), ["waiting", "empty"])
-        self.room.joined("p1", DUALSENSE, 0)
-        self.assertEqual(self.slots(), ["joined", "waiting"])
-        self.room.joined("p2", XBOX, 0)
-        self.assertTrue(self.room.ready)
-        self.room.left("p1")
-        self.assertEqual(self.slots(), ["waiting", "joined"])
+    def waiting(self):
+        return [pad["number"] for pad in self.room.state()["waiting"]]
+
+    def press(self, number, *buttons):
+        return [self.room.press(button, 5, number) for button in buttons][-1]
+
+    def test_joining(self):
         self.assertFalse(self.room.ready)
+        self.join(3)
+        self.assertEqual((self.screens(), self.waiting()), ([[1], [2]], [3]))
+        self.assertFalse(self.room.ready)
+        self.press(3, "next")
+        self.assertEqual((self.screens(), self.waiting()), ([[1, 3], [2]], []))
+        self.assertTrue(self.room.ready)
+        self.press(3, "next", "next", "previous")
+        self.assertEqual(self.screens(), [[1], [2, 3]])
+        self.press(1, "previous")
+        self.assertEqual(self.screens(), [[], [1, 2, 3]])
 
-    def test_buttons_are_named_after_the_controller(self):
-        self.both()
-        state = self.room.state()
-        self.assertEqual([slot["back"] for slot in state["slots"].values()], ["○", "B"])
-        self.assertEqual(state["confirm"], "A / ✕")
+    def test_one_controller_can_start(self):
+        self.join(1)
+        self.assertTrue(self.room.ready)
+        # Not by accident: the others may still have to join.
+        self.assertIsNone(self.press(1, "ok"))
+        self.assertEqual(self.press(1, "ok"), "start")
 
-    def test_start_needs_both(self):
-        self.room.joined("p1", DUALSENSE, 0)
-        for _ in range(3):  # impatient, but never exits or starts
-            self.assertIsNone(self.room.press("ok", 5, "p1"))
-        self.room.joined("p2", XBOX, 5)
-        self.assertEqual(self.room.press("ok", 6, "p1"), "start")
+    def test_start_is_chosen_when_every_screen_has_a_controller(self):
+        self.join(2)
+        self.assertEqual(self.press(1, "ok"), "start")
 
-    def test_the_joining_press_does_not_start(self):
-        self.both()
-        self.assertIsNone(self.room.press("ok", 0.1, "p2"))
-        self.assertIsNone(self.room.press("back", 0.1, "p2"))
-        self.assertEqual(self.room.press("ok", 1, "p2"), "start")
+    def test_the_joining_press_does_nothing(self):
+        self.join(2)
+        self.assertIsNone(self.room.press("ok", 0.1, 1))
+        self.assertIsNone(self.room.press("back", 0.1, 2))
+
+    def test_number_of_screens(self):
+        self.join(4)
+        self.assertEqual(self.waiting(), [3, 4])
+        self.room.focus = "screens"
+        self.press(1, "right", "right")
+        self.assertEqual((self.screens(), self.waiting()), ([[1], [2], [3], [4]], []))
+        self.press(1, *["right"] * 9)
+        self.assertEqual(len(self.screens()), 8)
+        self.press(1, *["left"] * 20)
+        self.assertEqual((self.screens(), self.waiting()), ([[1]], [2, 3, 4]))
+
+    def test_only_the_leader_chooses(self):
+        self.join(2)
+        for button in ("up", "ok", "left"):
+            self.assertIsNone(self.press(2, button))
+        self.assertEqual(self.room.focus, "start")
+        self.assertEqual(self.press(2, "back"), "leave")
+        self.room.connection(1, False)  # its battery is empty
+        self.assertEqual(self.room.state()["leader"], 2)
+        self.room.connection(1, True)
+        self.assertEqual(self.room.state()["leader"], 1)
+        self.room.left(1)
+        self.assertEqual(self.room.state()["leader"], 2)
+        self.room.joined(1, XBOX, 0)
+        self.assertEqual(self.room.state()["leader"], 2)
 
     def test_everything_is_reachable(self):
-        self.both()
-        self.room.press("up", 1, "p1")
-        self.room.press("right", 1, "p2")
-        self.assertEqual(self.room.layout, "top-bottom")
-        self.room.press("left", 1, "p1")
-        self.assertEqual(self.room.layout, "side-by-side")
-        self.room.press("down", 1, "p1")
+        self.join(2)
+        self.press(1, "up")
+        self.assertEqual(self.room.focus, "grid")
+        self.press(1, "right", "right")
+        self.assertEqual(self.room.choices.grid, (1, 2))
+        self.press(1, "left")
+        self.assertEqual(self.room.choices.grid, (2, 1))
+        self.press(1, "up", "right", "ok")
+        self.assertEqual(self.room.choices.playing, ["p1", "p3"])
+        self.press(1, "up")
+        self.assertEqual(self.room.focus, "screens")
+        self.press(1, "up", "up")
+        self.assertEqual(self.press(1, "ok"), "update")
+        self.press(1, *["down"] * 9)
         self.assertEqual(self.room.focus, "start")
-        self.room.press("right", 1, "p1")
-        self.assertEqual(self.room.press("ok", 1, "p1"), "exit")
+        self.press(1, "right")
+        self.assertEqual(self.press(1, "ok"), "exit")
+        self.press(1, "left")
+        self.assertEqual(self.press(1, "ok"), "start")
 
-    def test_one_player_can_exit_but_not_reach_start(self):
-        self.room.joined("p1", DUALSENSE, 0)
-        self.room.press("down", 1, "p1")
-        self.room.press("left", 1, "p1")
-        self.assertEqual(self.room.focus, "exit")
-        self.assertEqual(self.room.press("ok", 1, "p1"), "exit")
-
-    def test_updates_are_above_the_layouts(self):
-        self.room.joined("p1", DUALSENSE, 0)
-        self.room.press("up", 1, "p1")
-        self.assertEqual(self.room.press("ok", 1, "p1"), "update")
-        self.room.press("down", 1, "p1")
-        self.assertEqual(self.room.focus, "layout")
-
-    def test_back(self):
-        self.both()
-        self.assertEqual(self.room.press("back", 1, "p1"), "leave")
-        self.assertEqual(self.room.press("back", 1), "exit")  # Escape
+    def test_keyboard_and_mouse(self):
+        self.assertIsNone(self.room.click("start"))  # nobody is here
+        self.assertEqual(self.room.press("back", 0), "exit")
+        for word in ("more", "grid 1", "grid 9", "player 0", "player 9", "nonsense", "grid x"):
+            self.assertIsNone(self.room.click(word))
+        self.assertEqual(self.room.choices.screens, 3)
+        self.assertEqual(self.room.choices.grid, (1, 3))
+        self.assertEqual(self.room.choices.playing, ["p4", "p2", "p3"])
+        self.join(1)
+        self.assertEqual(self.room.click("start"), "start")
 
     def test_lost_controller(self):
-        self.both()
-        self.room.connection("p2", False)
-        self.assertEqual(self.slots(), ["joined", "lost"])
-        self.assertIsNone(self.room.press("ok", 1, "p1"))
-        self.room.connection("p2", True)
-        self.assertEqual(self.room.press("ok", 1, "p1"), "start")
+        self.join(2)
+        self.room.connection(2, False)
+        self.assertIsNone(self.press(1, "ok"))
+        self.assertTrue(self.room.state()["screens"][1]["pads"][0]["lost"])
+        self.room.connection(2, True)
+        self.assertEqual(self.press(1, "ok"), "start")
+
+    def test_waiting_controllers_block_the_start(self):
+        self.join(3)
+        self.assertIsNone(self.press(1, "ok"))
+        self.assertIsNone(self.room.click("start"))
+        self.assertEqual(self.press(3, "back"), "leave")
+        self.room.left(3)
+        self.assertTrue(self.room.ready)
+
+    def test_a_press_lights_up(self):
+        self.join(2)
+        self.room.press("ok", 5, 2)
+        flashes = [self.room.state(now)["screens"][1]["pads"][0]["flash"] for now in (5.1, 9)]
+        self.assertEqual(flashes, [True, False])
+
+    def test_names(self):
+        self.room = lobby.Lobby(lobby.Choices(4), {"p1": "Ann", "p2": "Bo", "p3": "Ann"})
+        self.assertEqual([screen["player"] for screen in self.room.state()["screens"]],
+                         ["Ann", "Bo", "Ann (2)", "New player (p4)"])
+        self.join(2)
+        state = self.room.state()
+        self.assertEqual((state["confirm"], state["back"]), ("A", "B / ○"))
+
+    def test_memory(self):
+        for memory, tight in ((None, False), (3 << 30, True), (5 << 30, False)):
+            self.assertEqual(lobby.Lobby(memory=memory).state()["tight"], tight)
 
 
 class StickTests(unittest.TestCase):
@@ -167,34 +296,35 @@ class RunTests(unittest.TestCase):
         self.addCleanup(self.other.close)
         self.window = FakeWindow()
         self.addCleanup(self.window.close)
-        self.room = lobby.Lobby("side-by-side")
+        self.room = lobby.Lobby(lobby.Choices())
         self.pads = {}
         self.addCleanup(lambda: [os.close(fd) for fd in self.pads.values()])
 
     def start(self):
-        result = []
-        thread = threading.Thread(target=lambda: result.append(
-            lobby.run(self.broker, self.window, self.room, update.Updater(), lambda text: None)), daemon=True)
-        thread.start()
+        result = concurrent.futures.Future()
 
-        def finish():
-            thread.join(5)
-            self.assertFalse(thread.is_alive())
-            return result[0]
-        return finish
+        def run():
+            try:
+                result.set_result(lobby.run(self.broker, self.window, self.room,
+                                            update.Updater(), lambda text: None))
+            except Exception as error:
+                result.set_exception(error)
 
-    def expect_assign(self, player):
-        self.assertEqual(json.loads(self.other.readline()), {"cmd": "assign", "player": player})
+        threading.Thread(target=run, daemon=True).start()
+        return lambda: result.result(5)
+
+    def expect(self, command, **fields):
+        self.assertEqual(json.loads(self.other.readline()), {"cmd": command, **fields})
         self.other.write('{"ok": true}\n')
         self.other.flush()
 
-    def join(self, player, name):
-        path = self.top / player / "event1"
+    def join(self, number, name):
+        path = self.top / f"c{number}/event1"
         path.parent.mkdir(exist_ok=True)
         if not path.exists():
             os.mkfifo(path)
-            self.pads[player] = os.open(path, os.O_RDWR | os.O_NONBLOCK)
-        self.other.write(json.dumps({"event": "joined", "player": player, "name": name}) + "\n")
+            self.pads[number] = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.other.write(json.dumps({"event": "joined", "pad": number, "name": name}) + "\n")
         self.other.flush()
 
     def wait(self, check):
@@ -204,43 +334,59 @@ class RunTests(unittest.TestCase):
             threading.Event().wait(0.02)
         self.fail(self.window.states[-1:])
 
-    def press(self, player, *codes):
+    def press(self, number, *codes):
         for code in codes:
-            os.write(self.pads[player], event(inputs.EV_KEY, code, 1))
+            os.write(self.pads[number], event(inputs.EV_KEY, code, 1))
 
     def test_join_choose_and_start(self):
         with mock.patch.object(lobby, "CALM_SECONDS", 0):
             finish = self.start()
-            self.expect_assign("p1")
-            self.join("p1", DUALSENSE)
-            self.expect_assign("p2")
-            self.join("p2", XBOX)
-            self.wait(lambda state: state["ready"])
-            self.press("p2", 0x220, 0x223)  # up, right
-            self.wait(lambda state: state["layout"] == "top-bottom")
-            self.press("p1", 0x221, A)
+            self.expect("listen", on=True)
+            for number, name in ((1, DUALSENSE), (2, XBOX), (3, XBOX)):
+                self.join(number, name)
+            self.wait(lambda state: state["waiting"])
+            self.press(3, 0x137, 0x137)  # R1 twice: to the second screen
+            self.wait(lambda state: len(state["screens"][1]["pads"]) == 2)
+            self.press(1, 0x220, 0x223)  # up, right
+            self.wait(lambda state: state["grid"] == 1)
+            self.press(1, 0x221, A)
+            self.expect("listen", on=False)
+            self.expect("assign", pad=1, player="p1")
+            self.expect("assign", pad=2, player="p2")
+            self.expect("assign", pad=3, player="p2")
             self.assertEqual(finish(), "start")
         self.assertTrue(self.window.states[-1]["starting"])
-        self.assertEqual(self.room.layout, "top-bottom")
+        self.assertEqual(self.room.choices.grid, (1, 2))
+
+    def test_the_window_breaks(self):
+        """Without it, everyone has to be able to join again."""
+        finish = self.start()
+        self.expect("listen", on=True)
+        self.join(1, DUALSENSE)
+        self.wait(lambda state: state["ready"])
+        self.window.words = mock.Mock(side_effect=lobby.NoWindow("gone"))
+        os.write(self.window.writer, b"x\n")
+        self.expect("release", pad=1)
+        with self.assertRaises(lobby.NoWindow):
+            finish()
 
     def test_leave_and_join_again(self):
         with mock.patch.object(lobby, "CALM_SECONDS", 0):
             finish = self.start()
-            self.expect_assign("p1")
-            self.join("p1", DUALSENSE)
-            self.expect_assign("p2")
-            self.press("p1", B)
-            self.expect_assign("p1")  # frees the controller, and waits for a new one
-            self.wait(lambda state: state["slots"]["p1"]["state"] == "waiting")
-            self.join("p1", XBOX)
-            self.expect_assign("p2")
-            os.write(self.window.writer, b"start\n")  # ignored: not ready
-            self.wait(lambda state: state["slots"]["p1"]["name"] == XBOX)
-            os.write(self.window.writer, b"top-bottom\n")
-            self.wait(lambda state: state["layout"] == "top-bottom")
+            self.expect("listen", on=True)
+            os.write(self.window.writer, b"start\nmore\n")  # not ready, so only "more" works
+            self.wait(lambda state: len(state["screens"]) == 3)
+            self.join(1, DUALSENSE)
+            self.wait(lambda state: state["ready"])
+            self.press(1, B)
+            self.expect("release", pad=1)
+            self.wait(lambda state: state["leader"] is None)
+            self.join(1, XBOX)
+            self.wait(lambda state: state["leader"] == 1)
+            os.write(self.window.writer, b"grid 1\n")
+            self.wait(lambda state: state["grid"] == 1)
             os.write(self.window.writer, b"exit\n")
             self.assertEqual(finish(), "exit")
-
 
     def test_an_update_that_replaces_the_broker(self):
         """The broker goes away halfway, and that must not end the session."""
@@ -255,7 +401,7 @@ class RunTests(unittest.TestCase):
                 (self.top / "code").write_text(code)
                 updater = update.Updater()
                 result = []
-                room, window = lobby.Lobby("side-by-side"), FakeWindow()
+                room, window = lobby.Lobby(), FakeWindow()
                 self.addCleanup(window.close)
                 ours, theirs = socket.socketpair()
                 broker = client.BrokerClient.__new__(client.BrokerClient)
@@ -286,8 +432,11 @@ class WindowTests(unittest.TestCase):
                                    "\ninput()"], Path(folder, "log"))
             window.wait_until_ready()
             window.show({"a": 1})
-            lobby.select.select([window], [], [], 5)
-            self.assertEqual(window.words(), ["8"])
+            words, deadline = [], time.monotonic() + 5
+            while not words and time.monotonic() < deadline:  # a line can come in parts
+                lobby.select.select([window], [], [], 1)
+                words += window.words()
+            self.assertEqual(words, ["8"])
             window.close()
             window.close()
 

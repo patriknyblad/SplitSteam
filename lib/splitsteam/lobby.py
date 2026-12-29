@@ -1,8 +1,9 @@
-"""The join screen: who plays, how the screen is split, and when to start.
+"""The join screen: how many screens, who is on which one, and when to start.
 
 The window is container/join-screen.py, in the player image. It only draws what we
 send it. The controllers are read here: any press on a free one joins, because the
-broker watches those, and after that we read the player's own copy of the device.
+broker watches those. Until the start, each has a folder of its own that we read, so
+going to another screen is only a change in our own list.
 """
 import contextlib
 import fcntl
@@ -13,19 +14,21 @@ import struct
 import subprocess
 import time
 
-from . import inputs, paths
+from . import games, inputs, paths, tiling
 from .client import BrokerGone
 from .paths import PLAYERS, Problem
-from .tiling import LAYOUTS
 
 CONTAINER = "splitsteam-join"
-LAST_LAYOUT = "last-layout"  # in paths.STATE
+CHOICES = "last-choices.json"  # in paths.STATE
+OLD_LAYOUT = "last-layout"     # the same, before 0.2
 OPEN_SECONDS = 60  # normally 2, but more if the installer could not prepare the image
 # The press that joins, or a second tap on the same button, must not start the game.
 CALM_SECONDS = 0.8
 SONY = ("DualSense", "DualShock", "DUALSHOCK", "PLAYSTATION", "PS4", "PS5",
         "Sony")
 MOVES = {"up", "down", "left", "right"}
+FLASH_SECONDS = 0.6  # a press lights up the controller's number, so that you find yourself
+MEMORY_PER_SCREEN = 2 << 30  # a guess: Steam alone, without a game
 
 
 def sony(name):
@@ -33,94 +36,255 @@ def sony(name):
     return name == "Wireless Controller" or any(word in name for word in SONY)
 
 
+class Choices:
+    """What was chosen the last time."""
+
+    def __init__(self, screens=2, players=PLAYERS, grids=None, wanted=None):
+        self.screens = screens if screens in tiling.GRIDS else 2
+        # All players, in the order of the screens they are on.
+        self.players = list(players) if sorted(players) == sorted(PLAYERS) else list(PLAYERS)
+        self.grids = {count: grid for count, grid in (grids or {}).items()
+                      if grid in tiling.GRIDS.get(count, ())}
+        self.wanted = wanted  # from the settings: for any number that it suits
+
+    @classmethod
+    def load(cls, wanted=None):
+        folder = paths.STATE
+        try:
+            saved = json.loads((folder / CHOICES).read_text())
+            return cls(saved["screens"], saved["players"],
+                       {int(count): tuple(grid) for count, grid in saved["grids"].items()}, wanted)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        try:
+            old = (folder / OLD_LAYOUT).read_text().strip()
+        except OSError:
+            old = ""
+        return cls(grids={2: tiling.OLD_NAMES[old]} if old in tiling.OLD_NAMES else None,
+                   wanted=wanted)
+
+    def save(self):
+        with contextlib.suppress(OSError):
+            (paths.STATE / CHOICES).write_text(json.dumps({
+                "screens": self.screens, "players": self.players, "grids": self.grids}) + "\n")
+
+    @property
+    def options(self):
+        return tiling.GRIDS[self.screens]
+
+    @property
+    def grid(self):
+        default = self.wanted if self.wanted in self.options else self.options[0]
+        return self.grids.get(self.screens, default)
+
+    @grid.setter
+    def grid(self, grid):
+        self.grids[self.screens] = grid
+
+    def prefer(self, grid):
+        """Use this grid, and as many screens as it's for."""
+        if grid not in self.options:
+            self.screens = next(count for count, grids in tiling.GRIDS.items() if grid in grids)
+        self.grid = grid
+
+    @property
+    def tiles(self):
+        return tiling.arrange(self.grid, self.screens)
+
+    @property
+    def playing(self):
+        """The players, in the order of the screens."""
+        return self.players[:self.screens]
+
+    def next_player(self, screen):
+        """Put someone on this screen who isn't on any other."""
+        now = PLAYERS.index(self.players[screen])
+        for step in range(1, len(PLAYERS)):
+            player = PLAYERS[(now + step) % len(PLAYERS)]
+            place = self.players.index(player)
+            if place >= self.screens:
+                self.players[place], self.players[screen] = self.players[screen], player
+                return
+
+
+class Controller:
+    def __init__(self, name, screen):
+        self.name, self.screen = name, screen  # None: waiting
+        self.lost = False   # it's off
+        self.flash_until = 0
+
+
 class Lobby:
     """What is on the screen. Knows nothing about files or windows."""
 
-    def __init__(self, layout):
-        self.layout = layout
-        self.pads = {}      # player -> the controller's name
-        self.lost = set()   # players whose controller is off
-        self.focus = "layout"
+    def __init__(self, choices=None, names=None, memory=None):
+        self.choices = choices or Choices()
+        self.names = names or {}  # player -> the name in Steam
+        self.pads = {}            # number -> Controller, in the order they joined
+        self.focus = "screens"
+        self.slot = 0             # the screen whose player can be changed
         self.starting = False
         self.calm_until = 0
+        self.memory = memory      # in bytes, before we start
 
     @property
     def ready(self):
-        return len(self.pads) == len(PLAYERS) and not self.lost
+        return bool(self.pads) and not any(pad.lost or pad.screen is None
+                                           for pad in self.pads.values())
 
-    def free(self):
-        """The player who joins next, or None."""
-        return next((player for player in PLAYERS if player not in self.pads), None)
+    @property
+    def leader(self):
+        """The controller that makes the choices: the first one that is still here."""
+        return next((number for number, pad in self.pads.items() if not pad.lost), None)
 
-    def joined(self, player, name, now):
-        self.pads[player] = name
-        self.lost.discard(player)
+    def on(self, screen):
+        return [number for number, pad in self.pads.items() if pad.screen == screen]
+
+    def fill(self):
+        """Give waiting controllers the screens that have none."""
+        empty = [screen for screen in range(self.choices.screens) if not self.on(screen)]
+        waiting = [pad for pad in self.pads.values() if pad.screen is None]
+        for pad, screen in zip(waiting, empty):
+            pad.screen = screen
+
+    def joined(self, number, name, now):
+        self.pads[number] = Controller(name, None)
+        self.fill()
         self.calm_until = now + CALM_SECONDS
-        if self.ready:
+        if self.ready and all(self.on(screen) for screen in range(self.choices.screens)):
             self.focus = "start"
 
-    def left(self, player):
-        self.pads.pop(player, None)
-        self.lost.discard(player)
-        if self.focus == "start":
-            self.focus = "layout"
+    def left(self, number):
+        self.pads.pop(number, None)
+        if self.focus == "start" and not self.ready:
+            self.focus = "screens"
 
-    def connection(self, player, connected):
-        if player in self.pads:
-            (self.lost.discard if connected else self.lost.add)(player)
+    def connection(self, number, connected):
+        if number in self.pads:
+            self.pads[number].lost = not connected
 
-    def choose(self, layout):
-        self.layout = layout
+    def set_screens(self, count):
+        if count not in tiling.GRIDS:
+            return
+        self.choices.screens = count
+        self.slot = min(self.slot, count - 1)
+        for pad in self.pads.values():
+            if pad.screen is not None and pad.screen >= count:
+                pad.screen = None
+        self.fill()
+
+    def switch(self, number, step):
+        """Go to the next or previous screen."""
+        pad, count = self.pads[number], self.choices.screens
+        if pad.screen is None:
+            pad.screen = 0 if step > 0 else count - 1
+        else:
+            pad.screen = (pad.screen + step) % count
+
+    def rows(self):
+        """From top to bottom. The last one is Start and Exit."""
+        grid = ["grid"] if len(self.choices.options) > 1 else []
+        return ["update", "screens", "players", *grid, "start" if self.ready else "exit"]
 
     def move(self, direction):
-        """Three rows: updates, the layouts, and below them Start and Exit."""
-        if self.focus == "update":
-            if direction == "down":
-                self.focus = "layout"
-        elif self.focus == "layout":
-            if direction in ("left", "right"):
-                self.layout = LAYOUTS[direction == "right"]
-            elif direction == "up":
-                self.focus = "update"
-            elif direction == "down":
-                self.focus = "start" if self.ready else "exit"
-        elif direction == "up":
-            self.focus = "layout"
-        elif direction == "right":
-            self.focus = "exit"
-        elif direction == "left" and self.ready:
-            self.focus = "start"
+        rows = self.rows()
+        if direction in ("up", "down"):
+            row = rows.index(self.focus) if self.focus in rows else len(rows) - 1
+            row += 1 if direction == "down" else -1
+            if not (self.focus in ("start", "exit") and direction == "down"):
+                self.focus = rows[max(0, min(row, len(rows) - 1))]
+            return
+        step = 1 if direction == "right" else -1
+        if self.focus == "screens":
+            self.set_screens(self.choices.screens + step)
+        elif self.focus == "players":
+            self.slot = max(0, min(self.slot + step, self.choices.screens - 1))
+        elif self.focus == "grid":
+            options = self.choices.options
+            place = options.index(self.choices.grid) + step
+            self.choices.grid = options[max(0, min(place, len(options) - 1))]
+        elif self.focus in ("start", "exit"):
+            self.focus = "start" if direction == "left" and self.ready else "exit"
 
-    def press(self, button, now, player=None):
-        """Handle a button, or a key without a player.
+    def press(self, button, now, number=None):
+        """Handle a button, or a key without a controller.
 
         Returns "start", "exit", "update" or "leave" if that has to happen now.
         """
+        if number is not None:
+            self.pads[number].flash_until = now + FLASH_SECONDS
+            if button in ("previous", "next"):
+                self.switch(number, 1 if button == "next" else -1)
+                return None
+            if button not in MOVES and now < self.calm_until:
+                return None
+            if button == "back":
+                return "leave"
+            if number != self.leader:
+                return None
         if button in MOVES:
             self.move(button)
-        elif now < self.calm_until and player:
-            pass
         elif button == "back":
-            return "leave" if player else "exit"
+            return "exit"
         elif button == "ok":
-            if self.focus == "layout":
+            if self.focus == "players":
+                self.choices.next_player(self.slot)
+            elif self.focus in ("screens", "grid"):
                 if self.ready:
                     self.focus = "start"
-            elif self.focus in ("exit", "update") or self.ready:
+            elif self.focus != "start" or self.ready:
                 return self.focus
         return None
 
-    def state(self):
-        slots = {}
-        for player in PLAYERS:
-            name = self.pads.get(player, "")
-            kind = ("lost" if player in self.lost else "joined" if name
-                    else "waiting" if player == self.free() else "empty")
-            slots[player] = {"state": kind, "name": name, "back": "○" if sony(name) else "B"}
-        names = {"✕" if sony(name) else "A" for name in self.pads.values()}
-        return {"slots": slots, "layout": self.layout, "focus": self.focus,
-                "ready": self.ready, "starting": self.starting, "joined": bool(self.pads),
-                "confirm": " / ".join(sorted(names)) or "A"}
+    def click(self, word):
+        """Handle a button in the window. Returns what press returns."""
+        name, _, number = word.partition(" ")
+        if name in ("exit", "update") or name == "start" and self.ready:
+            return name
+        if name in ("fewer", "more"):
+            self.set_screens(self.choices.screens + (1 if name == "more" else -1))
+        elif name in ("grid", "player") and number.isdigit():
+            number = int(number)
+            if name == "grid" and number < len(self.choices.options):
+                self.choices.grid = self.choices.options[number]
+            elif name == "player" and number < self.choices.screens:
+                self.slot = number
+                self.choices.next_player(number)
+        return None
+
+    def player_name(self, player):
+        """Their name in Steam, with a number if others have the same."""
+        name = self.names.get(player)
+        if not name:
+            return f"New player ({player})"
+        same = [other for other in PLAYERS if self.names.get(other) == name]
+        place = same.index(player)
+        return f"{name} ({place + 1})" if place else name
+
+    def state(self, now=0):
+        def describe(numbers):
+            return [{"number": number, "name": self.pads[number].name,
+                     "lost": self.pads[number].lost,
+                     "flash": now < self.pads[number].flash_until} for number in numbers]
+
+        choices, tiles = self.choices, self.choices.tiles
+        leader = self.pads.get(self.leader)
+        names = {"○" if sony(pad.name) else "B" for pad in self.pads.values()}
+        return {
+            "units": tiles.units,
+            "screens": [{"place": place, "player": self.player_name(player),
+                         "pads": describe(self.on(index)),
+                         "focused": self.focus == "players" and index == self.slot}
+                        for index, (place, player) in enumerate(zip(tiles.places,
+                                                                    choices.playing))],
+            "waiting": describe(self.on(None)),
+            "grids": [list(grid) for grid in choices.options],
+            "grid": choices.options.index(choices.grid),
+            "focus": self.focus, "ready": self.ready, "starting": self.starting,
+            "tight": self.memory is not None and self.memory < choices.screens * MEMORY_PER_SCREEN,
+            "leader": self.leader,
+            "confirm": "✕" if leader and sony(leader.name) else "A",
+            "back": " / ".join(sorted(names)) or "B"}
 
 
 class Stick:
@@ -157,18 +321,18 @@ class Stick:
 
 
 class Pads:
-    """The joined players' controllers, open for reading."""
+    """The controllers that have joined, open for reading."""
 
-    WORDS = {"A": "ok", "B": "back", **{move: move for move in MOVES}}
+    WORDS = {"A": "ok", "B": "back", "LB": "previous", "RB": "next",
+             **{move: move for move in MOVES}}
 
     def __init__(self):
         self.open = {}    # Device -> fd
         self.sticks = {}  # Device -> Stick
 
     def scan(self):
-        found = {device for player in PLAYERS
-                 for path in (inputs.PLAYER_INPUT / player).glob("event*")
-                 if (device := inputs.describe(player, path))}
+        found = {device for path in inputs.PLAYER_INPUT.glob("c*/event*")
+                 if (device := inputs.describe(path.parent.name, path))}
         for device in self.open.keys() - found:
             os.close(self.open.pop(device))
         for device in found - self.open.keys():
@@ -177,7 +341,7 @@ class Pads:
                 self.sticks[device] = Stick(self.open[device])
 
     def read(self):
-        """Return (player, word) for every press since the last time."""
+        """Return (controller's number, word) for every press since the last time."""
         found = []
         for device, fd in list(self.open.items()):
             try:
@@ -187,9 +351,10 @@ class Pads:
             except OSError:  # unplugged
                 os.close(self.open.pop(device))
                 continue
-            found += [(device.player, self.WORDS[press.button])
+            number = int(device.player[1:])  # its folder is c1, c2, ...
+            found += [(number, self.WORDS[press.button])
                       for press in inputs.presses(device, data) if press.button in self.WORDS]
-            found += [(device.player, move) for move in self.sticks[device].moves(data)]
+            found += [(number, move) for move in self.sticks[device].moves(data)]
         return found
 
     def close(self):
@@ -274,22 +439,13 @@ class Window:
 
 
 def run(broker, window, lobby, updater, say):
-    """Let both players join and choose. Return "start", "exit" or "restart"."""
+    """Let everyone join and choose. Return "start", "exit" or "restart"."""
     pads = Pads()
-    waiting = None  # the player whose press the broker waits for
     gone = False    # an update replaces the broker
 
     def show():
-        window.show({**lobby.state(), "update": updater.label, "dialog": updater.dialog()})
-
-    def leave(player):
-        nonlocal waiting
-        lobby.left(player)
-        show()  # the next step takes a second
-        say(f"   {player} left")
-        # Asking again gives the controller back, and waits for a new press.
-        broker.ask("assign", player=player)
-        waiting = player
+        window.show({**lobby.state(time.monotonic()), "update": updater.label,
+                     "dialog": updater.dialog()})
 
     def events():
         nonlocal gone
@@ -301,20 +457,20 @@ def run(broker, window, lobby, updater, say):
                 raise
             gone = True
 
-    def act(word, player=None):
+    def act(word, number=None):
         """Do what a press asks for. Return how to continue, or None to stay here."""
         now = time.monotonic()
         if updater.dialog():
-            if not player or now >= lobby.calm_until:
+            if number is None or (number == lobby.leader and now >= lobby.calm_until):
                 updater.press(word)
             return None
-        if word in LAYOUTS:
-            lobby.choose(word)
-            return None
-        direct = word in ("start", "exit", "update") and (word != "start" or lobby.ready)
-        action = word if direct else lobby.press(word, now, player)
+        action = (lobby.press(word, now, number) if number or word in MOVES | {"ok", "back"}
+                  else lobby.click(word))
         if action == "leave":
-            leave(player)
+            lobby.left(number)
+            show()  # the next step takes a second
+            say(f"   Controller {number} left")
+            broker.ask("release", pad=number)
         elif action == "update":
             updater.check()
         else:
@@ -322,47 +478,67 @@ def run(broker, window, lobby, updater, say):
         return None
 
     try:
+        broker.ask("listen", on=True)
         while True:
-            if not gone and lobby.free() and waiting != lobby.free():
-                waiting = lobby.free()
-                broker.ask("assign", player=waiting)
             pads.scan()
             show()
             select.select([*([] if gone else [broker.sock]), window, *pads.open.values(),
                            *updater.files()], [], [], 0 if broker.events else inputs.SCAN_SECONDS)
             for event in events():
-                player = event["player"]
                 if event["event"] == "joined":
-                    waiting = None
-                    lobby.joined(player, event["name"], time.monotonic())
-                    say(f"🎮 {player}: {event['name']}")
+                    lobby.joined(event["pad"], event["name"], time.monotonic())
+                    say(f"🎮 Controller {event['pad']}: {event['name']}")
                 elif event.get("kind") == "physical":
-                    lobby.connection(player, event["event"] == "connected")
+                    lobby.connection(event["pad"], event["event"] == "connected")
             updater.step()
             if gone and not updater.working and updater.restart is None:
                 updater.restart = updater.text  # it failed, and we need the new broker
             if updater.restart is not None:
                 show()
                 return "restart"
-            for player, word in [*pads.read(), *((None, word) for word in window.words())]:
-                action = act(word, player) if player is None or player in lobby.pads else None
+            for number, word in [*pads.read(), *((None, word) for word in window.words())]:
+                action = act(word, number) if number is None or number in lobby.pads else None
                 if action:
                     lobby.starting = action == "start"
                     show()
+                    if action == "start":
+                        hand_over(broker, lobby)
                     return action
+    except NoWindow:
+        if not gone:  # session.join() lets them join again
+            for number in lobby.pads:
+                broker.ask("release", pad=number)
+        raise
     finally:
         pads.close()
         updater.close()
 
 
-def last_layout():
+def hand_over(broker, lobby):
+    """Give the controllers to the containers, in the order they joined."""
+    broker.ask("listen", on=False)
+    for number, pad in lobby.pads.items():
+        broker.ask("assign", pad=number, player=lobby.choices.players[pad.screen])
+
+
+def steam_names():
+    """The name of the account that each player last used."""
+    found = {}
+    for player in PLAYERS:
+        users = games.read_vdf(paths.PLAYER_DATA / player / "home" / games.STEAM
+                               / "config/loginusers.vdf", "users")
+        users = [user for user in users.values() if isinstance(user, dict)]
+        users.sort(key=lambda user: user.get("mostrecent") != "1")
+        if users and isinstance(users[0].get("personaname"), str):
+            found[player] = users[0]["personaname"]
+    return found
+
+
+def memory_available():
+    """In bytes, or None."""
     try:
-        layout = (paths.STATE / LAST_LAYOUT).read_text().strip()
-    except OSError:
+        with open("/proc/meminfo") as file:
+            return next(int(line.split()[1]) * 1024 for line in file
+                        if line.startswith("MemAvailable:"))
+    except (OSError, StopIteration, ValueError):
         return None
-    return layout if layout in LAYOUTS else None
-
-
-def remember_layout(layout):
-    with contextlib.suppress(OSError):
-        (paths.STATE / LAST_LAYOUT).write_text(layout + "\n")

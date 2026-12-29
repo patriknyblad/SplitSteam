@@ -1,9 +1,9 @@
 # splitsteam
 
-Two players. One screen. Zero fighting over the controller.
+Many players. One screen. Zero fighting over the controller.
 
-splitsteam runs two Steam clients side by side on one Bazzite PC. Each player
-has their own Steam account, their own games and saves, and their own controller.
+splitsteam divides one Bazzite PC's screen in up to eight, each with its own Steam. Every
+one has its own account, games and saves, and only reacts to its own controllers.
 
 > **Early days.** It works, but it has only been [tested](docs/TESTING.md) on one
 > PC. It works in Desktop Mode and in Game Mode.
@@ -12,9 +12,12 @@ has their own Steam account, their own games and saves, and their own controller
 
 - Bazzite with KDE, on an x86_64 PC with AMD graphics. SteamOS on a Steam Deck is
   experimental: it installs, but nobody has played on it yet
-- Two controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
+- One to sixteen controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
   don't work yet.
-- Two Steam accounts. To play the same game together, both must own it.
+- Normally a Steam account for each screen. To play the same game together on different
+  screens, each account must own it. The same account can be on several screens, but
+  Steam decides what it may play at the same time.
+- Enough memory and graphics power: every screen runs its own Steam and its own game
 
 ## Install or update
 
@@ -42,11 +45,14 @@ installer doesn't move them, but tells you how to do it.
 
 ## Play
 
-1. Connect both controllers.
+1. Connect the controllers.
 2. In Desktop Mode, run `splitsteam play`, or start it from Steam as described below.
-3. Press any button on each controller to join. The first one is player 1.
-4. Choose how to split the screen, and then Start. The D-pad, the left stick, a mouse
-   and a keyboard all work. B leaves your place, or ○ on a PlayStation controller.
+3. Press any button on each controller to join. Each one gets a screen of its own, as
+   long as there are free ones.
+4. L1 and R1 take your controller to another screen, so several people can play a local
+   multiplayer game on one. B leaves, or ○ on a PlayStation controller.
+5. The first controller, marked ★, chooses the number of screens, their layout and who
+   plays on each, and then Start. The D-pad, the left stick, a mouse and a keyboard all work.
 
 To start it from Steam instead, let the installer add it to your library, or run
 `splitsteam add-to-steam` while Steam is open. In its properties in Steam, disable
@@ -60,12 +66,21 @@ keyboard if you can: on the on-screen one, others can see which keys you choose.
 While you play, Steam on the PC can't use the players' controllers. It gets them
 back when splitsteam exits.
 
-The players share your main screen, player 1 on the left or on top. splitsteam
-remembers your last choice. If you switch to another window, the players' windows go
+### Screens and players
+
+- Up to eight screens. splitsteam remembers how many, and the layout for each number.
+- A player is a Steam login with its saves and games. The join screen shows its name in
+  Steam, with a number if several use the same account. Choose a screen and press A to put
+  another player on it.
+- You can start when every controller has a screen. A screen without a controller is
+  fine, but nobody can control it.
+- To add somebody later, stop and start again.
+
+They all share your main screen. If you switch to another window, the players' windows go
 behind it until you click one of them.
 
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never
-the PC. When both players have shut down, splitsteam exits.
+the PC. The other screens stay as they are. When all have shut down, splitsteam exits.
 
 | Command | |
 |---|---|
@@ -73,33 +88,33 @@ the PC. When both players have shut down, splitsteam exits.
 | `splitsteam stop` | end it |
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
-| `splitsteam logs p1` | show a log: `play`, `join`, `p1`, `p2`, `kwin`, `broker` or `install` |
+| `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
 | `splitsteam add-to-steam` | add it to your Steam library |
 | `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |
 
 ## Your installed games
 
-Each time you start, both players get the games installed on the PC, without
+Each time you start, the players get the games installed on the PC, without
 downloading them. Steam only lets a player play the games they own.
 
-There are three separate libraries: the PC's, player 1's and player 2's. Games
+The PC and every player have a library of their own. Games
 are only ever copied from the PC to the players, never back or between players.
 On Btrfs, Bazzite's usual file system, a new copy is instant and shares its disk
 space with the original. Only the parts that change later take up extra space.
 
-| What happens | This player | The PC and the other player |
+| What happens | This player | The PC and the other players |
 |---|---|---|
 | **A player plays a game from the PC** | Uses their own copy. Anything the game writes stays with them. | Not affected |
-| **A player installs a game** | Steam downloads it into their library, at full size. | Don't get it. If both players install it, it is downloaded and stored twice. |
+| **A player installs a game** | Steam downloads it into their library, at full size. | Don't get it. If two players install it, it is downloaded and stored twice. |
 | **A player deletes a game** | It's gone, and splitsteam won't add it again. They can still install it from Steam. | Keep theirs. Disk space is only freed for parts that no other copy uses. |
 | **A player updates a game** | Steam downloads the update. The changed parts now take up space of their own. | Stay on their version until their own Steam updates it |
-| **You install a game on the PC** | Gets it the next time you start, unless they already have it. | The other player gets it too |
-| **You update a game on the PC** | Keeps their version. Their own Steam downloads the update. | Same for the other player |
-| **You delete a game on the PC** | Keeps their copy. | Same for the other player |
+| **You install a game on the PC** | Gets it the next time you start, unless they already have it. | The other players get it too |
+| **You update a game on the PC** | Keeps their version. Their own Steam downloads the update. | Same for the other players |
+| **You delete a game on the PC** | Keeps their copy. | Same for the other players |
 
 So if a game is on neither the PC nor the players, install it on the PC first.
-Then it's downloaded once instead of twice.
+Then it's downloaded only once.
 
 Good to know:
 
@@ -114,7 +129,7 @@ Good to know:
 ## Your non-Steam games and emulators
 
 This is new and experimental. Games that you added to Steam on the PC yourself also show
-up for both players, such as those that EmuDeck adds. Both can play the same one at once.
+up for the players, such as those that EmuDeck adds. They can play the same one at once.
 
 Nothing is copied. The players see the PC's files, and whatever they change, such as
 saves and settings, goes into a layer of their own. The PC's files never change.
@@ -149,14 +164,14 @@ options. If a game can't handle the shape at all, try a common size such as
 
 Settings go in `~/.config/splitsteam/config`. All are optional:
 
-    # Or top-bottom. Only used until you choose one on the join screen
+    # Or top-bottom, or columns and rows such as 2x2. Only used until you choose one
     layout=side-by-side
     # What each player's games run at. Without these, their half of the screen
     # at its full resolution and refresh rate. Lower is faster.
     width=1280
     height=1440
     refresh=60
-    # Give both players the games installed on this PC
+    # Give the players the games installed on this PC
     share_games=yes
 
 ## Security

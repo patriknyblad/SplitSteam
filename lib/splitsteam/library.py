@@ -49,7 +49,7 @@ def desktop_file(home):
     if " " in command:
         command = f'"{command}"'
     return ("[Desktop Entry]\nType=Application\nName=splitsteam\n"
-            "Comment=Two players. One screen.\n"
+            "Comment=Many players. One screen.\n"
             f"Exec={command} play\nTerminal=false\nCategories=Game;\n")
 
 

@@ -142,8 +142,8 @@ def given_to(player):
 class Report:
     """Counts the presses, and notices the ones that reach the wrong player."""
 
-    def __init__(self, say):
-        self.say = say
+    def __init__(self, say, players=PLAYERS):
+        self.say, self.players = say, players
         self.counts = collections.Counter()  # (player, kind, name) -> presses
         self.latest = {}    # player -> when they last pressed a physical button
         self.problems = []  # without duplicates
@@ -184,7 +184,7 @@ class Report:
         """Why the presses so far don't prove that the pads are kept apart."""
         found = []
         pressed = {who for who, kind, _ in self.counts if kind == "physical"}
-        for player in PLAYERS:
+        for player in self.players:
             if player not in pressed:
                 found.append(f"{player} pressed nothing")
             elif player not in self.proven:
@@ -268,7 +268,7 @@ class Monitor:
 
 def check_containers(report, say):
     """Compare what is inside each container with what the broker gave it."""
-    for player in PLAYERS:
+    for player in report.players:
         for _ in range(3):  # a pad may come or go between the two looks
             inside, given = seen_inside(player), given_to(player)
             if inside is None or inside == given:
@@ -283,23 +283,30 @@ def check_containers(report, say):
             say(f"  ✓ {player}'s container sees only its own {len(given)} device files")
 
 
-def session_active():
+def playing():
+    """The players that have a controller, or None without a session."""
     broker = BrokerClient()
     try:
-        return broker.ask("status")["active"]
+        status = broker.ask("status")
     finally:
         broker.close()
+    if not status["active"]:
+        return None
+    return [player for player, details in status["players"].items() if details["joined"]]
 
 
 def watch(say):
-    if not session_active():
+    players = playing()
+    if players is None:
         raise Problem("no session is running. Start splitsteam play first, "
                       "then run this in a second terminal")
-    report = Report(say)
+    if not players:
+        raise Problem("nobody is playing yet. Choose Start on the join screen first")
+    report = Report(say, players)
     monitor = Monitor(report, say)
     say("🔎 Checking the containers")
     check_containers(report, say)
-    say("\n🎮 Press buttons, one player at a time. The other controller stays still.\n"
+    say("\n🎮 Press buttons, one player at a time. The other controllers stay still.\n"
         "   Ctrl+C shows the result. So does ending the session.\n")
     try:
         next_scan = 0
