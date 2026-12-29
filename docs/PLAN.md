@@ -351,7 +351,7 @@ controllers.
 ### Phase 4: comfort
 
 - Share games that are on another drive than the players' data. Sharing within
-  one Btrfs file system, with reflinks, came in 0.1.2. Layers replaced that in 0.3.
+  one Btrfs file system, with reflinks, came in 0.1.2. Layers replaced that later.
 - HDR, and the banding that was seen on an HDR OLED TV in 0.1.1.
 - Remember players and preferred controllers.
 - Better `doctor` output and a README with screenshots.
