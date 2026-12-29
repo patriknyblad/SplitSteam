@@ -37,7 +37,7 @@ case "$1 $2" in
             [ ! -e "/proc/$$/fd/$fd" ] || echo "$fd" >> "$LEFTOVER"
         done
         echo "$3" >> "$IMAGES" ;;
-    "run --rm") [ -z "$FAIL_RUN" ] || exit 125 ;;
+    "run --rm") [ -z "$FAIL_RUN" ] || { echo "$FAIL_RUN"; exit 125; } ;;
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
@@ -456,6 +456,8 @@ class InstallerTest(unittest.TestCase):
                          f"podman run .*--userns {ids} .*{digest('0.3.0')}")
         self.publish("0.4.0")
         self.assertIn("doesn't start", self.run_script("--yes", status=1, FAIL_RUN="1"))
+        self.assertIn("Not enough disk space", self.run_script(
+            "--yes", status=1, FAIL_RUN="Error: write /x: no space left on device"))
         self.assertEqual(self.installed(), "0.3.0")
 
     def test_steamos(self):

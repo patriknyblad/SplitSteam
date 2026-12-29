@@ -5,7 +5,7 @@ about what the player notices.
 
 ## 0.1.9
 
-- Works on SteamOS, so also on a Steam Deck, with two external controllers
+- Experimental: can be installed on SteamOS, for a Steam Deck with two external controllers
 - The first start after installing or updating is no longer slow
 
 ## 0.1.8

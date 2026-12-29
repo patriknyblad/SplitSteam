@@ -10,7 +10,8 @@ has their own Steam account, their own games and saves, and their own controller
 
 ## You need
 
-- Bazzite with KDE, on an x86_64 PC with AMD graphics
+- Bazzite with KDE, on an x86_64 PC with AMD graphics. SteamOS on a Steam Deck is
+  experimental: it installs, but nobody has played on it yet
 - Two controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
   don't work yet.
 - Two Steam accounts. To play the same game together, both must own it.

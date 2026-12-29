@@ -453,6 +453,16 @@ settle_release() {
     STAGED=""
 }
 
+# image_failed WHAT_FAILED WHAT_TO_TRY
+image_failed() {
+    local what=$1 try=$2
+    if grep -qi "no space left" <<< "$(tail -n 5 "$LOG")"; then
+        what="Not enough disk space for the player image."
+        try="free some space first. $(size "$(free_bytes)") is free now"
+    fi
+    die "$what" "Nothing was switched, so any previous version still works." "$try"
+}
+
 pull_image() {
     if (( ! FORCE )) && have_image "$IMAGE"; then
         prepare_image
@@ -463,8 +473,7 @@ pull_image() {
     (( FANCY )) || note "Downloading the player image, $(size "$DOWNLOAD_SIZE")"
     spin "Downloading the player image, $(size "$DOWNLOAD_SIZE").$coffee" \
         podman pull --quiet "$IMAGE" ||
-        die "The player image could not be downloaded." \
-            "Nothing was switched, so any previous version still works." "again in a moment"
+        image_failed "The player image could not be downloaded." "again in a moment"
     ok "Player image downloaded"
     prepare_image
 }
@@ -477,8 +486,7 @@ prepare_image() {
     spin "Preparing the player image. This can take a few minutes." \
         podman run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
         --security-opt label=disable --entrypoint /bin/true "$IMAGE" ||
-        die "The player image doesn't start." \
-            "Nothing was switched, so any previous version still works." "again, or read the log"
+        image_failed "The player image doesn't start." "again, or read the log"
     ok "Player image is ready"
 }
 
