@@ -198,4 +198,9 @@ tested. To check a change to the code, run `make -j4 check`.
 
 ## License
 
-[GPL-3.0](LICENSE). Not affiliated with Valve. Steam is a trademark of Valve Corporation.
+[GPL-3.0](LICENSE): use it, change it and share it, as long as what you share stays just as open.
+
+If you publish your own version, please give it another name and icon, so that nobody mixes it up
+with this one.
+
+Not affiliated with Valve. Steam is a trademark of Valve Corporation.
