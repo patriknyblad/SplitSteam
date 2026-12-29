@@ -61,18 +61,26 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 |---|---|---|---|
 | 31 | Start it from Steam on the desktop | Both players can join. The Guide button only opens the player's own menu | Pass, 2026-12-28, 0.1.3 |
 | 32 | Start it in Game Mode, and press a button on controller 1, then on 2 | A black screen, then both players side by side, filling the screen | Fail, 2026-12-28, 0.1.3: it quits at once, because it needed the desktop. Pass, 2026-12-28, 0.1.4 |
-| 33 | Move around as each player in Game Mode, and press the Guide button | Only that player's half reacts, and nothing behind it | |
-| 34 | Choose "Shut down" for both players | Back in Game Mode, and it reacts to the controllers | |
-| 35 | Start it again, and choose "Exit game" in Game Mode, with a keyboard or a controller that no player uses | Both players close, and `podman ps` is empty | |
+| 33 | Move around as each player in Game Mode, and press the Guide button | Only that player's half reacts, and nothing behind it | Pass, 2026-12-29 |
+| 34 | Choose "Shut down" for both players | Back in Game Mode, and it reacts to the controllers | Pass, 2026-12-29 |
+| 35 | Start it again, and choose "Exit game" in Game Mode, with a keyboard or a controller that no player uses | Both players close, and `podman ps` is empty | Pass, 2026-12-29 |
 | 36 | Start it from Big Picture on the desktop | Both players side by side, on top of Big Picture | Pass, 2026-12-28, 0.1.3 |
 | 37 | There, press the Guide button on each controller | Only that player's menu opens | Fail, 2026-12-28, 0.1.3: the PC's Steam menu covers the players, and only Alt+Tab brings them back. Repeat with 0.1.4. Pass, 2026-12-28, 0.1.4 |
 | 38 | There, choose "Shut down" for the player who pressed something last | The other player keeps the screen | Fail, 2026-12-28, 0.1.3: Big Picture gets the focus. Repeat with 0.1.4. Pass, 2026-12-28, 0.1.4 |
 | 39 | From 0.1.4: then "Shut down" for the other player | Big Picture is back, and reacts to both controllers within a few seconds | Fail, 2026-12-28, 0.1.4: the PC's Steam ignores the controllers until they reconnect. Letting go of them in the driver and picking them up again helped, and 0.1.5 does that. Repeat with 0.1.5 |
 | 40 | From 0.1.4: turn a controller off and on while playing | It still only controls its own player, and the PC's Steam ignores it | Pass, 2026-12-28, 0.1.4 |
 
+### Adding it to Steam
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
 | 41 | From 0.1.6: remove splitsteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
 | 42 | Run `splitsteam add-to-steam` again | "Already in your Steam library", and no second entry | |
 
+### The join screen
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
 | 43 | From 0.1.7: start splitsteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | |
 | 44 | Use only a controller: D-pad and left stick to change the layout, then go to Start | The background shows the layout. Both players can do this, and Steam on the PC doesn't react | |
 | 45 | Press B (○) on one controller, then any button | They leave, and join again after about a second | |
@@ -80,6 +88,10 @@ Add splitsteam to Steam with the launch option `play`, and turn Steam Input off 
 | 47 | Start it again, join with one controller, and choose Exit | Back in Steam within a few seconds, and it reacts to the controllers | |
 | 48 | The same as 43 to 47 in Game Mode | The same | |
 
+### Updating from the join screen
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
 | 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | |
 | 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | |
 | 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | |
@@ -190,5 +202,5 @@ These delete all players on the PC. Do them last, or before a fresh start.
 | 92 | Run the one-liner while splitsteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | |
 | 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "splitsteam is uninstalled", without "Still there" | |
 | 94 | Open Steam | splitsteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
-| 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system | grep splitsteam` | No file is found, and nothing named splitsteam is listed | |
+| 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system \| grep splitsteam` | No file is found, and nothing named splitsteam is listed | |
 | 96 | Compare `df -h ~` with before | The space of the players and the image is back. On Btrfs, that can take a minute | |
