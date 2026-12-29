@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import games, layers, lobby, paths, shortcuts, tiling, update
+from . import cleaner, games, layers, lobby, paths, shortcuts, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -304,7 +304,8 @@ def choose(broker, image, choices, screen, updater, say):
     try:
         window.wait_until_ready()
         room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available())
-        action = lobby.run(broker, window, room, updater, say)
+        action = lobby.run(broker, window, room, updater,
+                           cleaner.Cleaner(room.player_name), say)
     except BaseException:
         window.close()
         raise

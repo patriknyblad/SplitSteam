@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, inputs, lobby, paths, tiling, update  # noqa: E402
+from splitsteam import cleaner, client, inputs, lobby, paths, tiling, update  # noqa: E402
 
 DUALSENSE = "DualSense Wireless Controller"
 XBOX = "Xbox Wireless Controller"
@@ -211,6 +211,8 @@ class LobbyTests(unittest.TestCase):
         self.press(1, "up")
         self.assertEqual(self.room.focus, "screens")
         self.press(1, "up", "up")
+        self.assertEqual(self.press(1, "ok"), "storage")
+        self.press(1, "left", "right", "right")
         self.assertEqual(self.press(1, "ok"), "update")
         self.press(1, *["down"] * 9)
         self.assertEqual(self.room.focus, "start")
@@ -348,6 +350,13 @@ class RunTests(unittest.TestCase):
         self.window = FakeWindow()
         self.addCleanup(self.window.close)
         self.room = lobby.Lobby(lobby.Choices())
+        patch = mock.patch.object(cleaner.storage, "image_size", return_value=None)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.cleaner = cleaner.Cleaner(self.room.player_name, lambda: [])
+        patch = mock.patch.object(cleaner.storage, "worker_command", return_value=["echo", '{"done": true}'])
+        patch.start()
+        self.addCleanup(patch.stop)
         self.pads = {}
         self.addCleanup(lambda: [os.close(fd) for fd in self.pads.values()])
 
@@ -357,7 +366,8 @@ class RunTests(unittest.TestCase):
         def run():
             try:
                 result.set_result(lobby.run(self.broker, self.window, self.room,
-                                            update.Updater(), lambda text: None))
+                                            update.Updater(), self.cleaner,
+                                            lambda text: None))
             except Exception as error:
                 result.set_exception(error)
 
@@ -421,6 +431,24 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(lobby.NoWindow):
             finish()
 
+    def test_the_storage_pages(self):
+        with mock.patch.object(lobby, "CALM_SECONDS", 0):
+            finish = self.start()
+            self.expect("listen", on=True)
+            self.join(1, DUALSENSE)
+            self.join(2, XBOX)
+            self.wait(lambda state: len(state["screens"][1]["pads"]) == 1)
+            os.write(self.window.writer, b"storage\n")
+            self.wait(lambda state: state["dialog"] and "no players" in state["dialog"]["text"])
+            self.press(2, B)  # only the first controller chooses
+            self.press(2, 0x137)
+            os.write(self.window.writer, b"start\nback\n")  # Start is hidden behind it
+            self.wait(lambda state: not state["dialog"])
+            self.assertEqual(len(self.window.states[-1]["screens"][1]["pads"]), 1)
+            self.assertTrue(self.cleaner.name("p2").startswith("New player"))
+            os.write(self.window.writer, b"exit\n")
+            self.assertEqual(finish(), "exit")
+
     def test_leave_and_join_again(self):
         with mock.patch.object(lobby, "CALM_SECONDS", 0):
             finish = self.start()
@@ -459,7 +487,7 @@ class RunTests(unittest.TestCase):
                 broker.sock, broker.buffer, broker.events = ours, b"", []
                 theirs.sendall(b'{"ok": true}\n')
                 thread = threading.Thread(target=lambda: result.append(lobby.run(
-                    broker, window, room, updater, lambda text: None)), daemon=True)
+                    broker, window, room, updater, cleaner.Cleaner(), lambda text: None)), daemon=True)
                 thread.start()
                 self.window = window
                 os.write(window.writer, b"update\n")

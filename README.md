@@ -93,9 +93,32 @@ the PC. The other screens stay as they are. When all have shut down, splitsteam 
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
+| `splitsteam storage` | show what takes space, and delete it |
 | `splitsteam add-to-steam` | add it to your Steam library |
 | `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |
+
+## Storage
+
+"Storage" on the join screen shows what each player takes, and what you can delete.
+`splitsteam storage` does the same in a terminal.
+
+| What | Once, or for each player? |
+|---|---|
+| splitsteam: Linux, Gamescope and graphics drivers | Once for everyone |
+| The Steam program | For each player |
+| Games that a player downloads | For each player, at full size |
+| Games installed on the PC | Shared, see below |
+| Logins, saves, settings, and Proton's data for each game | For each player |
+
+If deleting something frees less than its size, the rest is shared with the PC. Each of
+these does one thing, for one player, and asks first:
+
+- **Remove games** deletes one game from that player. If the PC has it too, the player
+  gets it again the next time.
+- **Clear caches** deletes what Steam makes again by itself. Nothing else is lost.
+- **Delete player** deletes everything of that player, with the login and all saves that
+  aren't in Steam Cloud.
 
 ## Your installed games
 

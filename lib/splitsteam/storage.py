@@ -1,0 +1,290 @@
+"""What the players' files take on the disk, and deleting them.
+
+The work is done by another process, worker(), because a player's layers have files
+that only Podman's user namespace may read. It takes a player and the ID of something that
+it finds there itself, and never a path. No player may be running.
+"""
+import array
+import errno
+import fcntl
+import json
+import os
+import shutil
+import stat
+import struct
+import subprocess
+import sys
+import uuid
+from pathlib import Path
+
+from . import games, paths
+
+TRASH = ".splitsteam-deleted"  # in the folder with the players
+SHARED_GAMES = "shared-games"
+# Steam and the graphics drivers make these again.
+CACHES = (".cache", *(f"{games.STEAM}/{name}" for name in (
+    "appcache/httpcache", "steamapps/shadercache", "steamapps/downloading", "steamapps/temp",
+    "steamapps/workshop/downloads", "steamapps/workshop/temp", "steamapps/.splitsteam-copy")))
+NOT_CLIENT = {"steamapps", "userdata", "config"}  # in Steam's folder
+
+# From linux/fs.h and linux/fiemap.h
+FIEMAP = 0xC020660B
+FIEMAP_LAST, FIEMAP_SHARED = 0x1, 0x2000
+HEADER, EXTENT, EXTENTS = struct.Struct("=QQLLLL"), struct.Struct("=QQQ16xL12x"), 128
+
+
+class Gone(Exception):
+    """It isn't there, or isn't what it should be."""
+
+
+def shared_bytes(path):
+    """How much of a file is also used by another file. None if the drive can't tell."""
+    try:
+        with open(path, "rb", opener=lambda name, flags: os.open(
+                name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)) as file:
+            total, start = 0, 0
+            while True:
+                buffer = array.array("B", HEADER.pack(start, (1 << 64) - 1 - start, 0, 0,
+                                                      EXTENTS, 0) + bytes(EXTENT.size * EXTENTS))
+                fcntl.ioctl(file, FIEMAP, buffer)
+                found = HEADER.unpack_from(buffer)[3]
+                flags = FIEMAP_LAST
+                for number in range(found):
+                    logical, _, length, flags = EXTENT.unpack_from(
+                        buffer, HEADER.size + number * EXTENT.size)
+                    total += length if flags & FIEMAP_SHARED else 0
+                    start = logical + length
+                if flags & FIEMAP_LAST:
+                    return total
+    except OSError as error:
+        return None if error.errno in (errno.EOPNOTSUPP, errno.ENOTTY, errno.EINVAL) else 0
+
+
+class Size:
+    """Adds up files. A file with several names counts once."""
+
+    def __init__(self):
+        self.seen = set()
+        self.tell_shared = True
+
+    def of(self, *roots, look=False):
+        """Return (all, shared). look: find out what is shared, which takes longer."""
+        total = shared = 0
+        waiting = list(roots)
+        while waiting:
+            path = waiting.pop()
+            try:
+                info = os.lstat(path)
+                if stat.S_ISDIR(info.st_mode):
+                    waiting += [entry.path for entry in os.scandir(path)]
+            except OSError:
+                continue
+            if (info.st_dev, info.st_ino) in self.seen:
+                continue
+            self.seen.add((info.st_dev, info.st_ino))
+            used = info.st_blocks * 512
+            total += used
+            if look and self.tell_shared and used and stat.S_ISREG(info.st_mode):
+                found = shared_bytes(path)
+                self.tell_shared = found is not None
+                shared += min(used, found or 0)
+        return total, shared
+
+
+class Player:
+    """One player's files. Everything here is checked, because the player could have
+    replaced a folder with a link to the PC's own files."""
+
+    def __init__(self, data, name):
+        if name not in paths.PLAYERS:
+            raise Gone(f"there is no player {name}")
+        self.data, self.name = data, name
+        self.folder = data / name
+        self.home = self.folder / "home"
+        self.layers = data / "layers" / name
+        self.steamapps = self.home / games.STEAM / "steamapps"
+
+    def ours(self, path):
+        """The path, if it's really there and in this player's folders."""
+        try:
+            parent = path.parent.resolve(strict=True)
+            path.lstat()
+        except OSError:
+            return None
+        inside = (self.data.resolve() / part for part in (self.name, f"layers/{self.name}"))
+        real = parent / path.name
+        return path if any(real == top or top in real.parents for top in inside) else None
+
+    def only(self, wanted):
+        return [path for path in wanted if self.ours(path) and not path.is_symlink()]
+
+    def children(self, folder):
+        try:
+            return sorted(folder.iterdir()) if self.only([folder]) else []
+        except OSError:
+            return []
+
+    def games(self):
+        """ID -> (name, its files). Also folders that Steam doesn't know about."""
+        found, folders = {}, set()
+        for manifest in self.children(self.steamapps):
+            app = manifest.name.removeprefix("appmanifest_").removesuffix(".acf")
+            if not app.isdigit() or manifest.name != f"appmanifest_{app}.acf":
+                continue
+            state = games.read_vdf(manifest, "appstate")
+            folder = str(state.get("installdir", ""))
+            if folder in ("", ".", "..") or "/" in folder:
+                folder = ""
+            folders.add(folder)
+            workshop = self.steamapps / "workshop"
+            # The manifest is first: without it, Steam doesn't expect the rest.
+            found[app] = str(state.get("name") or folder or app), [
+                manifest, *([self.steamapps / "common" / folder] if folder else []),
+                workshop / f"appworkshop_{app}.acf", workshop / "content" / app]
+        for folder in self.children(self.steamapps / "common"):
+            if folder.name not in folders:
+                found[f"folder {folder.name}"] = folder.name, [folder]
+        return found
+
+    def caches(self):
+        return [self.home / name for name in CACHES]
+
+    def scan(self):
+        """What takes how much. "back" is what deleting the player really frees."""
+        size = Size()
+        listed = []
+        for number, (name, files) in self.games().items():
+            total, shared = size.of(*self.only(files), look=True)
+            listed.append({"id": number, "name": name, "size": total, "back": total - shared})
+        listed.sort(key=lambda game: (-game["size"], game["name"]))
+        parts = {
+            "caches": size.of(*self.only(self.caches()))[0],
+            "client": size.of(*(path for path in self.children(self.home / games.STEAM)
+                                if path.name not in NOT_CLIENT))[0],
+            "data": size.of(*self.only([self.steamapps / "compatdata"]))[0],
+            "changes": size.of(*self.only([self.layers]))[0],
+            "rest": size.of(*self.only([self.folder]))[0]}
+        together = sum(parts.values())
+        return {"player": self.name, "games": listed, "parts": parts,
+                "size": together + sum(game["size"] for game in listed),
+                "back": together + sum(game["back"] for game in listed)}
+
+    def delete(self, what):
+        """what: "player", "caches", or "game" and its ID."""
+        kind, _, number = what.partition(" ")
+        if what == "player":
+            targets = [self.folder, self.layers]
+        elif what == "caches":
+            targets = self.caches()
+        elif kind == "game" and number in self.games():
+            targets = self.games()[number][1]
+        else:
+            raise Gone(f"{self.name} doesn't have that: {number or kind}")
+        if kind == "game":
+            self.forget(number)
+        trash = self.data / TRASH
+        trash.mkdir(exist_ok=True)
+        for path in targets:
+            if self.ours(path):
+                # At once, so that nothing is ever left half deleted.
+                try:
+                    path.rename(trash / uuid.uuid4().hex)
+                except OSError as error:
+                    if error.errno not in (errno.EXDEV, errno.EBUSY):
+                        raise
+                    remove(path)
+        empty_trash(self.data)
+
+    def forget(self, app):
+        """Let the player get the PC's copy of a game again."""
+        record = self.folder / SHARED_GAMES
+        if self.only([record]):
+            given = record.read_text().split()
+            if app in given:
+                record.write_text("".join(f"{each}\n" for each in given if each != app))
+
+
+def remove(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def empty_trash(data):
+    trash = data / TRASH
+    if trash.is_dir() and not trash.is_symlink():
+        shutil.rmtree(trash)
+
+
+def worker(data, words):
+    """The other process: scan [PLAYER], or delete PLAYER WHAT. Prints lines of JSON."""
+    command, *words = words
+    try:
+        if command == "delete":
+            Player(data, words[0]).delete(words[1])
+            words = words[:1]
+        else:
+            empty_trash(data)  # left over if we were stopped
+        for name in words or paths.PLAYERS:
+            if (data / name).is_dir():
+                print(json.dumps(Player(data, name).scan()), flush=True)
+        print(json.dumps({"done": True}), flush=True)
+    except (Gone, OSError) as error:
+        print(json.dumps({"error": str(error)}), flush=True)
+
+
+def worker_command(*words):
+    program = ("import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); "
+               "from splitsteam import storage; "
+               "storage.worker(storage.Path(sys.argv[2]), sys.argv[3:])")
+    return [*paths.podman_command(), "unshare", sys.executable, "-I", "-c", program,
+            str(paths.RELEASE / "lib"), str(paths.PLAYER_DATA.resolve()), *words]
+
+
+def read_answers(output):
+    """Return ({player: what scan() found}, finished, error) from the worker's output."""
+    players, finished, error = {}, False, None
+    for line in output.decode(errors="replace").splitlines():
+        try:
+            answer = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(answer, dict):
+            continue
+        finished |= bool(answer.get("done"))
+        error = answer.get("error", error)
+        if "player" in answer:
+            players[answer["player"]] = answer
+    return players, finished, error
+
+
+def text(number):
+    """123400000 -> "123.4 MB", as the installer writes sizes."""
+    for unit in ("B", "kB", "MB", "GB", "TB"):
+        if number < 1000 or unit == "TB":
+            return f"{number:.0f} {unit}" if unit in ("B", "kB") else f"{number:.1f} {unit}"
+        number /= 1000
+    return ""
+
+
+def image_size():
+    """The player image, which is there once for everyone. None if we can't tell."""
+    try:
+        done = subprocess.run([*paths.podman_command(), "image", "inspect", "--format",
+                               "{{.Size}}", paths.image()], check=False, timeout=10,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        return int(done.stdout)
+    except (OSError, ValueError, paths.Problem, subprocess.TimeoutExpired):
+        return None
+
+
+def free():
+    """Bytes available where the players are, or None."""
+    folder = paths.PLAYER_DATA
+    while not folder.exists() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        return shutil.disk_usage(folder).free
+    except OSError:
+        return None

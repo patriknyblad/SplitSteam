@@ -30,8 +30,11 @@ are in `docs/TESTING.md`.
   `rpm-ostree install` silently.
 - Only the broker runs as root. Keep it small, and never let root execute a
   file that the user can write to.
-- Never change, move or delete what is in `players/`. It holds saves and installed
-  games. `games.py` may add games there, but never replaces anything.
+- `players/` holds saves and installed games. Only delete there what the user chose on the
+  storage pages (`storage.py`), after saying what is lost. Each choice does one thing.
+  `games.py` may add games there, but never replaces anything.
+- `storage.py` deletes by name, never by a path it was given, and never follows a link out
+  of a player's folder.
 - Never let two Steam clients write to one library. Share games as reflinks.
 - The PC's own files are only ever shown to players in layers (`layers.py`), so they
   can't change. Whatever is private is covered. Nothing there knows about one emulator.

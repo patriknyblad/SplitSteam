@@ -203,11 +203,16 @@ class Lobby:
         """From top to bottom. The last one is Start and Exit."""
         grid = ["grid"] if len(self.choices.options) > 1 else []
         size = ["size"] if self.choices.spare else []
-        return ["update", "screens", "players", *grid, *size, "shape",
+        return ["storage", "screens", "players", *grid, *size, "shape",
                 "start" if self.ready else "exit"]
 
     def move(self, direction):
         rows = self.rows()
+        if self.focus in ("storage", "update"):  # next to each other
+            if direction in ("left", "right"):
+                self.focus = "update" if direction == "right" else "storage"
+                return
+            self.focus = "storage"
         if direction in ("up", "down"):
             row = rows.index(self.focus) if self.focus in rows else len(rows) - 1
             row += 1 if direction == "down" else -1
@@ -235,7 +240,7 @@ class Lobby:
     def press(self, button, now, number=None):
         """Handle a button, or a key without a controller.
 
-        Returns "start", "exit", "update" or "leave" if that has to happen now.
+        Returns "start", "exit", "update", "storage" or "leave" if that has to happen now.
         """
         if number is not None:
             self.pads[number].flash_until = now + FLASH_SECONDS
@@ -265,7 +270,7 @@ class Lobby:
     def click(self, word):
         """Handle a button in the window. Returns what press returns."""
         name, _, number = word.partition(" ")
-        if name in ("exit", "update") or name == "start" and self.ready:
+        if name in ("exit", "update", "storage") or name == "start" and self.ready:
             return name
         if name in ("fewer", "more"):
             self.set_screens(self.choices.screens + (1 if name == "more" else -1))
@@ -470,14 +475,14 @@ class Window:
         self.process.stdout.close()
 
 
-def run(broker, window, lobby, updater, say):
+def run(broker, window, lobby, updater, cleaner, say):
     """Let everyone join and choose. Return "start", "exit" or "restart"."""
     pads = Pads()
     gone = False    # an update replaces the broker
 
     def show():
         window.show({**lobby.state(time.monotonic()), "update": updater.label,
-                     "dialog": updater.dialog()})
+                     "dialog": updater.dialog() or cleaner.dialog()})
 
     def events():
         nonlocal gone
@@ -492,9 +497,10 @@ def run(broker, window, lobby, updater, say):
     def act(word, number=None):
         """Do what a press asks for. Return how to continue, or None to stay here."""
         now = time.monotonic()
-        if updater.dialog():
+        page = next((each for each in (updater, cleaner) if each.dialog()), None)
+        if page:
             if number is None or (number == lobby.leader and now >= lobby.calm_until):
-                updater.press(word)
+                page.press(word)
             return None
         action = (lobby.press(word, now, number) if number or word in MOVES | {"ok", "back"}
                   else lobby.click(word))
@@ -505,6 +511,8 @@ def run(broker, window, lobby, updater, say):
             broker.ask("release", pad=number)
         elif action == "update":
             updater.check()
+        elif action == "storage":
+            cleaner.open()
         else:
             return action
         return None
@@ -515,7 +523,7 @@ def run(broker, window, lobby, updater, say):
             pads.scan()
             show()
             select.select([*([] if gone else [broker.sock]), window, *pads.open.values(),
-                           *updater.files()], [], [], 0 if broker.events else inputs.SCAN_SECONDS)
+                           *updater.files(), *cleaner.files()], [], [], 0 if broker.events else inputs.SCAN_SECONDS)
             for event in events():
                 if event["event"] == "joined":
                     lobby.joined(event["pad"], event["name"], time.monotonic())
@@ -523,6 +531,9 @@ def run(broker, window, lobby, updater, say):
                 elif event.get("kind") == "physical":
                     lobby.connection(event["pad"], event["event"] == "connected")
             updater.step()
+            cleaner.step()
+            if cleaner.changed:
+                cleaner.changed, lobby.names = False, steam_names()
             if gone and not updater.working and updater.restart is None:
                 updater.restart = updater.text  # it failed, and we need the new broker
             if updater.restart is not None:
@@ -544,6 +555,7 @@ def run(broker, window, lobby, updater, say):
     finally:
         pads.close()
         updater.close()
+        cleaner.close()
 
 
 def hand_over(broker, lobby):
