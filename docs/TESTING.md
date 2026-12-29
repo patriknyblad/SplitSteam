@@ -203,6 +203,7 @@ These delete all players on the PC. Do them last, or before a fresh start.
 | 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "SplitSteam is uninstalled", without "Still there" | |
 | 94 | Open Steam | SplitSteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
 | 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system \| grep splitsteam` | No file is found, and nothing named SplitSteam is listed | |
+| 95b | Run the one-liner again, now that nothing is installed | A menu with Install, Uninstall and Exit. Exit changes nothing | |
 | 96 | Compare `df -h ~` with before | The space of the players and the image is back. On Btrfs, that can take a minute | |
 
 ## Name and pictures

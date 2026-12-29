@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- The installer always offers to uninstall, also after an install that failed halfway
+- Uninstalling also removes what such an install left behind
+
 ## 0.5.0
 
 - SplitSteam has an icon, and its own pictures in your Steam library. Pictures that you chose stay

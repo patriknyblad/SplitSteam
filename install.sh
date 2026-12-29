@@ -18,6 +18,7 @@ if [[ ${HOME:-} != /?*/?* || ! -d $HOME ]]; then
 fi
 
 REPO_URL=https://github.com/patriknyblad/splitsteam
+IMAGE_NAME=ghcr.io/patriknyblad/splitsteam
 # For the tests only: a local release server, and a fake system to install to.
 BASE_URL=${SPLITSTEAM_BASE_URL:-$REPO_URL}
 ROOT=${SPLITSTEAM_TEST_ROOT:-}
@@ -381,6 +382,7 @@ test_storage() {
             "another drive. Steam can format an SD card, which erases it"
     fi
     : > "$STORAGE/$STORAGE_MARKER"
+    printf '%s\n' "$STORAGE" >> "$STATE/drives"  # for uninstalling, if this install fails
 }
 
 # Part of switching versions: everything that can fail has already worked.
@@ -406,6 +408,21 @@ clean_old_storage() {
     remove_storage
     use_storage "$now"
     OLD_STORAGE=$now
+}
+
+# Drives that were chosen for an install that failed. Players are never on those.
+remove_tried_drives() {
+    local drive
+    [[ -e $STATE/drives ]] || return 0
+    while IFS= read -r drive; do
+        [[ $drive != "$STORAGE" && $drive == */splitsteam && -e $drive/$STORAGE_MARKER ]] || continue
+        if [[ -d $drive/players ]]; then
+            LEFT+=("Players on another drive: $drive")
+            continue
+        fi
+        STORAGE=$drive remove_storage < /dev/null  # it must not read our list
+        [[ ! -e $drive ]] || LEFT+=("Files that aren't ours: $drive")
+    done < "$STATE/drives"
 }
 
 # Removes only what is ours, and leaves the players' data.
@@ -547,14 +564,16 @@ choose_what_to_do() {
         show_notes
     fi
     (( TTY && ! YES )) || return 0
-    [[ -n $CURRENT ]] || leftovers || return 0  # show_plan asks
 
-    [[ -n $CURRENT ]] || note "Something from an earlier SplitSteam is still here."
+    # Also on a clean PC: an install that failed can leave things that we don't see.
+    [[ -n $CURRENT ]] || ! leftovers || note "Something from an earlier SplitSteam is still here."
     # Each is "action:what it says".
     if [[ -z $NEW ]]; then
         warn "Can't look for new versions. Check your connection."
-    elif [[ -z $CURRENT ]]; then
+    elif [[ -z $CURRENT ]] && leftovers; then
         menu+=("install:Install, and keep what is there")
+    elif [[ -z $CURRENT ]]; then
+        menu+=("install:Install")
     elif [[ $CURRENT == "$NEW" ]]; then
         menu+=("repair:Repair: fix whatever is missing or changed"
             "reinstall:Reinstall: do every step again")
@@ -563,7 +582,12 @@ choose_what_to_do() {
     fi
     [[ -z $PREVIOUS || $PREVIOUS == "$CURRENT" || $PREVIOUS == "$NEW" ]] ||
         menu+=("rollback:Go back to $PREVIOUS, the version from before")
-    menu+=("uninstall:Uninstall: remove everything, also the players and their games" "exit:Exit")
+    if [[ -n $CURRENT ]] || leftovers; then
+        menu+=("uninstall:Uninstall: remove everything, also the players and their games")
+    else
+        menu+=("uninstall:Uninstall: remove what an earlier try may have left")
+    fi
+    menu+=("exit:Exit")
     # Enter never deletes anything, and only changes something if there is news.
     [[ -n $NEW && $CURRENT != "$NEW" ]] || best=${#menu[@]}
     say
@@ -1010,6 +1034,7 @@ uninstall() {
     uninstall_images
     uninstall_players
     remove_storage
+    remove_tried_drives
     [[ -z $STORAGE || ! -e $STORAGE ]] || LEFT+=("Files that aren't ours: $STORAGE")
     [[ -z $absent ]] || LEFT+=("What's on the other drive: $absent")
     [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
@@ -1081,6 +1106,11 @@ uninstall_images() {
         image=$(field "$file" image)
         ! valid_image "$image" || images+=("$image")
     done
+    # Also from an install that failed before its release was in place.
+    while read -r image; do
+        [[ $image != "$IMAGE_NAME"@* ]] || ! valid_image "$image" || images+=("$image")
+    done < <("${PODMAN[@]}" images --format '{{.Repository}}@{{.Digest}}' 2>> "$LOG" 9>&-)
+    mapfile -t images < <(printf '%s\n' "${images[@]}" | sort -u | sed '/^$/d')
     "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-p{1..8} >> "$LOG" 2>&1 9>&-
     "${PODMAN[@]}" network rm --force splitsteam >> "$LOG" 2>&1 9>&-
     if (( ${#images[@]} )) && ! "${PODMAN[@]}" rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
