@@ -1,6 +1,6 @@
-# splitsteam
+# SplitSteam
 
-splitsteam divides the screen of one Bazzite PC among one to eight players. You
+SplitSteam divides the screen of one Bazzite PC among one to eight players. You
 launch it from Steam like any other game. Each player has their own Steam
 client in Big Picture, in their own container, controlled only by the controllers
 that chose that screen. They can play different games, or the same game together
@@ -33,7 +33,7 @@ are in `docs/TESTING.md`.
 - `players/` holds saves and installed games. Only delete there what the user chose on the
   storage pages (`storage.py`), after saying what is lost. Each choice does one thing.
 - Uninstalling is the exception: it removes everything that we ever added, after the user
-  typed "uninstall". So whatever splitsteam writes somewhere new, `uninstall` must remove.
+  typed "uninstall". So whatever SplitSteam writes somewhere new, `uninstall` must remove.
 - `storage.py` deletes by name, never by a path it was given, and never follows a link out
   of a player's folder.
 - Never let two Steam clients write to one library. A player sees the PC's games in layers
@@ -103,12 +103,22 @@ are in `docs/TESTING.md`.
   calls GTK through ctypes, so it needs no extra package. It must always be usable
   with only a controller.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
-  session's lock, through `SPLITSTEAM_LOCK_FD`. Then splitsteam replaces itself.
+  session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,
   error, file, environment, command line, or anything sent to the window. The window
   only gets dots. The join screen's container has no log, because typed keys pass
   through its output.
 - KWin works in scaled units, and Gamescope's sizes are in real pixels.
+
+## Name and pictures
+
+- The product is called SplitSteam. Its tagline is "Split screen anything". The command, files, paths, containers and units are
+  `splitsteam`.
+- `art/draw.py` draws the icon and all pictures, and `art/render.js` makes PNG and JPEG files of
+  them. Never use Valve's logo, or something that looks like it.
+- `artwork.py` adds `art/steam` to the PC's Steam library, and remembers what it wrote. It never
+  replaces a picture that the user chose.
+- The README is the welcome. Details go in `docs/GUIDE.md`.
 
 ## Commands
 

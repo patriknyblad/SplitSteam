@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- SplitSteam has an icon, and its own pictures in your Steam library. Pictures that you chose stay
+
 ## 0.4.0
 
 - The installer always asks what to do: update, repair, reinstall, go back or uninstall
@@ -49,16 +51,16 @@ about what the player notices.
 
 ## 0.1.6
 
-- The installer asks to add splitsteam to your Steam library. Or run: splitsteam add-to-steam
+- The installer asks to add SplitSteam to your Steam library. Or run: splitsteam add-to-steam
 - Update without looking up the command: splitsteam update
 
 ## 0.1.5
 
-- Steam on this PC can use the controllers again when splitsteam exits, without reconnecting them
+- Steam on this PC can use the controllers again when SplitSteam exits, without reconnecting them
 
 ## 0.1.4
 
-- Works in Game Mode, when you add splitsteam to Steam yourself
+- Works in Game Mode, when you add SplitSteam to Steam yourself
 - Steam on this PC no longer reacts to the players' controllers, or the Guide button
 - When one player quits, the other one keeps the screen
 - See what happened when Steam started it: splitsteam logs play
@@ -66,7 +68,7 @@ about what the player notices.
 ## 0.1.3
 
 - "Shut down" and "Restart" in a player's Steam menu now close that player
-- When both players have shut down, splitsteam exits
+- When both players have shut down, SplitSteam exits
 - Steam no longer says that there is no internet connection, and can leave offline mode
 
 ## 0.1.2

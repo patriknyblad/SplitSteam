@@ -123,14 +123,14 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
 }
 {   // The join screen closes: the players come to the front, and not Steam.
     const [p1, p2, join] = [new Window(10), new Window(20), new Window(30)];
-    Object.assign(join, {caption: "splitsteam", fullScreen: true});
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const workspace = load("side-by-side", [p1, p2, join], [main]);
     workspace.windowRemoved(join);
     assert.strictEqual(workspace.activeWindow, p1);
 }
 {   // Three screens, the last one centred, with the join screen as a black backdrop.
     const [p1, p2, p3, join, steam] = [10, 20, 25, 40, 30].map(pid => new Window(pid));
-    Object.assign(join, {caption: "splitsteam", fullScreen: true});
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const windows = [p1, p2, p3, join, steam];
     const area = {name: "DP-1", geometry: {x: 0, y: 0, width: 400, height: 200}};
     const workspace = load("three-of-2x2", windows, [area], "DP-1", true);

@@ -31,7 +31,8 @@ mkdir -p "$output" "$work/$name"
 
 # What a user's machine needs. The image is pulled, so container/ is not here.
 tar -C "$source" --exclude=__pycache__ -cf - \
-    VERSION LICENSE README.md CHANGELOG.md install.sh bin lib broker kwin | tar -C "$work/$name" -xf -
+    VERSION LICENSE README.md CHANGELOG.md install.sh bin lib broker kwin \
+    art/steam | tar -C "$work/$name" -xf -
 chmod -R u=rwX,go=rX "$work/$name"
 
 {

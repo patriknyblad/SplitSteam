@@ -1,1 +1,1 @@
-"""The host side of splitsteam. Standard library only."""
+"""The host side of SplitSteam. Standard library only."""

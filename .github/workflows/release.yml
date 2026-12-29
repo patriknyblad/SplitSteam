@@ -49,4 +49,4 @@ jobs:
         run: |
           sed -n 's/^note=/- /p' dist/release.txt > notes.md
           gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
-            --title "splitsteam $(< VERSION)" --notes-file notes.md
+            --title "SplitSteam $(< VERSION)" --notes-file notes.md

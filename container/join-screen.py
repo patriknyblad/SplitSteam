@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""The join screen: shows what splitsteam tells it, and reports clicks and keys.
+"""The join screen: shows what SplitSteam tells it, and reports clicks and keys.
 
 It decides nothing itself. lib/splitsteam/lobby.py on the PC reads the controllers,
 and sends the whole state as one line of JSON each time something changes. We print
@@ -228,7 +228,7 @@ def interface(size, shape):
         label("waiting", "note"),
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
-        box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
+        box([label("title", text="SplitSteam", more='<property name="hexpand">1</property>'),
              button("storage", "", [label("", text="Storage")], size, middle),
              button("update", "", [label("", "update-text")], size, middle)],
             spacing=size // 2),
@@ -243,7 +243,7 @@ def interface(size, shape):
         more='<property name="valign">center</property><property name="vexpand">1</property>')
     page = page.replace('class="GtkBox"', 'class="GtkBox" id="page"', 1)
     return ('<interface><object class="GtkWindow" id="window">'
-            '<property name="title">splitsteam</property>'
+            '<property name="title">SplitSteam</property>'
             f'<property name="decorated">0</property>{box([page, dialog(size)], vertical=True)}'
             '</object></interface>')
 
@@ -350,7 +350,7 @@ def tell(word):
     try:
         print(word, flush=True)
     except OSError:
-        os._exit(0)  # splitsteam is gone
+        os._exit(0)  # SplitSteam is gone
 
 
 class Window:

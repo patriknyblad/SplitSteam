@@ -200,7 +200,7 @@ class Keyboard:
 class Updater:
     """Everything about updates. What it shows is either on a button or in a dialog.
 
-    Afterwards, `restart` is the notice for the splitsteam that must replace us.
+    Afterwards, `restart` is the notice for the SplitSteam that must replace us.
     """
 
     def __init__(self, lock=None, notice=None):
@@ -232,7 +232,7 @@ class Updater:
         """What to show over the join screen, or None."""
         if self.phase in ("idle", "checking"):
             return None
-        shown = {"title": "splitsteam", "text": self.text, "buttons": self.buttons(),
+        shown = {"title": "SplitSteam", "text": self.text, "buttons": self.buttons(),
                  "focus": self.focus, "field": "", "keys": [], "at": None}
         if self.phase == "offer":
             shown["title"] = f"Update available: {self.version} → {self.release['version']}"

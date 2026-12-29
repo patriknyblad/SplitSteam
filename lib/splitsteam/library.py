@@ -1,7 +1,7 @@
-"""Adds splitsteam to the PC's own Steam library.
+"""Adds SplitSteam to the PC's own Steam library.
 
 Steam does it itself: steamos-add-to-steam, which Bazzite has too, passes it a .desktop
-file. So we never write to Steam's files, and only read them to avoid a second entry.
+file. So we don't write to Steam's list, and only read it to avoid a second entry.
 """
 import subprocess
 import time
@@ -48,16 +48,18 @@ def desktop_file(home):
     command = str(home / ".local/bin/splitsteam")
     if " " in command:
         command = f'"{command}"'
-    return ("[Desktop Entry]\nType=Application\nName=splitsteam\n"
+    return ("[Desktop Entry]\nType=Application\nName=SplitSteam\n"
             "Comment=Many players. One screen.\n"
-            f"Exec={command} play\nTerminal=false\nCategories=Game;\n")
+            f"Exec={command} play\n"
+            f"Icon={paths.DATA}/current/art/steam/icon.png\n"
+            "Terminal=false\nCategories=Game;\n")
 
 
 def add(say):
-    """Ask Steam to add splitsteam, and wait until it has."""
+    """Ask Steam to add SplitSteam, and wait until it has."""
     steam = paths.HOME / games.STEAM
     if added(steam):
-        say("✅ splitsteam is already in your Steam library.")
+        say("✅ SplitSteam is already in your Steam library.")
         return
     # Without this, the tool would start Steam and wait until you quit it.
     if not running(paths.HOME):
@@ -74,7 +76,7 @@ def add(say):
         deadline = time.monotonic() + WAIT_SECONDS
         while not added(steam):
             if time.monotonic() > deadline:
-                raise Problem("Steam was asked to add splitsteam, but it isn't in its list "
+                raise Problem("Steam was asked to add SplitSteam, but it isn't in its list "
                               "yet.\nLook in your library before you try again, or add this "
                               "as a non-Steam game:\n"
                               f"{paths.HOME}/.local/bin/splitsteam   with launch option: play")
@@ -86,6 +88,6 @@ def add(say):
                       "again") from None
     finally:
         file.unlink(missing_ok=True)
-    say("✅ splitsteam is in your Steam library.")
+    say("✅ SplitSteam is in your Steam library.")
     say("   One thing to do yourself: open its Properties in Steam, and under Controller,")
     say("   disable Steam Input.")

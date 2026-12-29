@@ -4,7 +4,7 @@ Two Steam clients must never write to one library. So a player sees a game of th
 usual place in their own library, with a layer over it for whatever they change.
 
 Steam's record of a game, the manifest, has to fit the files that it sees. We lend a player
-the PC's manifest for one session, and take it back afterwards. Without splitsteam, their
+the PC's manifest for one session, and take it back afterwards. Without SplitSteam, their
 library only has their own games.
 """
 import contextlib

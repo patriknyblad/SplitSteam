@@ -107,7 +107,7 @@ def app_id(entry):
 
 
 def on_this_pc(home):
-    """The PC's non-Steam games, without splitsteam. Returns them and the folder they're in."""
+    """The PC's non-Steam games, without SplitSteam. Returns them and the folder they're in."""
     for folder in library.account_folders(home / games.STEAM):
         found = [entry for entry in read(folder / FILE)
                  if get(entry, "exe") and library.ENTRY.decode() not in get(entry, "exe")]
@@ -182,7 +182,7 @@ def write(file, entries):
 
 
 def remove_ours(steam):
-    """Take splitsteam out of the PC's own list. Steam must not be running."""
+    """Take SplitSteam out of the PC's own list. Steam must not be running."""
     for file in steam.glob(f"userdata/*/{FILE}"):
         entries = read(file)
         keep = [entry for entry in entries if not OURS.search(get(entry, "exe"))]

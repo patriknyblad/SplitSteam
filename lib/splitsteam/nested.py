@@ -3,7 +3,7 @@
 Game Mode shows one window per game, so it can't show several players at once. We
 start KWin as that one window, and it starts `splitsteam play` again inside:
 
-    Steam -> splitsteam (this file) -> kwin_wayland -> splitsteam -> containers
+    Steam -> SplitSteam (this file) -> kwin_wayland -> SplitSteam -> containers
 """
 import ctypes
 import os

@@ -681,7 +681,7 @@ class InstallerTest(unittest.TestCase):
 
     # --- Rollback and uninstall
 
-    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    @unittest.skipIf(os.geteuid() == 0, "SplitSteam refuses to run as root")
     def test_adds_itself_to_steam_once(self):
         (self.home / ".steam").mkdir()
         steam = subprocess.Popen(["python3", "-c", "open('/proc/self/comm', 'w').write('steam');"
@@ -708,14 +708,14 @@ class InstallerTest(unittest.TestCase):
         (self.home / ".local/state/splitsteam/not-in-steam").unlink()
         (self.home / ".steam/steam.pid").write_text(f"{steam.pid}\n")
         output = self.run_terminal(answers=[again, ("Steam library?", "")])
-        self.assertIn("splitsteam is in your Steam library", output)
+        self.assertIn("SplitSteam is in your Steam library", output)
         self.assertIn(f"Exec={self.home}/.local/bin/splitsteam play\n",
                       (account / "shortcuts.vdf").read_text())
         self.run_script("--yes")
         self.assertEqual(self.calls.read_text().splitlines().count("add"), 1)
         self.assertFalse((self.data / "splitsteam.desktop").exists())
 
-    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    @unittest.skipIf(os.geteuid() == 0, "SplitSteam refuses to run as root")
     def test_update_command(self):
         self.publish("0.2.0")
         self.run_script("--yes")
@@ -835,7 +835,7 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("sudo rpm-ostree uninstall podman", self.uninstall())
         self.assertNotIn("rpm-ostree", self.calls.read_text())
 
-    @unittest.skipIf(os.geteuid() == 0, "splitsteam refuses to run as root")
+    @unittest.skipIf(os.geteuid() == 0, "SplitSteam refuses to run as root")
     def test_uninstall_leaves_the_steam_library(self):
         def text(key, value):
             return b"\x01" + key + b"\0" + value + b"\0"
