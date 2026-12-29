@@ -88,6 +88,8 @@ are in `docs/TESTING.md`.
   `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
 - `tiling.arrange` decides where the tiles are, for KWin, Gamescope and the join screen's
   preview. If they leave a gap, the join screen stays behind them as a black backdrop.
+- The picture's shape is only a different `-w` and `-h` for Gamescope. The window stays as
+  large as the tile, and Gamescope makes the rest black.
 - KWin moves the focus before it reports a closed window. `tile.js` gives it to
   another player.
 - The join screen is `container/join-screen.py`, in the player image. It only draws:

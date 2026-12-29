@@ -17,6 +17,8 @@ from .paths import Problem
 GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3), (2, 2)),
          4: ((2, 2), (4, 1), (1, 4)), 5: ((3, 2), (2, 3)), 6: ((3, 2), (2, 3)),
          7: ((4, 2), (2, 4), (3, 3)), 8: ((4, 2), (2, 4), (3, 3))}
+# The shape of the picture in a tile. 21:9 screens are really 64:27, or close to it.
+SHAPES = {"Fill": None, "4:3": (4, 3), "16:9": (16, 9), "21:9": (64, 27)}
 OLD_NAMES = {"side-by-side": (2, 1), "top-bottom": (1, 2)}
 SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
 SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
@@ -108,6 +110,17 @@ def arrange(grid, count, larger=True):
         missing = max(0, (row + 1) * columns - count)
         places.append((2 * column + missing, row, 2, 1))
     return Tiles((2 * columns, rows), places)
+
+
+def fit(width, height, shape):
+    """The largest picture of this shape, in whole pixels that divide by two."""
+    if not shape:
+        return width, height
+    if width * shape[1] > height * shape[0]:
+        width = height * shape[0] // shape[1]
+    else:
+        height = width * shape[1] // shape[0]
+    return max(2, width // 2 * 2), max(2, height // 2 * 2)
 
 
 def parse_grid(name):

@@ -159,6 +159,17 @@ class SessionTests(unittest.TestCase):
         self.assertGreaterEqual(len(polls), 3)
 
 
+    def test_shape_of_the_picture(self):
+        """The window stays as large as the tile. Gamescope makes the rest black."""
+        screen, tiles = tiling.Screen("DP-1", 3840, 2160, 60), tiling.arrange((2, 1), 2)
+        for settings, seen in (({}, (1920, 1080)), ({"height": "720"}, (1280, 720)),
+                               ({"width": "100", "height": "9999"}, (1920, 1080)),
+                               ({"height": "much"}, (1920, 1080))):
+            with self.subTest(settings):
+                sizes = session.picture({**paths.DEFAULTS, **settings}, screen, tiles, 1, (16, 9))
+                self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"]), seen)
+                self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (1920, 2160))
+
     def test_the_join_screen_stays_behind_tiles_that_leave_a_gap(self):
         for grid, count in (((2, 1), 2), ((3, 2), 5)):
             with self.subTest(count=count), mock.patch.object(session, "REVEAL_SECONDS", 0):
