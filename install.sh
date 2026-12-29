@@ -398,7 +398,10 @@ clean_old_storage() {
     local now=$STORAGE
     [[ $now != "$OLD_STORAGE" ]] || return 0
     use_storage "$OLD_STORAGE"
-    uninstall_images
+    # Nothing is there after a first install.
+    if have_image "$IMAGE" || [[ -n $PREVIOUS ]]; then
+        uninstall_images
+    fi
     remove_storage
     use_storage "$now"
     OLD_STORAGE=$now

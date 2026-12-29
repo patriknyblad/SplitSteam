@@ -555,6 +555,7 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("/nowhere doesn't exist", output)
         self.assertEqual(os.readlink(self.data / "storage"),
                          str(self.home / "Big Files/splitsteam"))
+        self.assertNotIn("image removed", output)
         # An update doesn't ask again.
         self.publish("0.4.0")
         output = self.run_terminal(answers=[("Update now?", "y")])
