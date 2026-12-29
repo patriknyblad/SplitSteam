@@ -6,6 +6,7 @@ about what the player notices.
 ## Unreleased
 
 - Up to eight screens, each with its own Steam. Choose how many on the join screen
+- With an odd number of screens, choose if screen 1 is larger or the same as the others
 - Up to sixteen controllers. Switch screens with L1 and R1, and share one if you like
 - One controller is enough to start
 - The join screen shows who plays on each screen, by their name in Steam

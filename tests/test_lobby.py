@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, inputs, lobby, paths, update  # noqa: E402
+from splitsteam import client, inputs, lobby, paths, tiling, update  # noqa: E402
 
 DUALSENSE = "DualSense Wireless Controller"
 XBOX = "Xbox Wireless Controller"
@@ -50,6 +50,25 @@ class ChoicesTests(unittest.TestCase):
         again.screens = 2
         self.assertEqual(again.grid, (1, 2))
 
+    def test_size_of_the_first_screen(self):
+        choices = lobby.Choices(5)
+        self.assertTrue(choices.larger and choices.spare)
+        choices.larger = False
+        choices.save()
+        again = lobby.Choices.load()
+        self.assertFalse(again.larger)
+        self.assertEqual(again.tiles, tiling.arrange((3, 2), 5, larger=False))
+        again.screens = 7
+        self.assertTrue(again.larger)
+
+    def test_files_from_a_version_without_it(self):
+        lobby.Choices(5).save()
+        file = self.top / lobby.CHOICES
+        saved = json.loads(file.read_text())
+        del saved["same"]
+        file.write_text(json.dumps(saved))
+        self.assertEqual((lobby.Choices.load().screens, lobby.Choices.load().larger), (5, True))
+
     def test_files_that_we_cannot_use(self):
         file = self.top / lobby.CHOICES
         for text in ("", "[]", "{}", '{"screens": 99, "players": ["p1"], "grids": {"2": [9, 9]}}',
@@ -69,8 +88,12 @@ class ChoicesTests(unittest.TestCase):
         self.assertEqual(choices.grid, (1, 2))
         choices.screens = 3
         self.assertEqual(choices.grid, (3, 1))  # it's for two
+        choices.screens = 1
         choices.prefer((2, 2))
         self.assertEqual((choices.screens, choices.grid), (4, (2, 2)))
+        choices.screens = 3
+        choices.prefer((2, 2))  # it suits three as well
+        self.assertEqual((choices.screens, choices.grid), (3, (2, 2)))
 
     def test_next_player_is_never_on_two_screens(self):
         choices = lobby.Choices(3)
@@ -186,6 +209,23 @@ class LobbyTests(unittest.TestCase):
         self.assertEqual(self.press(1, "ok"), "exit")
         self.press(1, "left")
         self.assertEqual(self.press(1, "ok"), "start")
+
+    def test_size_is_only_a_choice_if_there_are_tiles_left(self):
+        self.join(1)
+        self.assertNotIn("size", self.room.rows())
+        self.room.set_screens(3)
+        self.assertNotIn("size", self.room.rows())
+        self.room.focus = "grid"
+        self.press(1, "right", "right", "down")
+        self.assertEqual((self.room.focus, self.room.choices.grid), ("size", (2, 2)))
+        self.press(1, "right")
+        self.assertFalse(self.room.state()["larger"])
+        self.press(1, "left")
+        self.assertTrue(self.room.state()["larger"])
+        self.room.click("same")
+        self.assertFalse(self.room.state()["larger"])
+        self.press(1, "ok")
+        self.assertEqual(self.room.focus, "start")
 
     def test_keyboard_and_mouse(self):
         self.assertIsNone(self.room.click("start"))  # nobody is here

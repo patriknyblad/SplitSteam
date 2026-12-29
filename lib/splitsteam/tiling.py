@@ -14,9 +14,9 @@ from . import paths
 from .paths import Problem
 
 # (columns, rows) for each number of screens. The first is the default.
-GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3)),
+GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3), (2, 2)),
          4: ((2, 2), (4, 1), (1, 4)), 5: ((3, 2), (2, 3)), 6: ((3, 2), (2, 3)),
-         7: ((4, 2), (2, 4)), 8: ((4, 2), (2, 4))}
+         7: ((4, 2), (2, 4), (3, 3)), 8: ((4, 2), (2, 4), (3, 3))}
 OLD_NAMES = {"side-by-side": (2, 1), "top-bottom": (1, 2)}
 SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
 SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
@@ -82,10 +82,27 @@ class Tiles(NamedTuple):
         return sum(w * h for _, _, w, h in self.places) == self.units[0] * self.units[1]
 
 
-def arrange(grid, count):
-    """Give every screen a tile of the same size. A short last row is centred."""
+def spare(grid, count):
+    """How many tiles are left over."""
+    return grid[0] * grid[1] - count
+
+
+def arrange(grid, count, larger=True):
+    """Give every screen a tile.
+
+    If some are left over, the first screen takes them too, if larger. Otherwise all have
+    the same size, and the short last row is centred.
+    """
     columns, rows = grid
     places = []
+    if larger and spare(grid, count):
+        # In the direction that keeps it closest to the shape of the whole screen.
+        size = spare(grid, count) + 1
+        wide, high = (size, 1) if rows <= columns else (1, size)
+        places = [(0, 0, 2 * wide, high)]
+        places += [(2 * column, row, 2, 1) for row in range(rows) for column in range(columns)
+                   if column >= wide or row >= high]
+        return Tiles((2 * columns, rows), places)
     for index in range(count):
         row, column = divmod(index, columns)
         missing = max(0, (row + 1) * columns - count)
