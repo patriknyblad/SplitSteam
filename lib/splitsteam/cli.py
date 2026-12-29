@@ -10,7 +10,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import inputs, library, nested, paths, session, tiling, update
+from . import cleaner, inputs, library, lobby, nested, paths, session, storage, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -153,6 +153,81 @@ def cmd_rollback(args):
     return subprocess.run(command + ["--yes"] * args.yes, check=False).returncode
 
 
+def ask_storage(*words):
+    """Run storage.py's worker, and return what it found."""
+    done = subprocess.run(storage.worker_command(*words), check=False, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE)
+    scans, finished, error = storage.read_answers(done.stdout)
+    if not finished:
+        raise Problem(f"that didn't work: {error or 'see the message above'}")
+    return scans
+
+
+def show_player(name, scan):
+    parts, listed = scan["parts"], scan["games"]
+    say(f"{name}: {cleaner.amount(scan['size'], scan['back'])}")
+    for game in listed:
+        say(f"  {cleaner.amount(game['size'], game['back']):>28}  {game['name']}  "
+            f"({game['id']})")
+    for part, what in (("caches", "caches"), ("client", "Steam itself"),
+                       ("data", "Proton's data: settings and saves of Windows games"),
+                       ("changes", "changes to the PC's files"),
+                       ("rest", "saves, settings and the login")):
+        say(f"  {storage.text(parts[part]):>28}  {what}")
+
+
+def cmd_storage(args):
+    names = lobby.Lobby(names=lobby.steam_names()).player_name
+    paths.check_storage()
+    question = None
+    if args.clear_caches:
+        question = cleaner.clear_caches(None)
+    elif args.delete:
+        question = cleaner.delete_player(None)
+    elif args.remove_game:
+        question = cleaner.remove_game({"id": args.remove_game, "name": args.remove_game})
+    if question and not args.player:
+        raise Problem("say which player, such as: splitsteam storage p1 --clear-caches")
+    if args.player and not (paths.PLAYER_DATA / args.player).is_dir():
+        raise Problem(f"there is no player {args.player} yet")
+    if not question:
+        scans = ask_storage("scan", *([args.player] if args.player else []))
+        for player, scan in scans.items():
+            if args.player:
+                show_player(f"{names(player)}, {player}", scan)
+            else:
+                say(f"{player}  {cleaner.amount(scan['size'], scan['back']):>28}  "
+                    f"{names(player)}")
+        if not scans:
+            say("There are no players yet.")
+        if not args.player and (size := storage.image_size()):
+            say(f"    {storage.text(size):>28}  splitsteam, once for all players")
+        if (left := storage.free()) is not None:
+            say(f"This drive has {storage.text(left)} free.")
+        if scans and not args.player:
+            say("More about one of them: splitsteam storage p1")
+        return
+    with session.session_lock():  # nobody plays meanwhile
+        if args.remove_game:
+            found = {game["id"]: game for game in
+                     ask_storage("scan", args.player)[args.player]["games"]}
+            if args.remove_game not in found:
+                raise Problem(f"{args.player} doesn't have {args.remove_game}. The numbers are "
+                              f"in: splitsteam storage {args.player}")
+            question = cleaner.remove_game(found[args.remove_game])
+        say(f"{question.title}  Player: {names(args.player)} ({args.player})")
+        say(question.text)
+        if not args.yes:
+            try:
+                answer = input(f"Type yes to {question.button.lower()}: ")
+            except EOFError:
+                answer = ""
+            if answer.strip().lower() != "yes":
+                raise Problem("nothing was deleted")
+        ask_storage("delete", args.player, question.what)
+    say("✅ Done.")
+
+
 def cmd_version(_args):
     say(paths.version())
 
@@ -191,6 +266,18 @@ def parser():
     rollback = commands.add_parser("rollback", help="go back to the previous version")
     rollback.add_argument("--yes", action="store_true", help="don't ask")
     rollback.set_defaults(run=cmd_rollback)
+    space = commands.add_parser("storage", help="show what takes space, and delete it")
+    space.add_argument("player", nargs="?", choices=PLAYERS, metavar="PLAYER",
+                       help="p1 to p8 (default: all)")
+    actions = space.add_mutually_exclusive_group()
+    actions.add_argument("--clear-caches", action="store_true",
+                         help="delete what Steam makes again by itself")
+    actions.add_argument("--remove-game", metavar="NUMBER",
+                         help="delete a game from this player")
+    actions.add_argument("--delete", action="store_true",
+                         help="delete this player, with their login and saves")
+    space.add_argument("--yes", action="store_true", help="don't ask")
+    space.set_defaults(run=cmd_storage)
     commands.add_parser("version", help="show the version").set_defaults(run=cmd_version)
     return top
 

@@ -25,6 +25,7 @@ TYPING = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
           0xff0d: "enter", 0xff8d: "enter", 0xff1b: "escape", 0xff08: "erase"}
 KEYBOARD = (10, 10, 10, 10, 4, 4)  # keys in each row, as lib/splitsteam/update.py sends them
 BUTTONS = 2  # in a dialog
+ROWS = 8  # in a list, as lib/splitsteam/cleaner.py sends them
 PR_SET_DUMPABLE = 4  # from linux/prctl.h
 LINES_ON_SCREEN = 41  # the size of all text follows from this
 
@@ -87,6 +88,8 @@ button.start.blocked { background: #29323f; color: #8b94a3; }
 .dialog-text { font-size: 1.15em; color: #dfe4ec; }
 .field { font-size: 1.8em; font-weight: 700; background: #05070b; border-radius: 0.4em;
          border: 0.08em solid #5b6473; padding: 0.2em 0.6em; }
+button.row { padding: 0.4em 1em; }
+button.row.plain { background: none; border: 0.08em solid #29323f; }
 button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }
 """
@@ -226,7 +229,9 @@ def interface(size, shape):
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
         box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
-             button("update", "", [label("", "update-text")], size, middle)]),
+             button("storage", "", [label("", text="Storage")], size, middle),
+             button("update", "", [label("", "update-text")], size, middle)],
+            spacing=size // 2),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
         box([box([label("info", text="•", more='<property name="yalign">0</property>'),
@@ -244,19 +249,31 @@ def interface(size, shape):
 
 
 def dialog(size):
-    """The page that replaces the join screen for updates. It has a keyboard."""
+    """The page that replaces the join screen, for updates and storage.
+
+    It has a keyboard, and a list to choose from.
+    """
     equal = '<property name="homogeneous">1</property>'
     rows = [box([button(f"key-{row}-{column}", "key",
                         [label("", f"key-{row}-{column}-text")], size)
                  for column in range(count)], spacing=size // 3, more=equal)
             for row, count in enumerate(KEYBOARD)]
     keys = box([label("field", "field"), *rows], vertical=True, spacing=size // 3)
+    end = '<property name="halign">end</property>'
+    entries = [button(f"row-{number}", "row", [
+        label("heading", f"row-{number}-text"),
+        label("info", f"row-{number}-detail", more='<property name="hexpand">1</property>'),
+        label("", f"row-{number}-size", more=end)], size).replace(
+            '<property name="halign">center</property>', "") for number in range(ROWS)]
+    entries = box([label("info", "above"), *entries, label("info", "below")],
+                  vertical=True, spacing=size // 3)
     buttons = box([button(f"button-{number}", "", [label("", f"button-{number}-text")], size)
                    for number in range(BUTTONS)], spacing=size,
                   more='<property name="halign">center</property>')
     page = box([
         label("title", "dialog-title"), label("dialog-text", "dialog-text"),
         keys.replace('class="GtkBox"', 'class="GtkBox" id="keyboard"', 1),
+        entries.replace('class="GtkBox"', 'class="GtkBox" id="list"', 1),
         buttons, label("hint", "dialog-hint", more='<property name="halign">center</property>'),
     ], vertical=True, spacing=size, classes="page",
         more='<property name="valign">center</property><property name="vexpand">1</property>'
@@ -313,6 +330,11 @@ def note(state):
 def hint(state):
     if state["dialog"] and state["dialog"]["keys"]:
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
+    if state["dialog"] and state["dialog"].get("rows"):
+        return "Up and down: choose   ·   A / ✕: open   ·   B / ○: back"
+    if state["dialog"]:
+        return ("Left and right: choose   ·   A / ✕: confirm   ·   B / ○: back"
+                if len(state["dialog"]["buttons"]) > 1 else "")
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
     if state["leader"] is None:
@@ -363,10 +385,11 @@ class Window:
 
         self.typing = False
         words = {name: name for name in ("fewer", "more", "larger", "same", "start", "exit",
-                                           "update")}
+                                           "update", "storage")}
         words |= {f"grid-{number}": f"grid {number}" for number in range(GRIDS)}
         words |= {f"shape-{name}": f"shape {name}" for name in SHAPES}
         words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
+        words |= {f"row-{number}": f"row {number}" for number in range(ROWS)}
         words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
         words |= {f"key-{row}-{column}": f"click {row} {column}"
                   for row, count in enumerate(KEYBOARD) for column in range(count)}
@@ -426,6 +449,20 @@ class Window:
             for column, key in enumerate(keys):
                 self.text(f"key-{row}-{column}-text", key)
                 self.style(f"key-{row}-{column}", dialog["at"] == [row, column] and "chosen")
+        rows = dialog.get("rows", [])
+        self.visible("list", rows)
+        for name in ("above", "below"):
+            count = dialog.get(name)
+            self.visible(name, count)
+            self.text(name, f"{count} more {name}" if count else "")
+        for number in range(ROWS):
+            self.visible(f"row-{number}", number < len(rows))
+            if number < len(rows):
+                row = rows[number]
+                for name in ("text", "detail", "size"):
+                    self.text(f"row-{number}-{name}", row[name])
+                self.style(f"row-{number}", not row["active"] and "plain",
+                           row["focused"] and "focused")
         for number in range(BUTTONS):
             shown = number < len(dialog["buttons"])
             self.visible(f"button-{number}", shown)
@@ -509,8 +546,10 @@ class Window:
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
         self.style("update", focus == "update" and "focused")
+        self.style("storage", focus == "storage" and "focused")
         self.visible("exit", not state["starting"])
         self.visible("update", not state["starting"])
+        self.visible("storage", not state["starting"])
         self.text("start-text", "Starting…" if state["starting"] else "Start")
         self.text("note", "" if state["starting"] else note(state))
         self.text("waiting", "" if state["starting"] else waiting_text(state))

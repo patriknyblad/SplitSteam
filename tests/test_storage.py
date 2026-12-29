@@ -1,0 +1,410 @@
+"""Unit tests for lib/splitsteam/storage.py, cleaner.py and "splitsteam storage"."""
+import contextlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("HOME", "/nonexistent")
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+from splitsteam import cleaner, cli, paths, storage  # noqa: E402
+
+BIG = 400_000
+
+
+class Files(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name)
+        self.data = self.top / "players"
+        for player in ("p1", "p2"):
+            self.make(player)
+
+    def write(self, path, size=BIG):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+
+    def make(self, player):
+        steam = self.data / player / "home" / storage.games.STEAM
+        self.write(steam / "steamapps/common/Half Life/hl2")
+        self.write(steam / "steamapps/common/Left over/file")
+        self.write(steam / "steamapps/workshop/content/220/map")
+        self.write(steam / "steamapps/compatdata/220/save")
+        self.write(steam / "steamapps/shadercache/220/cache")
+        self.write(steam / "config/loginusers.vdf")
+        self.write(steam / "ubuntu12_32/steam")
+        self.write(self.data / player / "home/.cache/thing")
+        self.write(self.data / "layers" / player / "changes/thing")
+        (steam / "steamapps/appmanifest_220.acf").write_text(
+            '"AppState" { "appid" "220" "name" "Half-Life 2" "installdir" "Half Life" }')
+        (self.data / player / "shared-games").write_text("220\n570\n")
+
+    def player(self, name="p1"):
+        return storage.Player(self.data, name)
+
+    def left(self, player="p1"):
+        """The files of BIG size that are still there."""
+        return {path.name for top in (self.data / player, self.data / "layers" / player)
+                for path in top.rglob("*") if path.is_file() and path.stat().st_size == BIG}
+
+
+class StorageTests(Files):
+    def test_scan(self):
+        scan = self.player().scan()
+        self.assertEqual({game["id"]: game["name"] for game in scan["games"]},
+                         {"220": "Half-Life 2", "folder Left over": "Left over"})
+        self.assertGreater(scan["games"][0]["size"], 2 * BIG)  # with the workshop
+        for name, count in (("caches", 2), ("client", 1), ("data", 1), ("changes", 1)):
+            with self.subTest(name):
+                self.assertTrue(count * BIG <= scan["parts"][name] < count * BIG + 99_999)
+        self.assertEqual(scan["size"], sum(scan["parts"].values())
+                         + sum(game["size"] for game in scan["games"]))
+
+    def test_delete(self):
+        everything = self.left()
+        self.player().delete("caches")
+        self.assertEqual(everything - self.left(), {"cache", "thing"} - self.left())
+        self.assertIn("thing", self.left())  # the one in the layers
+        self.player().delete("game 220")
+        self.assertEqual(self.left(), {"file", "save", "loginusers.vdf", "steam", "thing"})
+        self.assertEqual((self.data / "p1/shared-games").read_text(), "570\n")
+        self.player().delete("game folder Left over")
+        self.assertNotIn("file", self.left())
+        self.player().delete("player")
+        self.assertEqual(sorted(path.name for path in self.data.iterdir()), ["layers", "p2"])
+        self.assertEqual([path.name for path in (self.data / "layers").iterdir()], ["p2"])
+        self.assertEqual(self.left("p2"), everything)
+
+    def test_only_what_is_there(self):
+        before = self.left()
+        for what in ("", "game", "game 570", "game ../../..", "game folder ..", "game folder ",
+                     "everything", "game folder Half Life"):
+            with self.subTest(what), self.assertRaises(storage.Gone):
+                self.player().delete(what)
+        for name in ("..", "layers", "p9", ""):
+            with self.subTest(name), self.assertRaises(storage.Gone):
+                self.player(name)
+        self.assertEqual(self.left(), before)
+
+    def test_links_to_the_pc(self):
+        """A player could replace any folder with a link to the PC's files."""
+        pc = self.top / "pc"
+        steam = self.data / "p1/home" / storage.games.STEAM
+        for place in ("steamapps", "steamapps/common", "steamapps/shadercache",
+                      "steamapps/common/Half Life"):
+            self.write(pc / "Half Life/hl2")
+            self.write(pc / "common/Half Life/hl2")
+            self.write(pc / "shadercache/x")
+            (pc / "appmanifest_220.acf").write_text(
+                '"AppState" { "appid" "220" "installdir" "Half Life" }')
+            before = sorted(pc.rglob("*"))
+            (steam / place).rename(self.top / "aside")
+            (steam / place).symlink_to(pc)
+            for what in ("caches", "game 220", "player"):
+                with self.subTest(place=place, what=what):
+                    if what == "player":
+                        self.player().scan()
+                    with contextlib.suppress(storage.Gone):
+                        self.player().delete(what)
+                    self.assertEqual(sorted(pc.rglob("*")), before)
+            storage.shutil.rmtree(self.top / "aside")
+            self.make("p1")
+        (self.data / "p1").rename(self.top / "aside")
+        (self.data / "p1").symlink_to(pc)
+        self.player().delete("player")
+        self.assertEqual(sorted(pc.rglob("*")), before)
+
+    def test_manifest_that_points_elsewhere(self):
+        manifest = self.player().steamapps / "appmanifest_220.acf"
+        for folder in ("..", "../..", "/etc", ".", ""):
+            manifest.write_text(f'"AppState" {{ "appid" "220" "installdir" "{folder}" }}')
+            with self.subTest(folder):
+                files = self.player().games()["220"][1]
+                self.assertFalse([path for path in files if "common" in path.parts])
+
+    def test_what_an_interruption_leaves_is_deleted_later(self):
+        self.write(self.data / storage.TRASH / "abc/file")
+        with contextlib.redirect_stdout(io.StringIO()):
+            storage.worker(self.data, ["scan"])
+        self.assertFalse((self.data / storage.TRASH).exists())
+
+    def test_worker(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            storage.worker(self.data, ["scan"])
+        scans, finished, error = storage.read_answers(output.getvalue().encode())
+        self.assertEqual((list(scans), finished, error), (["p1", "p2"], True, None))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            storage.worker(self.data, ["delete", "p1", "game 1"])
+        scans, finished, error = storage.read_answers(b"warning\n[]\n" + output.getvalue().encode())
+        self.assertEqual((scans, finished), ({}, False))
+        self.assertIn("doesn't have that", error)
+
+    def test_worker_command(self):
+        """It runs as it is, only without Podman."""
+        with mock.patch.object(paths, "PLAYER_DATA", self.data):
+            command = storage.worker_command("scan", "p2")
+        self.assertEqual(command[:2], ["podman", "unshare"])
+        done = subprocess.run(command[2:], check=True, capture_output=True)
+        self.assertEqual(list(storage.read_answers(done.stdout)[0]), ["p2"])
+
+    def test_hard_links_count_once(self):
+        first = self.top / "links/first"
+        self.write(first)
+        os.link(first, first.with_name("second"))
+        self.assertLess(storage.Size().of(first.parent)[0], 2 * BIG)
+
+    def test_text(self):
+        for number, expected in ((0, "0 B"), (999, "999 B"), (1500, "2 kB"),
+                                 (123_400_000, "123.4 MB"), (2 * 10**15, "2000.0 TB")):
+            self.assertEqual(storage.text(number), expected)
+
+    def test_shared_with_the_pc(self):
+        """On a real Btrfs, if we may mount one."""
+        image, place = self.top / "image", self.top / "btrfs"
+        place.mkdir()
+        with open(image, "wb") as file:
+            file.truncate(200 << 20)
+        try:
+            subprocess.run(["mkfs.btrfs", "-q", image], check=True, capture_output=True)
+            subprocess.run(["mount", "-o", "loop", image, place], check=True, capture_output=True)
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("can't mount Btrfs here")
+        self.addCleanup(subprocess.run, ["umount", place], check=True)
+        (place / "pc").write_bytes(os.urandom(10_000_000))
+        subprocess.run(["cp", "--reflink=always", place / "pc", place / "copy"], check=True)
+        with open(place / "copy", "r+b") as file:
+            file.write(os.urandom(1 << 20))
+        os.sync()
+        size, shared = storage.Size().of(place / "copy", look=True)
+        self.assertTrue(size >= 10_000_000 and size - (1 << 20) - 9000 < shared < size)
+
+
+def scan(player="p1", games=2, size=5_000_000_000):
+    listed = [{"id": str(number), "name": f"Game {number}", "size": size, "back": size // 5}
+              for number in range(games)]
+    parts = dict.fromkeys(("caches", "client", "data", "changes", "rest"), 1_000_000)
+    return {"player": player, "games": listed, "parts": parts,
+            "size": 5_000_000 + size * games, "back": 5_000_000 + size // 5 * games}
+
+
+class FakeWorker:
+    """Prints what the test tells it to."""
+
+    def __init__(self):
+        self.commands, self.answers = [], []
+
+    def __call__(self, *words):
+        self.commands.append(words)
+        text = "\n".join(line if isinstance(line, str) else json.dumps(line)
+                         for line in self.answers.pop(0))
+        return [sys.executable, "-c", f"print({text!r})"]
+
+
+class CleanerTests(unittest.TestCase):
+    def setUp(self):
+        self.worker = FakeWorker()
+        self.existing = ["p1", "p2"]
+        for patch in (mock.patch.object(storage, "worker_command", self.worker),
+                      mock.patch.object(storage, "free", return_value=10**11),
+                      mock.patch.object(storage, "image_size", return_value=2_200_000_000)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.cleaner = cleaner.Cleaner({"p1": "Ann", "p2": "Bo"}.get, lambda: self.existing)
+        self.addCleanup(self.cleaner.close)
+
+    def finish(self):
+        deadline = time.monotonic() + 10
+        while self.cleaner.files() and time.monotonic() < deadline:
+            self.cleaner.step()
+            time.sleep(0.01)
+        self.assertFalse(self.cleaner.files())
+
+    def open(self, **options):
+        self.worker.answers.append([scan("p1", **options), scan("p2"), {"done": True}])
+        self.cleaner.open()
+        self.finish()
+
+    def press(self, *words):
+        for word in words:
+            self.cleaner.press(word)
+
+    def shown(self):
+        dialog = self.cleaner.dialog()
+        focused = [row["text"] for row in dialog["rows"] if row["focused"]]
+        if not focused and dialog["focus"] >= 0:
+            focused = [dialog["buttons"][dialog["focus"]]]
+        self.assertEqual(len(focused), 1)
+        return dialog["title"], focused[0]
+
+    def test_measuring(self):
+        self.worker.answers.append([scan("p1"), scan("p2"), {"done": True}])
+        self.cleaner.open()
+        self.assertEqual([row["size"] for row in self.cleaner.dialog()["rows"]],
+                         ["Measuring…"] * 2 + ["2.2 GB"])
+        self.assertEqual(self.shown(), ("Storage", "Back"))
+        self.finish()
+        self.assertEqual(self.shown(), ("Storage", "Ann"))
+        self.assertEqual(self.cleaner.dialog()["rows"][0]["size"], "10.0 GB, frees 2.0 GB")
+
+    def test_leaving_while_measuring(self):
+        self.worker.answers.append([])
+        self.cleaner.open()
+        self.press("back")
+        self.assertIsNone(self.cleaner.dialog())
+        self.assertFalse(self.cleaner.files())
+
+    def test_no_players(self):
+        self.existing = []
+        self.open()
+        self.assertIn("no players yet", self.cleaner.dialog()["text"])
+        self.press("ok")
+        self.assertIsNone(self.cleaner.dialog())
+
+    def test_clear_caches(self):
+        self.open()
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann", "Remove games"))
+        self.press("down", "ok")
+        self.assertEqual(self.shown(), ("Clear the caches?", "Cancel"))
+        self.assertIn("Ann", self.cleaner.dialog()["text"])
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+        self.worker.answers.append([scan("p1"), {"done": True}])
+        self.press("ok", "right", "ok")
+        self.assertEqual(self.cleaner.dialog()["title"], "Deleting…")
+        self.press("back", "ok", "left")  # it can't be stopped
+        self.assertEqual(self.cleaner.dialog()["title"], "Deleting…")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("delete", "p1", "caches"))
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+        self.assertFalse(self.cleaner.changed)
+
+    def test_rows_that_are_only_information_are_skipped(self):
+        self.open(games=0)
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+        self.press("up")
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+        self.press("down", "down")
+        self.assertEqual(self.shown(), ("Ann", "Back"))
+        self.press("up")
+        self.assertEqual(self.shown(), ("Ann", "Delete player"))
+        self.press("row 5")
+        self.assertEqual(self.shown(), ("Ann", "Delete player"))
+
+    def test_long_list_of_games(self):
+        self.open(games=30)
+        self.press("ok", "ok", *["down"] * 20)
+        self.assertEqual(self.shown(), ("Ann: games", "Game 20"))
+        dialog = self.cleaner.dialog()
+        self.assertEqual((len(dialog["rows"]), dialog["above"], dialog["below"]), (8, 16, 6))
+        self.press("row 1")
+        self.assertEqual(self.shown(), ("Remove Game 17?", "Cancel"))
+        self.worker.answers.append([scan("p1", games=17), {"done": True}])
+        self.press("button 1")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("delete", "p1", "game 17"))
+        self.assertEqual(self.shown(), ("Ann: games", "Game 16"))  # the last one now
+        self.press(*["down"] * 40)
+        self.assertEqual(self.shown(), ("Ann: games", "Back"))
+
+    def test_the_last_game(self):
+        self.open(games=1)
+        self.press("ok", "ok", "ok", "right")
+        self.worker.answers.append([scan("p1", games=0), {"done": True}])
+        self.press("ok")
+        self.finish()
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+
+    def test_delete_player(self):
+        self.open()
+        self.press("ok", "down", "down", "ok", "right")
+        self.assertEqual(self.shown(), ("Delete this player?", "Delete"))
+        self.worker.answers.append([{"done": True}])
+        self.existing = ["p2"]
+        self.press("ok")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("delete", "p1", "player"))
+        self.assertEqual(self.shown(), ("Storage", "Bo"))
+        self.assertTrue(self.cleaner.changed)
+
+    def test_failures(self):
+        for answer, reason in (([{"error": "it broke"}], "it broke"),
+                               (["Error: no such thing"], "Error: no such thing")):
+            with self.subTest(reason):
+                self.open()
+                self.press("ok", "down", "ok", "right")
+                self.worker.answers.append(answer)
+                self.press("ok")
+                self.finish()
+                self.assertIn(reason, self.cleaner.dialog()["text"])
+                self.press("ok", "back")
+                self.assertIsNone(self.cleaner.dialog())
+
+
+class CommandTests(Files):
+    def setUp(self):
+        super().setUp()
+        for patch in (mock.patch.object(paths, "PLAYER_DATA", self.data),
+                      mock.patch.object(paths, "STATE", self.top / "state"),
+                      mock.patch.object(paths, "LOCK", self.top / "state/lock"),
+                      mock.patch.object(paths, "podman_command", return_value=("env", "-C", "/")),
+                      mock.patch.object(storage, "worker_command", self.command)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def command(self, *words):
+        program = ("import sys; sys.path.insert(0, sys.argv[1]); from splitsteam import storage; "
+                   "storage.worker(storage.Path(sys.argv[2]), sys.argv[3:])")
+        return [sys.executable, "-c", program, str(Path(storage.__file__).parents[1]),
+                str(self.data), *words]
+
+    def run_it(self, *words, answer=""):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), \
+                mock.patch("builtins.input", side_effect=[answer]):
+            args = cli.parser().parse_args(["storage", *words])
+            args.run(args)
+        return output.getvalue()
+
+    def test_overview(self):
+        self.assertIn("New player (p2)", self.run_it())
+        self.assertIn("Half-Life 2  (220)", self.run_it("p1"))
+
+    def test_asks_first(self):
+        before = self.left()
+        for answer in ("", "n", "y"):
+            with self.subTest(answer), self.assertRaises(paths.Problem):
+                self.run_it("p1", "--clear-caches", answer=answer)
+        self.assertEqual(self.left(), before)
+        self.run_it("p1", "--clear-caches", answer="yes")
+        self.assertNotIn("cache", self.left())
+
+    def test_actions(self):
+        self.assertIn("Remove Half-Life 2?", self.run_it("p1", "--remove-game", "220", "--yes"))
+        self.assertNotIn("hl2", self.left())
+        for words in (("p1", "--remove-game", "220", "--yes"), ("--delete", "--yes"),
+                      ("p3", "--delete", "--yes")):
+            with self.subTest(words), self.assertRaises(paths.Problem):
+                self.run_it(*words)
+        self.run_it("p2", "--delete", "--yes")
+        self.assertFalse((self.data / "p2").exists())
+
+    def test_not_while_playing(self):
+        with cli.session.session_lock(), self.assertRaises(paths.Problem):
+            self.run_it("p1", "--delete", "--yes")
+        self.assertTrue((self.data / "p1").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

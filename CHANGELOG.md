@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- See what each player takes on your drive, under Storage on the join screen
+- Remove a player's games, clear their caches, or delete a player completely
+
 ## 0.2.0
 
 - Up to eight screens, each with its own Steam. Choose how many on the join screen

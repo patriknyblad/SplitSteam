@@ -1,0 +1,292 @@
+"""The Storage pages of the join screen. storage.py does the measuring and deleting."""
+import subprocess
+from typing import NamedTuple
+
+from . import paths, storage
+from .update import Task
+
+ROWS_SHOWN = 8
+
+
+class Row(NamedTuple):
+    text: str
+    detail: str = ""
+    size: str = ""
+    action: object = None  # what to call, or None if it's only information
+
+
+def amount(size, back):
+    """The size, and what you'd really get back if that is less."""
+    if size - back < 1_000_000:
+        return storage.text(size)
+    return f"{storage.text(size)}, frees {storage.text(back)}"
+
+
+class Question(NamedTuple):
+    title: str
+    text: str
+    button: str
+    what: str  # for the worker
+
+
+def clear_caches(_scan):
+    return Question("Clear the caches?", "Steam makes them again. Games can stutter a little "
+                    "until then, and unfinished downloads start over. Nothing else is lost.",
+                    "Clear", "caches")
+
+
+def remove_game(game):
+    folder = game["id"].startswith("folder ")
+    text = ("The files of this game are deleted from this player. ")
+    if not folder:
+        text += ("If the PC has it too, the player gets it back the next time. Otherwise they can "
+                 "download it again. ")
+    return Question(f"Remove {game['name']}?", text + "Saves that the game keeps in its own "
+                    "folder, and not in Steam Cloud, are lost.\nThe PC and the other players "
+                    "keep theirs.", "Remove", f"game {game['id']}")
+
+
+def delete_player(_scan):
+    return Question("Delete this player?", "Everything of this player is deleted: the Steam "
+                    "login, downloaded games, settings, and all saves that aren't in Steam "
+                    "Cloud. This can't be undone.\nThe PC's own Steam and the other players "
+                    "stay as they are.", "Delete", "player")
+
+
+class Cleaner:
+    """What it shows is in a dialog, like update.Updater."""
+
+    def __init__(self, name=str, players=None):
+        self.name = name  # player -> what to call them
+        self.exists = players or (lambda: [player for player in paths.PLAYERS
+                                           if (paths.PLAYER_DATA / player).is_dir()])
+        self.page = None  # or players, player, games, question, deleting, notice
+        self.scans, self.player = {}, None
+        self.image = None    # its size
+        self.task = self.question = None
+        self.back_to, self.notice = "player", ""
+        self.focus = 0       # of the rows, or of the buttons
+        self.places = {}     # page -> the row to go back to
+        self.changed = False  # a player was deleted, so names can be different
+
+    # --- What the screen shows
+
+    def rows(self):
+        if self.page == "players":
+            rows = []
+            for player in self.exists():
+                scan = self.scans.get(player)
+                rows.append(Row(self.name(player), player,
+                                amount(scan["size"], scan["back"]) if scan else "Measuring…",
+                                (lambda player=player: self.open_player(player)) if scan
+                                else None))
+            if self.image:
+                rows.append(Row("splitsteam", "Once for all players: Linux, Gamescope and "
+                                "graphics drivers", storage.text(self.image)))
+            return rows
+        scan = self.scans.get(self.player)
+        if self.page == "games":
+            return [Row(game["name"], "", amount(game["size"], game["back"]),
+                        lambda game=game: self.ask(remove_game(game)))
+                    for game in scan["games"]]
+        if self.page == "player":
+            parts, listed = scan["parts"], scan["games"]
+            size = amount(sum(game["size"] for game in listed),
+                          sum(game["back"] for game in listed))
+            return [
+                Row("Remove games", f"{len(listed)} installed", size,
+                    (lambda: self.go("games")) if listed else None),
+                Row("Clear caches", "Steam makes them again", storage.text(parts["caches"]),
+                    lambda: self.ask(clear_caches(scan))),
+                Row("Delete player", "With the login and all saves",
+                    amount(scan["size"], scan["back"]), lambda: self.ask(delete_player(scan))),
+                Row("Steam", "The program itself", storage.text(parts["client"])),
+                Row("Proton's data", "Settings and saves of Windows games",
+                    storage.text(parts["data"])),
+                Row("Changes to the PC's files", "Mostly by emulators",
+                    storage.text(parts["changes"])),
+                Row("Everything else", "Saves, settings and the login",
+                    storage.text(parts["rest"]))]
+        return []
+
+    def buttons(self):
+        return {"question": ["Cancel", self.question.button] if self.question else [],
+                "notice": ["OK"], "deleting": []}.get(self.page, ["Back"])
+
+    def heading(self):
+        if self.page == "players":
+            left = storage.free()
+            text = "Every player has their own Steam, saves and downloaded games. "
+            if left is not None:
+                text += f"This drive has {storage.text(left)} free."
+            if not self.exists():
+                text = "There are no players yet, so nothing takes space."
+            return "Storage", text
+        name = self.name(self.player) if self.player else ""
+        if self.page == "player":
+            return name, ("Files that are shared with the PC take no space of their own, so "
+                          "deleting those frees less.")
+        if self.page == "games":
+            return f"{name}: games", ("Choose a game to remove it from this player only. If it "
+                                           "frees less, it's shared with the PC.")
+        if self.page == "question":
+            return self.question.title, f"Player: {name}\n{self.question.text}"
+        if self.page == "deleting":
+            return "Deleting…", "Don't turn off the PC."
+        return "Storage", self.notice
+
+    def dialog(self):
+        if not self.page:
+            return None
+        title, text = self.heading()
+        rows = self.rows()
+        first = max(0, min(self.focus - ROWS_SHOWN // 2, len(rows) - ROWS_SHOWN))
+        shown = rows[first:first + ROWS_SHOWN]
+        return {"title": title, "text": text, "buttons": self.buttons(),
+                "focus": self.focus if not rows else -1 if self.focus < len(rows) else 0,
+                "field": "", "keys": [], "at": None,
+                "rows": [{"text": row.text, "detail": row.detail, "size": row.size,
+                          "focused": first + number == self.focus,
+                          "active": bool(row.action)} for number, row in enumerate(shown)],
+                "above": first, "below": max(0, len(rows) - first - ROWS_SHOWN)}
+
+    # --- What the player does
+
+    def open(self):
+        if self.page:
+            return
+        self.scans, self.places, self.image = {}, {}, storage.image_size()
+        self.go("players")
+        self.start("scan")
+
+    def open_player(self, player):
+        self.player = player
+        self.places.pop("player", None)
+        self.places.pop("games", None)
+        self.go("player")
+
+    def go(self, page):
+        if self.page in ("players", "player", "games"):
+            self.places[self.page] = self.focus
+        self.page = page
+        # Behind the rows comes the button.
+        self.focus = min(self.places.get(page, 0), max(0, len(self.rows()) - 1))
+        self.settle(1)
+
+    def settle(self, step):
+        """Skip rows that are only information. Stops at the button."""
+        rows = self.rows()
+        while 0 <= self.focus < len(rows) and not rows[self.focus].action:
+            self.focus += step
+        return self.focus >= 0
+
+    def ask(self, question):
+        self.back_to = self.page
+        self.question = question
+        self.go("question")
+        self.focus = 0  # Cancel
+
+    def back(self):
+        if self.page == "players":
+            self.page = None
+            self.stop()
+        elif self.page in ("question", "notice"):
+            self.go(self.back_to)
+        elif self.page != "deleting":
+            self.go("player" if self.page == "games" else "players")
+
+    def press(self, word):
+        """Take a button, key or click while the dialog is open."""
+        rows, buttons = self.rows(), self.buttons()
+        kind, _, number = word.partition(" ")
+        if word in ("back", "escape"):
+            self.back()
+        elif rows and word in ("up", "down"):
+            old, step = self.focus, 1 if word == "down" else -1
+            self.focus = max(0, min(self.focus + step, len(rows)))
+            if not self.settle(step):
+                self.focus = old
+        elif not rows and word in ("left", "right") and buttons:
+            self.focus = (self.focus + 1) % len(buttons)
+        elif word in ("ok", "enter"):
+            if self.focus < len(rows):
+                rows[self.focus].action()
+            elif buttons:
+                self.choose(buttons[self.focus - len(rows)])
+        elif kind == "button" and int(number) < len(buttons):
+            self.choose(buttons[int(number)])
+        elif kind == "row" and rows:
+            first = self.dialog()["above"]
+            place = first + int(number)
+            if place < len(rows) and rows[place].action:
+                self.focus = place
+                rows[place].action()
+
+    def choose(self, button):
+        if self.page == "question" and button == self.question.button:
+            self.page = "deleting"
+            self.start("delete", self.player, self.question.what)
+        else:
+            self.back()
+
+    # --- The work
+
+    def start(self, *words):
+        self.stop()
+        try:
+            self.task = Task(storage.worker_command(*words), stdin=subprocess.DEVNULL,
+                             stderr=subprocess.STDOUT)
+        except OSError as error:
+            self.tell(f"This doesn't work: {error}", "players")
+
+    def tell(self, notice, back_to):
+        self.page, self.notice, self.back_to, self.focus = "notice", notice, back_to, 0
+
+    def files(self):
+        return [self.task] if self.task else []
+
+    def step(self):
+        """Handle whatever happened since the last time. Never waits."""
+        if not self.task:
+            return
+        ended = self.task.finished()
+        scans, finished, error = storage.read_answers(self.task.output)
+        if self.page == "deleting" and not ended:
+            return
+        first = not self.scans
+        self.scans.update(scans)
+        if self.page == "players" and first and self.scans:
+            self.focus = 0
+            self.settle(1)
+        if not ended:
+            return
+        lines = [line for line in self.task.lines() if line and not line.startswith("{")]
+        self.stop()
+        failed = None if finished else error or (lines or ["Podman stopped"])[-1]
+        if self.page == "deleting":
+            self.deleted(scans, failed)
+        elif failed:
+            self.tell(f"The storage can't be measured: {failed}", "players")
+
+    def deleted(self, scans, failed):
+        whole = self.question.what == "player"
+        if failed:
+            self.tell(f"Not everything could be deleted: {failed}", "players")
+            return
+        self.page = self.back_to
+        if whole:
+            self.changed = True
+        if self.player not in scans:
+            self.scans.pop(self.player, None)
+            self.page = "players"
+        elif self.page == "games" and not scans[self.player]["games"]:
+            self.page = "player"
+        place, self.page = self.page, None
+        self.go(place)
+
+    def stop(self):
+        if self.task:
+            self.task.close()
+            self.task = None
+
+    close = stop
