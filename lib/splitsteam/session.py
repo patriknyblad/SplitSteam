@@ -347,6 +347,32 @@ def choose(broker, image, choices, screen, updater, say):
     return None
 
 
+@contextlib.contextmanager
+def stay_awake(say):
+    """Keep the desktop's screen saver, lock screen and sleep away.
+
+    The desktop doesn't see the players' controllers, so it thinks that nobody is there, and
+    they couldn't make the screen saver go away either.
+    """
+    try:
+        # It lasts as long as its command: until we are gone, even if we crash.
+        process = subprocess.Popen(
+            ["kde-inhibit", "--power", "--screenSaver",
+             "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True)
+    except OSError:
+        say("   ⚠️  kde-inhibit is missing, so the screen saver can start while you play")
+        yield
+        return
+    try:
+        yield
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGTERM)
+        process.wait()
+
+
 def play(say, layout=None):
     image, settings = paths.image(), paths.config()
     try:
@@ -367,7 +393,7 @@ def play(say, layout=None):
         except Problem as problem:
             screen = tiling.FALLBACK
             say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
-        with contextlib.closing(BrokerClient()) as broker:
+        with stay_awake(say), contextlib.closing(BrokerClient()) as broker:
             broker.ask("start")
             window = None
             updater = update.Updater(lock, notice)

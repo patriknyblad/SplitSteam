@@ -218,3 +218,13 @@ Valve. Do these with the first version after 0.4.0.
 | 99 | Choose a cover of your own for it in Steam, and run the one-liner again with Repair | Your cover stays | |
 | 100 | Remove SplitSteam from Steam, restart Steam, and run `splitsteam add-to-steam` | It's called SplitSteam, with the icon and the pictures | |
 | 101 | Start it | The join screen says SplitSteam, and still stays behind the players' windows | |
+
+## Screen saver
+
+Tested here with the real lock screen of KWin 6, but not with a whole desktop, and not in Game Mode.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 102 | In Desktop Mode, set the screen to lock and turn off after 1 minute, in the system settings. Start a session, and touch nothing for 3 minutes | The picture stays on | |
+| 103 | End the session, move the mouse, and then touch nothing for 2 minutes | The screen locks and turns off, as before | |
+| 104 | On the Deck in Game Mode, set the shortest time to sleep. Start a session, and play with a controller for longer than that | Write down if the screen gets dark, or the Deck sleeps | |

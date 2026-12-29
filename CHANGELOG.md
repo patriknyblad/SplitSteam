@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- The PC's screen saver, lock screen and sleep stay away while you play
+
 ## 0.5.1
 
 - The installer always offers to uninstall, also after an install that failed halfway
