@@ -113,3 +113,17 @@ If something fails: `splitsteam logs join`, `splitsteam logs play` and `splitste
 | Game | Problem | What helped |
 |---|---|---|
 | Left 4 Dead (32-bit, DirectX 9), 0.1.3 | "No D3D device" at the start, on a 1920x2160 half of a 4K screen. Works on the PC itself. For the players it had chosen full-screen by itself, with an unknown aspect ratio (`aspectratiomode` -1) | `-windowed -noborder -w 1920 -h 2160` in the launch options. It then fills the whole half |
+
+## Non-Steam games
+
+On the machine with EmuDeck, after both players have logged in to Steam once. Test 61 also
+works with any other non-Steam game.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 61 | Start a session | The terminal says "Giving p1 this PC's non-Steam games", and the same for p2. Both libraries show them, with their pictures | |
+| 62 | Start the same emulator game for both players | Both run, and each controller only controls its own | |
+| 63 | Save in the game as both players, quit, and start again | Each player has their own save | |
+| 64 | Start that game on the PC itself, without splitsteam | Your own save, as before | |
+| 65 | In a player's emulator, open a file dialog and look in `.ssh` and `Documents` | Both are empty | |
+| 66 | Link two copies of xemu: Settings, Network, UDP Tunnel | They find each other. Write down which addresses worked | |

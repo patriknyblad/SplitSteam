@@ -111,6 +111,26 @@ Good to know:
   own folder, those come along with the first copy.
 - To turn sharing off, set `share_games=no`. Games already copied stay.
 
+## Your non-Steam games and emulators
+
+This is new and experimental. Games that you added to Steam on the PC yourself also show
+up for both players, such as those that EmuDeck adds. Both can play the same one at once.
+
+Nothing is copied. The players see the PC's files, and whatever they change, such as
+saves and settings, goes into a layer of their own. The PC's files never change.
+
+- A player gets them the second time they start, after logging in to Steam once.
+- Your own saves and settings are what they begin with. Once a player has changed a
+  file, they keep their version, even if you change yours later.
+- An emulator that writes to a big file, such as an Xbox hard disk, gets a copy of that
+  whole file for each player.
+- Don't update or change an emulator on the PC while you play.
+- Windows games need Proton: in the player's Steam, open the game's Properties, and
+  choose it under Compatibility.
+- The players can see most of your home folder and drives. Browsers, passwords, keys,
+  documents, pictures and downloads are hidden, but that list can't be complete. To show
+  them nothing, set `share_games=no`.
+
 ## If a game doesn't start
 
 Half a screen has an unusual shape, and some older games can't go full-screen on

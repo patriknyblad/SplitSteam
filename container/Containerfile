@@ -3,13 +3,17 @@
 ARG BASE
 FROM $BASE
 
-# /run/dbus is for system-bus.sh, which doesn't run as root.
+# /run/dbus is for system-bus.sh, which doesn't run as root. The links are for the PC's
+# files, which Bazzite has at both paths.
 RUN useradd --create-home --uid 1000 player \
+ && ln -s /home /var/home \
+ && rmdir /mnt && mkdir -p /var/mnt && ln -s /var/mnt /mnt \
  && install -d -o player -g player /run/dbus
 
 COPY --chmod=644 system-bus.conf /usr/local/share/splitsteam/system-bus.conf
 COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py join-screen.py \
      /usr/local/bin/
+COPY --chmod=755 pc-program.sh /usr/local/bin/pc-program
 
 LABEL org.opencontainers.image.source=https://github.com/patriknyblad/splitsteam
 
