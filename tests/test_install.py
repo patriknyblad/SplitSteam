@@ -33,6 +33,7 @@ if [ "$1" = --root ]; then  # another drive has its own images
 fi
 case "$1 $2" in
     "--version ") echo "podman version 5.6.0" ;;
+    "images --format") cat "$IMAGES"; echo "docker.io/library/other@sha256:$(printf 0%.0s $(seq 64))" ;;
     "image exists") grep -qxF "$3" "$IMAGES" ;;
     "pull --quiet")
         [ -z "$SLOW_PULL" ] || { echo $$ > "$SLOW_PULL"; exec sleep 30; }
@@ -67,7 +68,7 @@ esac''',
 
 
 def digest(version):
-    return "ghcr.io/test/splitsteam@sha256:" + version.replace(".", "").ljust(64, "0")
+    return "ghcr.io/patriknyblad/splitsteam@sha256:" + version.replace(".", "").ljust(64, "0")
 
 
 def layers(version):
@@ -174,7 +175,9 @@ class InstallerTest(unittest.TestCase):
             os.execvpe("bash", ["bash", "-c", f"cat '{REPO}/install.sh' | bash -s -- {quoted}"],
                        {**self.env, **env})
         output, seen, waiting = "", 0, list(answers)
-        where = not any("Which one?" in text for text, _ in answers)  # then the default
+        # Those that a test doesn't answer get the default.
+        defaults = [text for text in ("What would you like to do?", "Which one?")
+                    if not any(text in wanted for wanted, _ in answers)]
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             if interrupt_when and interrupt_when():
@@ -189,8 +192,8 @@ class InstallerTest(unittest.TestCase):
             if not data:
                 break
             output += data.decode(errors="replace")
-            if where and "Which one?" in output:
-                where = False
+            for text in [text for text in defaults if text in output]:
+                defaults.remove(text)
                 os.write(terminal, b"\n")
             if waiting and waiting[0][0] in output[seen:]:
                 seen = len(output)
@@ -802,6 +805,29 @@ class InstallerTest(unittest.TestCase):
                       self.calls.read_text())
         self.run_terminal(answers=[("Install now?", "")])  # as if it was never here
         self.assertEqual(self.installed(), "0.4.0")
+
+    def test_uninstall_is_always_a_choice(self):
+        """Also if we can't see that anything is there."""
+        output = self.run_terminal(answers=[("What would you like to do?", "3")])
+        self.assertIn("Uninstall: remove what an earlier try may have left", output)
+        self.assertNotIn("still here", output)
+        self.assertIn("Nothing was changed", output)
+        self.run_terminal(answers=[("What would you like to do?", "2"), ("Type", "uninstall")])
+        self.assertFalse((self.home / ".local/state/splitsteam").exists())
+        shutil.rmtree(self.server)
+        self.run_terminal(answers=[("What would you like to do?", "1"), ("Type", "uninstall")])
+
+    def test_uninstall_after_an_install_that_failed(self):
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card), status=1, FAIL_RUN="broken")
+        self.assertTrue((card / "splitsteam/containers/images").exists())
+        self.images.write_text(digest("0.3.0") + "\n" + "docker.io/library/mine@sha256:1\n")
+        output = self.run_terminal(
+            answers=[("What would you like to do?", "2"), ("Type", "uninstall")])
+        self.assertNotIn("Still there", output)
+        self.assertEqual(list(card.iterdir()), [])
+        self.assertEqual(self.images.read_text(), "docker.io/library/mine@sha256:1\n")
+        self.assertFalse(self.data.exists())
 
     def test_uninstall_only_when_typed(self):
         self.run_script("--yes")

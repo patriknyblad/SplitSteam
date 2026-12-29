@@ -54,8 +54,8 @@ Then run this in a terminal:
 
     curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 
-It shows what it will do before it does it. Run the same line again at any time to update,
-repair, go back to the previous version, or uninstall.
+It always asks what you want, and shows what it will do before it does it. Run the same line again
+at any time to update, repair, go back to the previous version, or uninstall.
 
 > **Early days.** It works, in Desktop Mode and in Game Mode, but it has only been
 > [tested](docs/TESTING.md) on one PC, with two players. If you try it, please
