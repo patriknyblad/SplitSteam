@@ -1,6 +1,6 @@
 """Runs a session in Game Mode, inside a KWin of its own.
 
-Game Mode shows one window per game, so it can't put two players side by side. We
+Game Mode shows one window per game, so it can't show several players at once. We
 start KWin as that one window, and it starts `splitsteam play` again inside:
 
     Steam -> splitsteam (this file) -> kwin_wayland -> splitsteam -> containers

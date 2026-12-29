@@ -64,7 +64,7 @@ class FakeHardware:
         return [reader]
 
     def reset_dirs(self):
-        self.dirs = {player: {} for player in broker.PLAYERS}
+        self.dirs = {place: {} for place in broker.PLAYERS + broker.PADS}
 
     def remove_dirs(self):
         self.dirs = None
@@ -173,14 +173,18 @@ class MatchTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def test_valid(self):
-        self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", None))
-        self.assertEqual(broker.parse_command(b'{"cmd":"assign","player":"p2"}'),
-                         ("assign", "p2"))
+        self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", []))
+        self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":16,"player":"p8"}'),
+                         ("assign", [16, "p8"]))
+        self.assertEqual(broker.parse_command(b'{"cmd":"listen","on":false}'), ("listen", [False]))
 
     def test_invalid(self):
         for line in (b"", b"[]", b"1", b"\xff", b'{"cmd":"run"}', b'{"cmd":["start"]}',
-                     b'{"cmd":"assign"}', b'{"cmd":"assign","player":"p3"}',
-                     b'{"cmd":"assign","player":["p1"]}',
+                     b'{"cmd":"assign"}', b'{"cmd":"assign","pad":1,"player":"p9"}',
+                     b'{"cmd":"assign","pad":1,"player":["p1"]}', b'{"cmd":"assign","player":"p1"}',
+                     b'{"cmd":"assign","pad":true,"player":"p1"}', b'{"cmd":"release","pad":"1"}',
+                     b'{"cmd":"listen"}', b'{"cmd":"listen","on":1}',
+                     b'{"cmd":"release","pad":1,"player":"p1"}',
                      b'{"cmd":"start","path":"/etc"}', b"[" * 900):
             with self.subTest(line=line), self.assertRaises(broker.ProtocolError):
                 broker.parse_command(line)
@@ -320,6 +324,10 @@ class SessionTests(unittest.TestCase):
     def tick(self):
         self.broker.session.tick()
 
+    def used(self):
+        """The directories that have something in them."""
+        return {place: nodes for place, nodes in self.hw.dirs.items() if nodes}
+
     def joined(self):
         """A session where Pad 1 is p1's and Pad 2 is p2's."""
         self.one, self.two = pad(1, "AA", "usb-1"), pad(2, "BB", "usb-2")
@@ -327,42 +335,79 @@ class SessionTests(unittest.TestCase):
         self.hw.plug(self.two, 2)
         client = self.connect()
         self.ask(client, cmd="start")
-        for player, own in (("p1", self.one), ("p2", self.two)):
-            self.ask(client, cmd="assign", player=player)
+        self.ask(client, cmd="listen", on=True)
+        for number, own in ((1, self.one), (2, self.two)):
             self.hw.send(own)
-            self.assertIn({"event": "joined", "player": player, "name": own.name},
+            self.assertIn({"event": "joined", "pad": number, "name": own.name},
                           self.messages(client))
+        self.assertEqual(self.used(), {"c1": {"event1": (13, 65)}, "c2": {"event2": (13, 66)}})
+        self.ask(client, cmd="listen", on=False)
+        for number in (1, 2):
+            self.assertEqual(self.ask(client, cmd="assign", pad=number, player=f"p{number}"),
+                             [{"ok": True}])
         return client
 
     def test_join(self):
         self.joined()
-        self.assertEqual(self.hw.dirs, {"p1": {"event1": (13, 65)},
-                                        "p2": {"event2": (13, 66)}})
+        self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}, "p2": {"event2": (13, 66)}})
+        self.assertEqual(self.broker.session.listening, {})
+
+    def test_several_controllers_for_one_player(self):
+        client = self.joined()
+        self.ask(client, cmd="assign", pad=2, player="p1")
+        self.assertEqual(self.used(), {"p1": {"event1": (13, 65), "event2": (13, 66)}})
+        self.hw.unplug(self.two)
+        self.tick()
+        self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}})
+        self.hw.plug(self.two, 2)
+        self.tick()
+        self.assertEqual(set(self.hw.dirs["p1"]), {"event1", "event2"})
+
+    def test_release(self):
+        client = self.joined()
+        self.assertEqual(self.ask(client, cmd="release", pad=1), [
+            {"event": "disconnected", "player": "p1", "name": "Pad 1", "kind": "physical",
+             "pad": 1}, {"ok": True}])
+        self.assertEqual(self.hw.modes["event1"], 0o660)  # the PC has it back
+        self.assertFalse(self.ask(client, cmd="release", pad=1)[0]["ok"])
+        self.assertFalse(self.ask(client, cmd="assign", pad=1, player="p1")[0]["ok"])
+        # It can join again, and gets the first free number.
+        self.ask(client, cmd="listen", on=True)
+        self.hw.send(self.one)
+        self.assertIn({"event": "joined", "pad": 1, "name": "Pad 1"}, self.messages(client))
+
+    def test_not_more_pads_than_numbers(self):
+        client = self.connect()
+        self.ask(client, cmd="start")
+        self.ask(client, cmd="listen", on=True)
+        for number in range(1, 18):
+            self.hw.plug(pad(number), number)
+            self.tick()
+            if number < 17:
+                self.hw.send(self.hw.pads[-1])
+                self.settle()
+        self.assertEqual(len(self.broker.session.pads), 16)
+        self.assertEqual(self.broker.session.listening, {})
+        self.assertEqual(self.hw.modes["event17"], 0o660)
 
     def test_only_a_button_joins(self):
         self.hw.plug(pad(1), 1)
         client = self.connect()
         self.ask(client, cmd="start")
-        self.ask(client, cmd="assign", player="p1")
+        self.ask(client, cmd="listen", on=True)
         self.hw.send(self.hw.pads[0], STICK)
         self.assertEqual(self.messages(client), [])
-        self.assertEqual(self.hw.dirs["p1"], {})
+        self.assertEqual(self.used(), {})
 
-    def test_a_pad_cannot_join_twice(self):
-        one = pad(1, "AA")
-        self.hw.plug(one, 1)
-        client = self.connect()
-        self.ask(client, cmd="start")
-        self.ask(client, cmd="assign", player="p1")
-        self.hw.send(one)
-        self.messages(client)
-        self.ask(client, cmd="assign", player="p2")
+    def test_nobody_joins_without_listening(self):
+        self.hw.plug(pad(1), 1)
+        self.ask(self.connect(), cmd="start")
         self.assertEqual(self.broker.session.listening, {})
 
     def test_pad_connected_while_joining(self):
         client = self.connect()
         self.ask(client, cmd="start")
-        self.ask(client, cmd="assign", player="p1")
+        self.ask(client, cmd="listen", on=True)
         late = pad(5)
         self.hw.plug(late, 5)
         self.tick()
@@ -380,7 +425,8 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(self.hw.dirs["p2"], {"event7": (13, 71)})
         self.assertEqual(self.hw.dirs["p1"], {"event1": (13, 65)})
         self.assertEqual(self.messages(client), [
-            {"event": "connected", "player": "p2", "name": "Pad 7", "kind": "physical"}])
+            {"event": "connected", "player": "p2", "name": "Pad 7", "kind": "physical",
+             "pad": 2}])
 
     def test_fast_reconnect_with_the_same_node(self):
         """The node must be recreated, or the game keeps a dead descriptor."""
@@ -439,7 +485,7 @@ class SessionTests(unittest.TestCase):
         other = self.connect()
         self.assertFalse(self.ask(other, cmd="start")[0]["ok"])
         self.assertFalse(self.ask(other, cmd="stop")[0]["ok"])
-        self.assertFalse(self.ask(other, cmd="assign", player="p1")[0]["ok"])
+        self.assertFalse(self.ask(other, cmd="listen", on=True)[0]["ok"])
         status = self.ask(other, cmd="status")[0]
         self.assertTrue(status["active"])
         self.assertEqual(status["players"]["p1"], {

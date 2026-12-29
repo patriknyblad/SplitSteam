@@ -1,4 +1,4 @@
-"""Fills the screen with both players' windows.
+"""Divides the screen among the players' windows.
 
 The screen comes from KDE's kscreen-doctor. Moving windows is up to KWin, which
 runs kwin/tile.js for us.
@@ -11,9 +11,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import paths
-from .paths import PLAYERS, Problem
+from .paths import Problem
 
-LAYOUTS = ("side-by-side", "top-bottom")
+# (columns, rows) for each number of screens. The first is the default.
+GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3)),
+         4: ((2, 2), (4, 1), (1, 4)), 5: ((3, 2), (2, 3)), 6: ((3, 2), (2, 3)),
+         7: ((4, 2), (2, 4)), 8: ((4, 2), (2, 4))}
+OLD_NAMES = {"side-by-side": (2, 1), "top-bottom": (1, 2)}
 SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
 SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
 
@@ -61,11 +65,47 @@ def main_screen():
                       f"({type(error).__name__})") from None
 
 
-def half(screen, layout):
-    """The size of one player's window, in real pixels."""
-    if layout == "top-bottom":
-        return screen.width, screen.height // 2
-    return screen.width // 2, screen.height
+class Tiles(NamedTuple):
+    """Where each screen is. kwin/tile.js and the join screen use the same numbers."""
+    units: tuple  # how many parts the width and the height are divided in
+    places: list  # (x, y, width, height) in those parts, for each screen
+
+    def rectangle(self, index, width, height):
+        """The same in pixels. Neighbours always touch, whatever the size is."""
+        x, y, wide, high = self.places[index]
+        left, top = width * x // self.units[0], height * y // self.units[1]
+        return (left, top, width * (x + wide) // self.units[0] - left,
+                height * (y + high) // self.units[1] - top)
+
+    @property
+    def full(self):
+        return sum(w * h for _, _, w, h in self.places) == self.units[0] * self.units[1]
+
+
+def arrange(grid, count):
+    """Give every screen a tile of the same size. A short last row is centred."""
+    columns, rows = grid
+    places = []
+    for index in range(count):
+        row, column = divmod(index, columns)
+        missing = max(0, (row + 1) * columns - count)
+        places.append((2 * column + missing, row, 2, 1))
+    return Tiles((2 * columns, rows), places)
+
+
+def parse_grid(name):
+    """Read side-by-side, top-bottom, or columns and rows such as 3x2."""
+    if name in OLD_NAMES:
+        return OLD_NAMES[name]
+    match = re.fullmatch(r"([1-9])x([1-9])", name, re.ASCII)
+    grid = match and (int(match[1]), int(match[2]))
+    if not any(grid in grids for grids in GRIDS.values()):
+        raise ValueError(f"there is no layout {name}")
+    return grid
+
+
+def grid_name(grid):
+    return f"{grid[0]}x{grid[1]}"
 
 
 def children():
@@ -96,12 +136,13 @@ def gamescopes(root, tree):
 
 
 class Tiler:
-    """Tells KWin which window belongs to which player."""
+    """Tells KWin which window belongs to which screen."""
 
-    def __init__(self, screen, layout):
-        self.screen, self.layout = screen, layout
+    def __init__(self, screen, tiles, players):
+        self.screen, self.tiles, self.players = screen, tiles, players
         self.roots = {}    # player -> the container's first process
         self.placed = {}   # what the loaded script knows
+        self.backdrop = False
         self.loaded = None
         self.count = 0
         self.folder = Path(os.environ["XDG_RUNTIME_DIR"], "splitsteam")
@@ -109,7 +150,7 @@ class Tiler:
     def update(self, containers):
         """Call regularly, with {player: container name} of who is playing."""
         tree = children()
-        players = {}
+        windows = {}
         for player, name in containers.items():
             if player not in self.roots:
                 pid = self._container_pid(name)
@@ -117,10 +158,19 @@ class Tiler:
                     continue
                 self.roots[player] = pid
             for pid in gamescopes(self.roots[player], tree):
-                players[pid] = PLAYERS.index(player)
+                windows[pid] = self.players.index(player)
         # A player who quit needs no new script: the window is gone.
-        if players.keys() - self.placed.keys():
-            self._load(players)
+        if windows.keys() - self.placed.keys():
+            self._load(windows)
+
+    def have_windows(self):
+        """How many of the players have shown up."""
+        return len(set(self.placed.values()))
+
+    def reveal(self):
+        """Put the join screen, which is black now, behind the players."""
+        self.backdrop = True
+        self._load(self.placed)
 
     @staticmethod
     def _container_pid(name):
@@ -145,10 +195,11 @@ class Tiler:
         except subprocess.TimeoutExpired:
             raise Problem("KWin can't place the windows: no answer") from None
 
-    def _load(self, players):
-        config = {"screen": self.screen.name, "layout": self.layout, "players": players}
+    def _load(self, windows):
+        config = {"screen": self.screen.name, "units": self.tiles.units,
+                  "tiles": self.tiles.places, "players": windows, "backdrop": self.backdrop}
         code = (paths.RELEASE / "kwin/tile.js").read_text()
-        self.placed = players  # even if this fails: don't retry twice a second
+        self.placed = windows  # even if this fails: don't retry twice a second
         self.close()
         # A new name each time, because KWin forgets an unloaded script late.
         self.count += 1

@@ -1,4 +1,4 @@
-"""One two-player session, from joining to cleaning up."""
+"""One session, from joining to cleaning up."""
 import contextlib
 import fcntl
 import os
@@ -16,6 +16,7 @@ from .paths import PLAYERS, Problem, container
 
 NETWORK = "splitsteam"
 REVEAL_SECONDS = 2  # from a player's process to a picture
+JOIN_SECONDS = 10  # only without the join screen
 STOP_SECONDS = 15  # Steam needs a moment to save its state
 NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
 HOST_STEAM_VARIABLES = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")
@@ -31,13 +32,13 @@ def host_socket(name, runtime):
     return name if name.startswith("/") else f"{runtime}/{name}"
 
 
-def picture(settings, screen):
-    """The sizes for a player's Gamescope, as environment variables.
+def picture(settings, screen, tiles, index):
+    """The sizes for one screen's Gamescope, as environment variables.
 
     OUTPUT is the window. WIDTH and HEIGHT are what games see; Gamescope scales
     that to the window if the user chose something else.
     """
-    width, height = tiling.half(screen, settings["layout"])
+    width, height = tiles.rectangle(index, screen.width, screen.height)[2:]
     return {
         "OUTPUT_WIDTH": width, "OUTPUT_HEIGHT": height,
         "WIDTH": settings["width"] or width, "HEIGHT": settings["height"] or height,
@@ -138,16 +139,23 @@ def check_ready(image):
         raise Problem("the player image is missing. Run the installer again to repair it")
 
 
-def join(broker, say):
-    """Without the join screen: ask in the terminal."""
-    for player in PLAYERS:
-        broker.ask("assign", player=player)
-        say(f"🎮 {player}: press a button on your controller")
-        while True:
-            event = broker.event()
-            if event["event"] == "joined":
-                say(f"   ✓ {event['name']}")
-                break
+def join(broker, choices, say):
+    """Without the join screen: each controller gets a screen of its own."""
+    broker.ask("listen", on=True)
+    pads = []
+    say("🎮 Press a button on each controller")
+    while len(pads) < len(PLAYERS):
+        event = broker.event(JOIN_SECONDS if pads else None)
+        if event is None:
+            break
+        if event["event"] == "joined":
+            pads.append(event["pad"])
+            say(f"   ✓ {event['name']}. Starting in {JOIN_SECONDS} seconds, "
+                "unless another one joins")
+    broker.ask("listen", on=False)
+    choices.screens = len(pads)
+    for pad, player in zip(pads, choices.playing):
+        broker.ask("assign", pad=pad, player=player)
 
 
 def start_logged(args, log, environ=None):
@@ -171,16 +179,16 @@ def start_logged(args, log, environ=None):
     return process
 
 
-def share_pc_programs(say):
-    """Give both players the PC's non-Steam games. Returns Podman's options per player.
+def share_pc_programs(players, say):
+    """Give the players the PC's non-Steam games. Returns Podman's options per player.
 
     Without such games, the containers see nothing of the PC's files. Whatever goes
     wrong here, the players can still play their Steam games.
     """
-    none = {player: [] for player in PLAYERS}
+    none = {player: [] for player in players}
     try:
         entries, source = shortcuts.on_this_pc(paths.HOME)
-        for player in PLAYERS:
+        for player in players:
             shortcuts.share(entries, source, paths.PLAYER_DATA / player, say)
         if not entries:
             return none
@@ -194,13 +202,14 @@ def share_pc_programs(say):
         for folder in plan.layers:
             if folder not in found:
                 say(f"   ⚠️  The players can't see {folder}: its drive can't have layers")
-        return {player: layers.podman_args(plan, found, store / player) for player in PLAYERS}
+        return {player: layers.podman_args(plan, found, store / player) for player in players}
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         say(f"   ⚠️  The PC's non-Steam games don't work this time: {error}")
         return none
 
 
 def start_players(image, sizes, extra):
+    """sizes has what picture() returns for each player, and extra has Podman's options."""
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
     if subprocess.run([*paths.podman_command(), "network", "exists", NETWORK], check=False).returncode:
@@ -208,9 +217,9 @@ def start_players(image, sizes, extra):
                        stdout=subprocess.DEVNULL)
     running = {}
     try:
-        for player in PLAYERS:
+        for player in sizes:
             prepare_player(paths.PLAYER_DATA / player)
-            args = podman_args(player, image, sizes, paths.PLAYER_DATA, wayland,
+            args = podman_args(player, image, sizes[player], paths.PLAYER_DATA, wayland,
                                runtime, ntsync=Path("/dev/ntsync").exists(),
                                extra=extra[player])
             log = paths.STATE / f"{player}.log"
@@ -224,9 +233,10 @@ def start_players(image, sizes, extra):
 
 
 def watch(broker, running, tiler, say, window=None):
-    """Return when both players have quit. Return the exit codes.
+    """Return when all players have quit. Return the exit codes.
 
-    The join screen stays until both players have a window to show.
+    The join screen stays until all players have a window to show. After that it's only
+    needed as a black background, if the tiles don't fill the screen.
     """
     codes = {}
     close_at = None
@@ -236,11 +246,16 @@ def watch(broker, running, tiler, say, window=None):
                           for player in running if player not in codes})
         except Problem as problem:  # playable without it
             say(f"   ⚠️  {problem}")
-        if window and close_at is None and len(tiler.placed) >= len(running):
+        if window and close_at is None and tiler.have_windows() >= len(running):
             close_at = time.monotonic() + REVEAL_SECONDS
         if window and (codes or close_at and time.monotonic() > close_at):
-            window.close()
-            window = None
+            if tiler.tiles.full:
+                window.close()
+            else:
+                window.show({"backdrop": True})
+                with contextlib.suppress(Problem):
+                    tiler.reveal()
+            window = None  # whoever opened it closes it
         event = broker.event(timeout=0.5)
         if event and event["event"] in ("connected", "disconnected"):
             say(f"   {event['player']} {event['event']}: {event['name']} ({event['kind']})")
@@ -274,23 +289,22 @@ def interrupt(number, _frame):
     raise SystemExit(128 + number)
 
 
-def choose(broker, image, settings, screen, updater, say):
-    """Let the players join and choose the layout. Return the join screen, or None.
+def choose(broker, image, choices, screen, updater, say):
+    """Let everyone join and choose. Return the join screen, or None.
 
-    None means that they left it, or updated. Changes settings["layout"].
+    None means that they left it, or updated. Changes choices.
     """
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
     window = lobby.Window(lobby.podman_args(image, wayland, screen), paths.STATE / "join.log")
     try:
         window.wait_until_ready()
-        room = lobby.Lobby(settings["layout"])
+        room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available())
         action = lobby.run(broker, window, room, updater, say)
     except BaseException:
         window.close()
         raise
-    settings["layout"] = room.layout
     if action != "exit":
-        lobby.remember_layout(room.layout)
+        choices.save()
     if action == "start":
         return window
     window.close()
@@ -299,9 +313,13 @@ def choose(broker, image, settings, screen, updater, say):
 
 def play(say, layout=None):
     image, settings = paths.image(), paths.config()
-    if settings["layout"] not in tiling.LAYOUTS:
-        raise Problem(f"layout in {paths.CONFIG} must be {' or '.join(tiling.LAYOUTS)}")
-    settings["layout"] = layout or lobby.last_layout() or settings["layout"]
+    try:
+        grid = tiling.parse_grid(settings["layout"])
+    except ValueError as error:
+        raise Problem(f"layout in {paths.CONFIG} is wrong: {error}") from None
+    choices = lobby.Choices.load(grid)
+    if layout:  # from the command line, so it comes before the last choice
+        choices.prefer(tiling.parse_grid(layout))
     clean_environ(os.environ)
     check_ready(image)
     notice = os.environ.pop(NOTICE_VARIABLE, None)
@@ -318,7 +336,7 @@ def play(say, layout=None):
             window = None
             updater = update.Updater(lock, notice)
             try:
-                window = choose(broker, image, settings, screen, updater, say)
+                window = choose(broker, image, choices, screen, updater, say)
                 if updater.restart is not None:
                     say("   Starting again after the update")
                 elif not window:
@@ -326,11 +344,11 @@ def play(say, layout=None):
                     return 0
             except lobby.NoWindow as problem:  # we can do without
                 say(f"   ⚠️  {problem}")
-                join(broker, say)
+                join(broker, choices, say)
             try:
                 codes = {}
                 if updater.restart is None:
-                    codes = run_players(broker, image, settings, screen, say, window)
+                    codes = run_players(broker, image, settings, choices, screen, say, window)
             finally:
                 if window:
                     window.close()
@@ -350,15 +368,19 @@ def become_current(notice, layout):
     os.execv(command[0], command + (["--layout", layout] if layout else []))
 
 
-def run_players(broker, image, settings, screen, say, window):
-    say("🚀 Starting both players. The first start takes a few minutes.")
-    extra = {player: [] for player in PLAYERS}
+def run_players(broker, image, settings, choices, screen, say, window):
+    players, tiles = choices.playing, choices.tiles
+    say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
+        "The first start takes a few minutes.")
+    extra = {player: [] for player in players}
     if settings["share_games"] == "yes":
-        for player in PLAYERS:
+        for player in players:
             games.share(paths.HOME / games.STEAM, paths.PLAYER_DATA / player, say)
-        extra = share_pc_programs(say)
-    tiler = tiling.Tiler(screen, settings["layout"])
-    running = start_players(image, picture(settings, screen), extra)
+        extra = share_pc_programs(players, say)
+    tiler = tiling.Tiler(screen, tiles, players)
+    sizes = {player: picture(settings, screen, tiles, index)
+             for index, player in enumerate(players)}
+    running = start_players(image, sizes, extra)
     try:
         return watch(broker, running, tiler, say, window)
     finally:

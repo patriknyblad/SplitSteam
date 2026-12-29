@@ -26,14 +26,20 @@ class Window {
     at() { const g = this.geometry; return [g.x, g.y, g.width, g.height]; }
 }
 
-function load(layout, windows, screens, screen = "DP-1") {
+const LAYOUTS = {
+    "side-by-side": {units: [4, 1], tiles: [[0, 0, 2, 1], [2, 0, 2, 1]]},
+    "top-bottom": {units: [2, 2], tiles: [[0, 0, 2, 1], [0, 1, 2, 1]]},
+    "three-of-2x2": {units: [4, 2], tiles: [[0, 0, 2, 1], [2, 0, 2, 1], [1, 1, 2, 1]]},
+};
+
+function load(layout, windows, screens, screen = "DP-1", backdrop = false) {
     const workspace = {
         windowList: () => windows, screens, activeScreen: screens[0],
         windowAdded: signal(), windowActivated: signal(), windowRemoved: signal(),
         activeWindow: null, screensChanged: signal(),
         raised: [], raiseWindow(window) { this.raised.push(window.pid); },
     };
-    const config = {screen, layout, players: {10: 0, 20: 1}};
+    const config = {screen, ...LAYOUTS[layout], players: {10: 0, 20: 1, 25: 2}, backdrop};
     new Function("config", "workspace", code)(config, workspace);
     return workspace;
 }
@@ -121,4 +127,21 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     const workspace = load("side-by-side", [p1, p2, join], [main]);
     workspace.windowRemoved(join);
     assert.strictEqual(workspace.activeWindow, p1);
+}
+{   // Three screens, the last one centred, with the join screen as a black backdrop.
+    const [p1, p2, p3, join, steam] = [10, 20, 25, 40, 30].map(pid => new Window(pid));
+    Object.assign(join, {caption: "splitsteam", fullScreen: true});
+    const windows = [p1, p2, p3, join, steam];
+    const area = {name: "DP-1", geometry: {x: 0, y: 0, width: 400, height: 200}};
+    const workspace = load("three-of-2x2", windows, [area], "DP-1", true);
+    assert.deepStrictEqual(p3.at(), [100, 100, 200, 100]);
+    assert.strictEqual(workspace.activeWindow, p1);
+    assert.deepStrictEqual(workspace.raised.slice(-4), [40, 10, 20, 25]);
+    assert.deepStrictEqual([join.keepAbove, steam.keepAbove], [true, false]);
+    workspace.windowActivated(steam);
+    assert.strictEqual(join.keepAbove, false);
+    workspace.windowActivated(p2);
+    workspace.windowActivated(join);  // a click next to the tiles
+    assert.strictEqual(workspace.activeWindow, p2);
+    assert.deepStrictEqual(workspace.raised.slice(-4), [40, 10, 20, 25]);
 }

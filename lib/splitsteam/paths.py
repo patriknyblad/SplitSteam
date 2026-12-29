@@ -14,7 +14,9 @@ STATE = HOME / ".local/state/splitsteam"
 LOCK = STATE / "lock"  # held by a running session, and by the installer
 STORAGE_MARKER = ".splitsteam"
 BROKER_SOCKET = "/run/splitsteam/broker.sock"
-PLAYERS = ("p1", "p2")
+# A player is a container with its own Steam and saves. The screen it's on can change, and
+# so can the number of controllers. The broker has the same list.
+PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",

@@ -2,20 +2,25 @@
 """splitsteam input broker: gives each player's container only its own pads.
 
 A small root service, started by systemd when the CLI connects to its socket.
-Every player has a directory, /dev/splitsteam/pN, mounted in their container as
-/dev/input. The broker creates device nodes there for:
-  * the physical controller assigned to that player
+A "player" here is a container, which can have several controllers. Each has a
+directory, /dev/splitsteam/pN, mounted in the container as /dev/input. The broker
+creates device nodes there for:
+  * the physical controllers assigned to that player
   * every virtual pad that player's Steam creates through /dev/uinput
+A controller that has joined, but isn't assigned yet, has a directory of its own,
+/dev/splitsteam/cN. The join screen reads it there.
 The PC's own Steam loses those devices until the session ends. Otherwise it would
 react to the players' buttons too, above all to Guide.
 
 Protocol: one JSON object per line.
   {"cmd": "start"}                    begin a session, owned by this connection
-  {"cmd": "assign", "player": "p1"}   the next unassigned pad pressed is p1's
+  {"cmd": "listen", "on": true}       from now on, a press on a free controller joins
+  {"cmd": "assign", "pad": 3, "player": "p1"}   give a joined controller to a player
+  {"cmd": "release", "pad": 3}        give a controller back to the PC
   {"cmd": "status"}                   allowed without a session
   {"cmd": "stop"}                     end this connection's session
 Every command gets one {"ok": ...} reply, in order. The session's connection
-also gets events: joined, connected and disconnected.
+also gets events: joined, with the controller's number, connected and disconnected.
 """
 import argparse
 import ctypes
@@ -35,7 +40,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 ROOT = Path("/dev/splitsteam")  # devtmpfs: /run is mounted nodev
-PLAYERS = ("p1", "p2")
+PLAYERS = tuple(f"p{number}" for number in range(1, 9))
+PADS = tuple(f"c{number}" for number in range(1, 17))
 SYS_INPUT = Path("/sys/class/input")
 POLL_SECONDS = 0.5
 REPLUG_SECONDS = 1
@@ -98,27 +104,27 @@ def physical_pads():
 
 
 def match_owners(owners, pads):
-    """Return {pad path: player} for assigned pads that are connected.
+    """Return {pad path: owner} for joined pads that are connected.
 
-    owners is {player: Pad as it was when the player joined}. An exact match
+    owners is {owner: Pad as it was when it joined}. An exact match
     wins. Otherwise the serial number finds a pad that moved to another port,
     unless that is ambiguous: some cheap pads all share one serial number.
     """
     matched = {}
-    for player, own in owners.items():
+    for owner, own in owners.items():
         for pad in pads:
             same = ((pad.uniq, pad.phys) == (own.uniq, own.phys)
                     if own.uniq or own.phys else pad.path == own.path)
             if same and pad.path not in matched:
-                matched[pad.path] = player
+                matched[pad.path] = owner
                 break
-    missing = [player for player in owners if player not in matched.values()]
-    for player in missing:
-        uniq = owners[player].uniq
+    missing = [owner for owner in owners if owner not in matched.values()]
+    for owner in missing:
+        uniq = owners[owner].uniq
         rivals = [other for other in missing if owners[other].uniq == uniq]
         spare = [pad for pad in pads if pad.uniq == uniq and pad.path not in matched]
         if uniq and len(rivals) == 1 and len(spare) == 1:
-            matched[spare[0].path] = player
+            matched[spare[0].path] = owner
     return matched
 
 
@@ -366,8 +372,8 @@ def is_hidden(input_dir):
 def reset_dirs():
     remove_dirs()
     ROOT.mkdir(mode=0o755)
-    for player in PLAYERS:
-        (ROOT / player).mkdir(mode=0o755)
+    for place in PLAYERS + PADS:
+        (ROOT / place).mkdir(mode=0o755)
 
 
 def remove_dirs():
@@ -375,31 +381,32 @@ def remove_dirs():
         shutil.rmtree(ROOT)
 
 
-def add_node(player, name, numbers, uid, gid):
-    path = ROOT / player / name
+def add_node(place, name, numbers, uid, gid):
+    path = ROOT / place / name
     os.mknod(path, stat.S_IFCHR | 0o600, os.makedev(*numbers))
     os.chown(path, uid, gid)  # also signals SDL's inotify watch
 
 
-def remove_node(player, name):
-    (ROOT / player / name).unlink(missing_ok=True)
+def remove_node(place, name):
+    (ROOT / place / name).unlink(missing_ok=True)
 
 
 # --- Session ----------------------------------------------------------------
 
 class Session:
-    """Who owns which pad, and which nodes each player has right now.
+    """Who owns which pad, and which nodes are in each directory right now.
 
     hw provides the functions above; the tests pass a fake.
     """
 
     def __init__(self, hw, uid, gid, emit):
         self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
-        self.owners = {}     # player -> Pad
-        self.waiting = None  # player who should press a button now
-        self.listening = {}  # fd -> Pad, while someone is joining
-        self.nodes = {player: {} for player in PLAYERS}  # name -> (path, numbers)
-        self.devices = {}    # path -> (player, name, kind)
+        self.pads = {}       # number -> Pad, for all that have joined
+        self.players = {}    # number -> player, once assigned
+        self.joining = False
+        self.listening = {}  # fd -> Pad, while anyone can join
+        self.nodes = {place: {} for place in PLAYERS + PADS}  # name -> (path, numbers)
+        self.devices = {}    # path -> (place, name, kind, number)
         self.hidden = {}     # the PC's device file -> (path, file number, permissions)
         hw.reset_dirs()
 
@@ -408,10 +415,26 @@ class Session:
         self._hide(())
         self.hw.remove_dirs()
 
-    def assign(self, player):
-        self.owners.pop(player, None)
-        self.waiting = player
+    def listen(self, on):
+        self.joining = on
         self.tick()
+
+    def assign(self, number, player):
+        if number not in self.pads:
+            raise ProtocolError("unknown controller")
+        self.players[number] = player
+        self.tick()
+
+    def release(self, number):
+        if number not in self.pads:
+            raise ProtocolError("unknown controller")
+        del self.pads[number]
+        self.players.pop(number, None)
+        self.tick()
+
+    def _free_number(self):
+        return next((number for number in range(1, len(PADS) + 1)
+                     if number not in self.pads), None)
 
     def _unlisten(self):
         for fd in self.listening:
@@ -438,9 +461,9 @@ class Session:
             self.hw.revoke(fresh, self.uid)
 
     def _listen(self, pads, owned):
-        """Listen to unassigned pads, keeping the ones already open."""
+        """Listen to free pads, keeping the ones already open."""
         wanted = {}
-        if self.waiting:
+        if self.joining and self._free_number():
             wanted = {pad.path: pad for pad in pads if pad.path not in owned}
         for fd, pad in list(self.listening.items()):
             if pad.path not in wanted:
@@ -453,7 +476,7 @@ class Session:
                     self.listening[fd] = pad
 
     def input_ready(self, fd):
-        """A pad we listen to sent something. Join its player on a press."""
+        """A pad we listen to sent something. It joins on a press."""
         pad = self.listening.get(fd)
         if pad is None:
             return
@@ -464,57 +487,58 @@ class Session:
             os.close(fd)
             del self.listening[fd]
             return
-        player, self.waiting = self.waiting, None
-        self.owners[player] = pad
-        self._unlisten()
-        self.emit({"event": "joined", "player": player, "name": pad.name})
+        number = self._free_number()
+        if number is None:
+            return
+        self.pads[number] = pad
+        self.emit({"event": "joined", "pad": number, "name": pad.name})
         self.tick()
 
     def tick(self):
-        """Bring the player directories up to date with the hardware."""
+        """Bring the directories up to date with the hardware."""
         pads = self.hw.physical_pads()
-        owned = match_owners(self.owners, pads)
+        owned = match_owners(self.pads, pads)
         self._listen(pads, owned)
 
         names = {pad.path: pad.name for pad in pads}
-        devices = {path: (player, names[path], "physical")
-                   for path, player in owned.items()}
+        devices = {path: (self.players.get(number, f"c{number}"), names[path], "physical", number)
+                   for path, number in owned.items()}
         for path, player in self.hw.virtual_pads(self.uid).items():
-            devices[path] = (player, self.hw.read(path / "name"), "virtual")
+            devices[path] = (player, self.hw.read(path / "name"), "virtual", None)
 
-        wanted = {player: {} for player in PLAYERS}
-        for path, (player, _, _) in devices.items():
+        wanted = {place: {} for place in self.nodes}
+        for path, (place, *_) in devices.items():
             for name, numbers in self.hw.nodes_of(path).items():
-                wanted[player][name] = (path, numbers)
+                wanted[place][name] = (path, numbers)
         # Remove everywhere before adding, so that a node that changed owner is
         # never in two places. Comparing the path as well catches a pad that
         # reconnected between two polls and got the same node number back.
-        for player, nodes in self.nodes.items():
-            for name in [n for n in nodes if wanted[player].get(n) != nodes[n]]:
-                self.hw.remove_node(player, name)
+        for place, nodes in self.nodes.items():
+            for name in [n for n in nodes if wanted[place].get(n) != nodes[n]]:
+                self.hw.remove_node(place, name)
                 del nodes[name]
-        for player, nodes in self.nodes.items():
-            for name in wanted[player].keys() - nodes.keys():
-                self.hw.add_node(player, name, wanted[player][name][1],
+        for place, nodes in self.nodes.items():
+            for name in wanted[place].keys() - nodes.keys():
+                self.hw.add_node(place, name, wanted[place][name][1],
                                  self.uid, self.gid)
-                nodes[name] = wanted[player][name]
+                nodes[name] = wanted[place][name]
 
         self._hide(devices)
 
+        # Moving from the join screen to a player is not worth an event.
         before, self.devices = self.devices, devices
         for old, new, event in ((before, devices, "disconnected"),
                                 (devices, before, "connected")):
-            for path, device in old.items():
-                if new.get(path) != device:
-                    player, name, kind = device
-                    self.emit({"event": event, "player": player,
-                               "name": name, "kind": kind})
+            for path in old.keys() - new.keys():
+                place, name, kind, number = old[path]
+                self.emit({"event": event, "player": place, "name": name, "kind": kind,
+                           "pad": number})
 
     def status(self):
         return {player: {
-            "joined": player in self.owners,
+            "joined": player in self.players.values(),
             "devices": [{"name": name, "kind": kind}
-                        for owner, name, kind in self.devices.values()
+                        for owner, name, kind, _ in self.devices.values()
                         if owner == player],
         } for player in PLAYERS}
 
@@ -526,7 +550,7 @@ class ProtocolError(Exception):
 
 
 def parse_command(line):
-    """Validate one request line; return (command, player or None)."""
+    """Validate one request line; return (command, its arguments)."""
     try:
         message = json.loads(line)
     except (ValueError, RecursionError):
@@ -534,16 +558,27 @@ def parse_command(line):
     if not isinstance(message, dict):
         raise ProtocolError("not an object")
     command = message.pop("cmd", None)
-    if command not in ("start", "assign", "status", "stop"):
+    if command not in ("start", "listen", "assign", "release", "status", "stop"):
         raise ProtocolError("unknown command")
-    player = None
+    arguments = []
+    if command in ("assign", "release"):
+        number = message.pop("pad", None)
+        if type(number) is not int:  # True is an int too, for isinstance
+            raise ProtocolError("unknown controller")
+        arguments.append(number)
     if command == "assign":
         player = message.pop("player", None)
         if player not in PLAYERS:
             raise ProtocolError("unknown player")
+        arguments.append(player)
+    if command == "listen":
+        on = message.pop("on", None)
+        if not isinstance(on, bool):
+            raise ProtocolError("on must be true or false")
+        arguments.append(on)
     if message:
         raise ProtocolError("unexpected field")
-    return command, player
+    return command, arguments
 
 
 class Client:
@@ -652,7 +687,7 @@ class Broker:
             self.drop(client)
 
     def handle(self, client, line):
-        command, player = parse_command(line)
+        command, arguments = parse_command(line)
         if command == "status":
             return {"active": self.session is not None,
                     "players": self.session.status() if self.session else {}}
@@ -665,10 +700,10 @@ class Broker:
             print("session started", flush=True)
         elif client is not self.owner:
             raise ProtocolError("this connection has no session")
-        elif command == "assign":
-            self.session.assign(player)
         elif command == "stop":
             self.end_session()
+        else:  # listen, assign or release
+            getattr(self.session, command)(*arguments)
         return {}
 
     def event(self, client, event):

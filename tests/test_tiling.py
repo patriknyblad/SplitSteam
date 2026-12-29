@@ -54,10 +54,37 @@ class ScreenTests(unittest.TestCase):
                 self.assertRaises(Problem):
             tiling.main_screen()
 
-    def test_half(self):
-        screen = tiling.Screen("DP-1", 2560, 1440, 60)
-        self.assertEqual(tiling.half(screen, "side-by-side"), (1280, 1440))
-        self.assertEqual(tiling.half(screen, "top-bottom"), (2560, 720))
+
+class GridTests(unittest.TestCase):
+    def test_every_grid(self):
+        """No overlap, no gap between neighbours, and nothing off the screen."""
+        for count, grids in tiling.GRIDS.items():
+            for grid in grids:
+                tiles = tiling.arrange(grid, count)
+                for width, height in ((2560, 1440), (1366, 769), (1280, 800)):
+                    with self.subTest(count=count, grid=grid, width=width):
+                        found = [tiles.rectangle(index, width, height) for index in range(count)]
+                        area = 0
+                        for number, (x, y, w, h) in enumerate(found):
+                            self.assertTrue(0 <= x < x + w <= width and 0 <= y < y + h <= height)
+                            area += w * h
+                            for a, b, c, d in found[:number]:
+                                self.assertFalse(x < a + c and a < x + w and y < b + d and b < y + h)
+                        self.assertEqual(area == width * height, tiles.full)
+
+    def test_short_row_is_centred(self):
+        tiles = tiling.arrange((3, 2), 5)
+        self.assertEqual([tiles.rectangle(n, 600, 400) for n in range(5)], [
+            (0, 0, 200, 200), (200, 0, 200, 200), (400, 0, 200, 200),
+            (100, 200, 200, 200), (300, 200, 200, 200)])
+        self.assertFalse(tiles.full)
+
+    def test_names(self):
+        for name, grid in (("side-by-side", (2, 1)), ("top-bottom", (1, 2)), ("4x2", (4, 2))):
+            self.assertEqual(tiling.parse_grid(name), grid)
+        for name in ("", "diagonal", "9x9", "2x", "0x1", "²x1"):
+            with self.subTest(name), self.assertRaises(ValueError):
+                tiling.parse_grid(name)
 
 
 class ProcessTests(unittest.TestCase):
@@ -95,7 +122,8 @@ class TilerTests(unittest.TestCase):
                                   lambda _, *call: self.kwin(*call))):
             patch.start()
             self.addCleanup(patch.stop)
-        self.tiler = tiling.Tiler(tiling.Screen("DP-1", 2560, 1440, 60), "top-bottom")
+        self.tiler = tiling.Tiler(tiling.Screen("DP-1", 2560, 1440, 60),
+                                  tiling.arrange((1, 2), 2), ["p1", "p2"])
         self.both = {"p1": "splitsteam-p1", "p2": "splitsteam-p2"}
 
     def kwin(self, method, *arguments):
@@ -110,8 +138,9 @@ class TilerTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.tree = {20: [(21, "gamescope")]}
         self.tiler.update(self.both)
-        self.assertEqual(self.config, {"screen": "DP-1", "layout": "top-bottom",
-                                       "players": {"21": 1}})
+        self.assertEqual(self.config, {
+            "screen": "DP-1", "units": [2, 2], "tiles": [[0, 0, 2, 1], [0, 1, 2, 1]],
+            "players": {"21": 1}, "backdrop": False})
         self.tiler.update(self.both)
         self.assertEqual(self.calls, ["loadScript", "start"])
         self.tree = {10: [(11, "gamescope")], 20: [(21, "gamescope")]}
@@ -122,6 +151,10 @@ class TilerTests(unittest.TestCase):
         self.tree = {20: [(21, "gamescope")]}
         self.tiler.update({"p2": "splitsteam-p2"})
         self.assertEqual(len(self.calls), 5)
+        self.assertEqual(self.tiler.have_windows(), 2)
+        self.tiler.reveal()
+        self.assertTrue(self.config["backdrop"])
+        del self.calls[5:]
         self.tiler.close()
         self.assertEqual(self.calls[5:], ["unloadScript"])
         self.assertEqual(list((self.top / "splitsteam").iterdir()), [])

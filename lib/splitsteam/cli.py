@@ -157,13 +157,19 @@ def cmd_version(_args):
     say(paths.version())
 
 
+def layout_name(text):
+    tiling.parse_grid(text)  # argparse reports the ValueError
+    return text
+
+
 def parser():
     top = argparse.ArgumentParser(prog="splitsteam",
-                                  description="Two players. One screen.")
+                                  description="Up to eight players. One screen.")
     commands = top.add_subparsers(dest="command", required=True, metavar="command")
-    play = commands.add_parser("play", help="start a two-player session")
-    play.add_argument("--layout", choices=tiling.LAYOUTS,
-                      help="how to split the screen (default: side-by-side)")
+    play = commands.add_parser("play", help="start a session")
+    play.add_argument("--layout", type=layout_name, metavar="LAYOUT",
+                      help="how to split the screen: side-by-side, top-bottom, or columns "
+                           "and rows such as 3x2 (default: what you chose last)")
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")

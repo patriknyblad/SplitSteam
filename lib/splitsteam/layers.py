@@ -1,4 +1,4 @@
-"""The PC's files for both players, each with a writable layer of their own.
+"""The PC's files for the players, each with a writable layer of their own.
 
 A container sees the PC's folders at their usual paths. What a player changes goes to
 their layer (overlayfs, through Podman's :O volumes), and the PC's files stay as they are.

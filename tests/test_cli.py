@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, paths, session, tiling  # noqa: E402
+from splitsteam import client, lobby, paths, session, tiling  # noqa: E402
 
 SIZES = {"WIDTH": 1280, "GAMESCOPE_ARGS": "-F fsr"}
 
@@ -68,11 +68,11 @@ class PodmanTests(unittest.TestCase):
         self.assertIn("WIDTH=1280", self.args())
         self.assertIn("GAMESCOPE_ARGS=-F fsr", self.args())
         screen = tiling.Screen("DP-1", 2560, 1440, 144)
-        sizes = session.picture(paths.DEFAULTS, screen)
+        sizes = session.picture(paths.DEFAULTS, screen, tiling.arrange((2, 1), 2), 0)
         self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (1280, 1440))
         self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"], sizes["REFRESH"]), (1280, 1440, 144))
-        sizes = session.picture({**paths.DEFAULTS, "layout": "top-bottom", "width": "1280",
-                                 "height": "360", "refresh": "60"}, screen)
+        sizes = session.picture({**paths.DEFAULTS, "width": "1280", "height": "360",
+                                 "refresh": "60"}, screen, tiling.arrange((1, 2), 2), 1)
         self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (2560, 720))
         self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"], sizes["REFRESH"]), ("1280", "360", "60"))
 
@@ -157,6 +157,35 @@ class SessionTests(unittest.TestCase):
         tiler.update.side_effect = paths.Problem("no KWin")
         self.assertEqual(session.watch(broker, running, tiler, lambda text: None), {"p1": 0, "p2": 0})
         self.assertGreaterEqual(len(polls), 3)
+
+
+    def test_the_join_screen_stays_behind_tiles_that_leave_a_gap(self):
+        for grid, count in (((2, 1), 2), ((3, 2), 5)):
+            with self.subTest(count=count), mock.patch.object(session, "REVEAL_SECONDS", 0):
+                running = {f"p{number}": mock.Mock(returncode=0) for number in range(1, count + 1)}
+                polls = iter([None] * 9)
+                for process in running.values():
+                    process.poll = lambda: next(polls, 0)
+                tiler = mock.Mock(tiles=tiling.arrange(grid, count))
+                tiler.have_windows.return_value = count
+                window = mock.Mock()
+                session.watch(mock.Mock(event=lambda timeout: time.sleep(0.01)), running, tiler,
+                              lambda text: None, window)
+                self.assertEqual(window.close.called, count == 2)
+                self.assertEqual(window.show.call_args_list, [] if count == 2 else
+                                 [mock.call({"backdrop": True})])
+                self.assertEqual(tiler.reveal.called, count == 5)
+
+    def test_joining_without_the_join_screen(self):
+        events = [{"event": "joined", "pad": number, "name": "Pad"} for number in (1, 2, 3)]
+        broker = mock.Mock()
+        broker.event = lambda timeout: events.pop(0) if events else None
+        choices = lobby.Choices(8)
+        session.join(broker, choices, lambda text: None)
+        self.assertEqual(choices.screens, 3)
+        self.assertEqual(broker.ask.call_args_list[1:], [
+            mock.call("listen", on=False), *(mock.call("assign", pad=n, player=f"p{n}")
+                                             for n in (1, 2, 3))])
 
 
 class ClientTests(unittest.TestCase):

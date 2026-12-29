@@ -14,7 +14,8 @@ import os
 import sys
 from ctypes import CFUNCTYPE, POINTER, c_bool, c_char_p, c_int, c_uint, c_void_p
 
-PLAYERS = ("p1", "p2")
+SCREENS = 8
+GRIDS = 5  # the most layouts to choose from
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
 # While a password is typed, every other key is a character.
@@ -25,52 +26,62 @@ BUTTONS = 2  # in a dialog
 PR_SET_DUMPABLE = 4  # from linux/prctl.h
 LINES_ON_SCREEN = 41  # the size of all text follows from this
 
-INFO = {
-    "What happens next": (
-        "Each player gets their own Steam, in their own half of the screen.",
-        "Your controller only controls your own half. Steam on this PC can't use it "
-        "until you're done.",
-        "The first time, log in with your own Steam account. "
-        "Starting then takes a few minutes."),
-    "How to stop": (
-        "Open the Steam menu in your half, and choose “Shut down”.",
-        "That only closes your half. The PC stays on, and the other player keeps playing.",
-        "When both players have shut down, you are back on this PC, and so are the "
-        "controllers."),
-}
+INFO = (
+    "Each screen has its own Steam. Controllers only work on their own screen, and Steam "
+    "on this PC can't use them until you're done.",
+    "To stop, open the Steam menu and choose “Shut down”. That closes only your screen, "
+    "never the PC.",
+    "The first time on a new screen, log in to Steam. That takes a few minutes.",
+)
 
 CSS = """
 * { font-family: "Noto Sans", sans-serif; }
 window { color: #f2f4f8; font-size: %(size)dpx; }
-window.side-by-side { background: linear-gradient(to right, #10283c 50%%, #38211a 50%%); }
-window.top-bottom { background: linear-gradient(to bottom, #10283c 50%%, #38211a 50%%); }
-.page { margin: 1.5em 4em; }
-.title { font-size: 2.6em; font-weight: 800; letter-spacing: -0.02em; }
-.tagline { font-size: 1.15em; color: #c3cad6; }
-.panel { background: rgba(8, 11, 17, 0.72); border-radius: 0.8em; padding: 1.1em 1.4em; }
-.slot { border: 0.16em dashed #5b6473; }
-.slot.waiting { border-color: #f2f4f8; }
-.slot.p1.joined { border: 0.16em solid #4db5ff; }
-.slot.p2.joined { border: 0.16em solid #ff9a52; }
-.slot.lost { border: 0.16em solid #ffd34d; }
-.number { font-size: 2.6em; font-weight: 800; }
-.p1 .number { color: #4db5ff; }
-.p2 .number { color: #ff9a52; }
-.status { font-size: 1.35em; font-weight: 700; }
-.detail, .info { color: #c3cad6; }
+window { background: #10151d; }
+window.backdrop { background: #000000; }
+.page { margin: 1.4em 3.5em; }
+.title { font-size: 2.4em; font-weight: 800; letter-spacing: -0.02em; }
+.panel { background: #1b222d; border-radius: 0.8em; padding: 0.8em 1.2em; }
+.preview { background: #05070b; border-radius: 0.8em; padding: 0.5em; }
+.tile { background: #1b222d; border-radius: 0.5em; margin: 0.2em; padding: 0.2em 0.5em;
+        border: 0.16em dashed #5b6473; }
+.tile-0.taken { border: 0.16em solid #4db5ff; }
+.tile-0 .number { color: #4db5ff; }
+.tile-1.taken { border: 0.16em solid #ff9a52; }
+.tile-1 .number { color: #ff9a52; }
+.tile-2.taken { border: 0.16em solid #5fd68a; }
+.tile-2 .number { color: #5fd68a; }
+.tile-3.taken { border: 0.16em solid #e47bff; }
+.tile-3 .number { color: #e47bff; }
+.tile-4.taken { border: 0.16em solid #ffd34d; }
+.tile-4 .number { color: #ffd34d; }
+.tile-5.taken { border: 0.16em solid #ff6f7d; }
+.tile-5 .number { color: #ff6f7d; }
+.tile-6.taken { border: 0.16em solid #5fe0dc; }
+.tile-6 .number { color: #5fe0dc; }
+.tile-7.taken { border: 0.16em solid #b3a4ff; }
+.tile-7 .number { color: #b3a4ff; }
+.tile.lost { border: 0.16em solid #ffd34d; }
+.tile.focused { outline: 0.22em solid #ffffff; outline-offset: 0.05em; }
+.number { font-size: 1.7em; font-weight: 800; }
+.dense .number { font-size: 1.15em; margin-top: -0.2em; }
+.pads { font-size: 1.15em; }
+.dense .pads { font-size: 1em; }
+.waiting { font-size: 1.15em; font-weight: 700; color: #ffd34d; }
+.count { font-size: 1.7em; font-weight: 800; }
+.choice { border-radius: 0.7em; padding: 0.35em; }
+.choice.focused { outline: 0.22em solid #ffffff; }
+.info { color: #c3cad6; }
 .heading { font-weight: 700; font-size: 1.1em; }
-button { background: rgba(8, 11, 17, 0.72); color: #f2f4f8; border-radius: 0.6em;
+button { background: #29323f; color: #f2f4f8; border-radius: 0.6em;
          border: 0.16em solid transparent; padding: 0.55em 1.3em; box-shadow: none;
          text-shadow: none; outline: none; font-weight: 700; }
-button:hover { background: rgba(40, 48, 62, 0.9); }
+button:hover { background: #3a4657; }
 button.chosen { background: #f2f4f8; color: #10151d; }
 button.focused { outline: 0.22em solid #ffffff; outline-offset: 0.2em; }
+button.player { background: none; border: none; padding: 0; font-weight: 400; min-height: 0; }
 button.start { background: #35b558; color: #06210e; font-size: 1.25em; }
-button.start.blocked { background: rgba(8, 11, 17, 0.72); color: #8b94a3; }
-.half { background: currentColor; border-radius: 0.12em; opacity: 0.9; }
-.half.second { opacity: 0.45; }
-.wide .half { min-width: 0.85em; min-height: 1.1em; }
-.tall .half { min-width: 1.85em; min-height: 0.47em; }
+button.start.blocked { background: #29323f; color: #8b94a3; }
 .dialog-text { font-size: 1.15em; color: #dfe4ec; }
 .field { font-size: 1.8em; font-weight: 700; background: #05070b; border-radius: 0.4em;
          border: 0.08em solid #5b6473; padding: 0.2em 0.6em; }
@@ -96,7 +107,8 @@ def load():
             "gtk_style_context_add_provider_for_display": (None, p, p, c_uint),
             "gtk_widget_add_css_class": (None, p, s), "gtk_widget_add_controller": (None, p, p),
             "gtk_widget_remove_css_class": (None, p, s), "gtk_label_set_text": (None, p, s),
-            "gtk_widget_set_visible": (None, p, i),
+            "gtk_widget_set_visible": (None, p, i), "gtk_label_set_markup": (None, p, s),
+            "gtk_grid_attach": (None, p, p, i, i, i, i), "gtk_grid_remove": (None, p, p),
             "gdk_keyval_to_unicode": (c_uint, c_uint),
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
             "gtk_window_fullscreen_on_monitor": (None, p, p), "gtk_window_present": (None, p),
@@ -104,7 +116,7 @@ def load():
             "gdk_monitor_get_connector": (s, p),
             "gdk_monitor_get_geometry": (None, p, POINTER(c_int * 4)),
         },
-        gobject: {"g_signal_connect_data": (ctypes.c_ulong, p, s, p, p, p, i)},
+        gobject: {"g_object_ref": (p, p), "g_signal_connect_data": (ctypes.c_ulong, p, s, p, p, p, i)},
         glib: {
             "g_main_loop_new": (p, p, i), "g_main_loop_run": (None, p),
             "g_main_loop_quit": (None, p),
@@ -150,50 +162,68 @@ def button(name, classes, children, size, more=""):
             '</object></child></object></child>')
 
 
-def picture(vertical, size):
-    halves = [f'<child><object class="GtkBox">{style(names)}</object></child>'
-              for names in ("half", "half second")]
-    return box(halves, vertical, max(1, size // 8), "tall" if vertical else "wide",
-               '<property name="valign">center</property>')
+def tile(number, size):
+    """One screen in the preview."""
+    # One line, as wide as the tile, and cut off with dots.
+    short = ('<property name="ellipsize">end</property><property name="max-width-chars">1'
+             '</property><property name="hexpand">1</property>')
+
+    def line(classes, name="", text=""):
+        return label(classes, name, text, short).replace(
+            '<property name="xalign">0</property><property name="wrap">1</property>', "")
+
+    player = button(f"player-{number}", "player", [line("", f"player-{number}-text")], size)
+    words = box([line("number", text=f"Screen {number + 1}"),
+                 player.replace('<property name="halign">center</property>', ""),
+                 line("pads", f"pads-{number}")],
+                vertical=True, more='<property name="valign">center</property>'
+                                    '<property name="vexpand">1</property>')
+    whole = box([words], vertical=True, classes=f"tile tile-{number}")
+    return whole.replace('class="GtkBox"', f'class="GtkBox" id="tile-{number}"', 1)
 
 
-def interface(size):
-    """The whole window as GtkBuilder XML."""
-    equal = '<property name="homogeneous">1</property>'
-    slots = []
-    for player in PLAYERS:
-        words = box([label("status", f"{player}-status"), label("detail", f"{player}-detail")],
-                    vertical=True, more='<property name="valign">center</property>')
-        slot = box([label("number", text=player.upper()), words], spacing=size,
-                   classes=f"panel slot {player}")
-        slots.append(slot.replace('class="GtkBox"', f'class="GtkBox" id="{player}"', 1))
-    info = [box([label("heading", text=title), *(
-        box([label("info", text="•", more='<property name="yalign">0</property>'),
-             label("info", text=line, more='<property name="hexpand">1</property>')],
-            spacing=size // 2) for line in lines)],
-                vertical=True, spacing=size // 4, classes="panel")
-            for title, lines in INFO.items()]
-    layouts = box([
-        label("heading", text="Split the screen"),
-        button("side-by-side", "", [picture(False, size), label("", text="Side by side")], size),
-        button("top-bottom", "", [picture(True, size), label("", text="Top and bottom")], size),
-    ], spacing=size, more='<property name="halign">center</property>')
-    actions = box([
-        button("start", "start", [label("", "start-text", "Start")], size),
-        button("exit", "", [label("", text="Exit")], size),
-    ], spacing=size, more='<property name="halign">center</property>')
+def interface(size, shape):
+    """The whole window as GtkBuilder XML. shape is the screen's width / height."""
+    height = 20 * size
+    preview = ('<child><object class="GtkGrid" id="preview">'
+               '<property name="row-homogeneous">1</property>'
+               '<property name="column-homogeneous">1</property>'
+               f'<property name="width-request">{round(height * min(shape, 1.9))}</property>'
+               f'<property name="height-request">{height}</property>'
+               '<property name="hexpand">0</property><property name="valign">center</property>'
+               f'{style("preview")}{"".join(tile(number, size) for number in range(SCREENS))}'
+               '</object></child>')
+
+    def choice(name, title, children):
+        row = box([label("heading", text=title,
+                         more=f'<property name="width-request">{5 * size}</property>'),
+                   *children], spacing=size // 2, classes="choice")
+        return row.replace('class="GtkBox"', f'class="GtkBox" id="{name}"', 1)
+
+    middle = '<property name="valign">center</property>'
+    controls = box([
+        choice("screens", "Screens", [
+            button("fewer", "", [label("", text="−")], size),
+            label("count", "count", more=middle),
+            button("more", "", [label("", text="+")], size)]),
+        choice("grid", "Layout", [
+            button(f"grid-{number}", "", [label("", f"grid-{number}-text")], size)
+            for number in range(GRIDS)]),
+        box([button("start", "start", [label("", "start-text", "Start")], size),
+             button("exit", "", [label("", text="Exit")], size)], spacing=size),
+        label("waiting", "note"),
+    ], vertical=True, spacing=size, more=middle + '<property name="hexpand">1</property>')
     page = box([
-        box([box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
-                  button("update", "", [label("", "update-text")], size,
-                         '<property name="valign">center</property>')]),
-             label("tagline", text="Two players, one PC, one screen. Each with their own Steam, "
-                   "their own games and their own controller.")], vertical=True),
-        box(slots, spacing=size, more=equal),
-        layouts,
-        box(info, spacing=size, more=equal),
-        actions,
+        box([label("title", text="splitsteam", more='<property name="hexpand">1</property>'),
+             button("update", "", [label("", "update-text")], size, middle)]),
+        box([preview, controls], spacing=2 * size),
+        label("waiting", "waiting"),
+        box([box([label("info", text="•", more='<property name="yalign">0</property>'),
+                  label("info", text=line, more='<property name="hexpand">1</property>')],
+                 spacing=size // 2) for line in INFO],
+            vertical=True, spacing=size // 5, classes="panel"),
         label("hint", "hint", more='<property name="halign">center</property>'),
-    ], vertical=True, spacing=round(size * 1.1), classes="page",
+    ], vertical=True, spacing=round(size * 0.9), classes="page",
         more='<property name="valign">center</property><property name="vexpand">1</property>')
     page = page.replace('class="GtkBox"', 'class="GtkBox" id="page"', 1)
     return ('<interface><object class="GtkWindow" id="window">'
@@ -223,16 +253,50 @@ def dialog(size):
     return page.replace('class="GtkBox"', 'class="GtkBox" id="dialog"', 1)
 
 
-def describe(slot):
-    """The two lines of text in a player's slot."""
-    state = slot["state"]
-    if state == "waiting":
-        return "Press any button to join", "On the controller you want to use"
-    if state == "joined":
-        return "Ready", f"{slot['name']}   ·   {slot['back']} to leave"
-    if state == "lost":
-        return "Controller disconnected", "Turn it on again to continue"
-    return "Waiting for player 1", "Then it's your turn"
+def markup(pads, leader):
+    """The numbers of the controllers. One that was just pressed lights up."""
+    parts = []
+    for pad in pads:
+        text = f" {pad['number']}{'★' if pad['number'] == leader else ''} "
+        if pad["lost"]:
+            text = f'<span foreground="#ffd34d" strikethrough="true">{text}</span>'
+        elif pad["flash"]:
+            text = f'<span background="#f2f4f8" foreground="#10151d">{text}</span>'
+        else:
+            text = f'<span background="#3a4657">{text}</span>'
+        parts.append(text)
+    if len(pads) == 1:
+        name = "disconnected" if pads[0]["lost"] else pads[0]["name"]
+        parts.append(name.replace("&", "&amp;").replace("<", "&lt;"))
+    return "  ".join(parts)
+
+
+def grid_text(grid):
+    columns, rows = grid
+    if rows == 1:
+        return "Side by side"
+    return "Stacked" if columns == 1 else f"{columns} × {rows}"
+
+
+def waiting_text(state):
+    numbers = [str(pad["number"]) for pad in state["waiting"]]
+    if not numbers:
+        return "Press any button on a controller to join" if state["leader"] is None else ""
+    who = f"Controllers {', '.join(numbers)}" if len(numbers) > 1 else f"Controller {numbers[0]}"
+    return f"{who}: press L1 or R1 to choose a screen"
+
+
+def note(state):
+    if any(pad["lost"] for screen in state["screens"] for pad in screen["pads"]):
+        return "A controller is disconnected. Turn it on again to continue."
+    empty = [str(number + 1) for number, screen in enumerate(state["screens"])
+             if not screen["pads"]]
+    if state["ready"] and empty:
+        return (f"Screen{'s' * (len(empty) > 1)} {', '.join(empty)} "
+                f"{'have' if len(empty) > 1 else 'has'} no controller")
+    if state["tight"]:
+        return "This PC may not have enough free memory for so many screens."
+    return ""
 
 
 def hint(state):
@@ -240,9 +304,11 @@ def hint(state):
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
-    if not state["joined"]:
+    if state["leader"] is None:
         return "Mouse and keyboard work too: arrow keys, Enter, and Escape to exit"
-    return f"D-pad or left stick: choose   ·   {state['confirm']}: confirm"
+    action = "change player" if state["focus"] == "players" else "confirm"
+    return (f"Everyone: L1 / R1 changes screen, {state['back']} leaves   ·   "
+            f"Controller {state['leader']} ★: D-pad chooses, {state['confirm']} to {action}")
 
 
 # --- The window -------------------------------------------------------------
@@ -273,13 +339,18 @@ class Window:
         provider = gtk.gtk_css_provider_new()
         gtk.gtk_css_provider_load_from_data(provider, css, len(css))
         gtk.gtk_style_context_add_provider_for_display(display, provider, 900)
-        xml = interface(size).encode()
+        xml = interface(size, area[2] / area[3]).encode()
         self.builder = gtk.gtk_builder_new_from_string(xml, len(xml))
         self.window = self.get("window")
+        self.places = None  # where the tiles are now
+        for number in range(SCREENS):  # taking one out must not destroy it
+            gobject.g_object_ref(self.get(f"tile-{number}"))
         self.classes = {}  # widget -> the changing classes it has now
 
         self.typing = False
-        words = {name: name for name in ("side-by-side", "top-bottom", "start", "exit", "update")}
+        words = {name: name for name in ("fewer", "more", "start", "exit", "update")}
+        words |= {f"grid-{number}": f"grid {number}" for number in range(GRIDS)}
+        words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
         words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
         words |= {f"key-{row}-{column}": f"click {row} {column}"
                   for row, count in enumerate(KEYBOARD) for column in range(count)}
@@ -345,7 +416,28 @@ class Window:
             self.text(f"button-{number}-text", dialog["buttons"][number] if shown else "")
             self.style(f"button-{number}", number == dialog["focus"] and "focused")
 
+    def arrange(self, state):
+        """Put the tiles where the screens will be."""
+        places = [screen["place"] for screen in state["screens"]]
+        if places == self.places:
+            return
+        grid = self.get("preview")
+        for number in range(SCREENS):
+            tile = self.get(f"tile-{number}")
+            if self.places is None or number < len(self.places):
+                gtk.gtk_grid_remove(grid, tile)
+            if number < len(places):
+                gtk.gtk_grid_attach(grid, tile, *places[number])
+        self.places = places
+        dense = state["units"][0] > 6 or state["units"][1] > 2
+        self.style("preview", dense and "dense")
+
     def show(self, state):
+        if state.get("backdrop"):
+            self.visible("page", False)
+            self.visible("dialog", False)
+            self.style("window", "backdrop")
+            return
         self.visible("dialog", state["dialog"])
         self.visible("page", not state["dialog"])
         self.typing = bool(state["dialog"] and state["dialog"]["keys"])
@@ -353,24 +445,32 @@ class Window:
             self.show_dialog(state["dialog"])
         self.text("dialog-hint", hint(state))
         self.text("update-text", state["update"])
-        for player in PLAYERS:
-            slot = state["slots"][player]
-            status, detail = describe(slot)
-            self.text(f"{player}-status", "Starting…" if state["starting"] else status)
-            self.text(f"{player}-detail", slot["name"] if state["starting"] else detail)
-            self.style(player, slot["state"])
-        self.style("window", state["layout"])
+        self.arrange(state)
+        for number, screen in enumerate(state["screens"]):
+            self.text(f"player-{number}-text", screen["player"])
+            gtk.gtk_label_set_markup(self.get(f"pads-{number}"),
+                                     (markup(screen["pads"], state["leader"]) or " ").encode())
+            lost = any(pad["lost"] for pad in screen["pads"])
+            self.style(f"tile-{number}", screen["pads"] and "taken", lost and "lost",
+                       screen["focused"] and "focused")
         focus = None if state["starting"] else state["focus"]
-        for name in ("side-by-side", "top-bottom"):
-            chosen = name == state["layout"]
-            self.style(name, chosen and "chosen", chosen and focus == "layout" and "focused")
+        self.text("count", str(len(state["screens"])))
+        self.style("screens", focus == "screens" and "focused")
+        self.style("grid", focus == "grid" and "focused")
+        self.visible("grid", len(state["grids"]) > 1)
+        for number in range(GRIDS):
+            shown = number < len(state["grids"])
+            self.visible(f"grid-{number}", shown)
+            self.text(f"grid-{number}-text", grid_text(state["grids"][number]) if shown else "")
+            self.style(f"grid-{number}", number == state["grid"] and "chosen")
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
         self.style("update", focus == "update" and "focused")
         self.visible("exit", not state["starting"])
         self.visible("update", not state["starting"])
-        self.text("start-text", "Starting…" if state["starting"] else
-                  "Start" if state["ready"] else "Start (both players join first)")
+        self.text("start-text", "Starting…" if state["starting"] else "Start")
+        self.text("note", "" if state["starting"] else note(state))
+        self.text("waiting", "" if state["starting"] else waiting_text(state))
         self.text("hint", hint(state))
 
 

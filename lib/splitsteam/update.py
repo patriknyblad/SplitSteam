@@ -338,7 +338,7 @@ class Updater:
             self.release = release
             lines = [f"•  {note}" for note in release["notes"][:NOTES_SHOWN]]
             lines += ["", "Your players, saves and games stay as they are. "
-                      "Both players join again afterwards."]
+                      "Everyone joins again afterwards."]
             old = paths.read_pairs(paths.RELEASE / "release.txt").get("broker_id")
             if not old or old != release.get("broker_id"):
                 lines.append("This update asks for your PC password.")
