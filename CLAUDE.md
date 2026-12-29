@@ -97,8 +97,12 @@ are in `docs/TESTING.md`.
 The packages in the player image are in `container/base`. Releases reuse that part,
 so updates stay small. To update Gamescope, Steam or Mesa, change its date.
 
-To release: set `VERSION`, add its notes to `CHANGELOG.md`, merge to `main`, and
-run the `tag` workflow there. It only tags; `release` only reacts to tags.
+A pull request never changes `VERSION`. It adds what the player notices under
+"## Unreleased" at the top of `CHANGELOG.md`.
+
+To release: run the `tag` workflow on `main`, and choose patch, minor or major. It
+commits the version with its notes to `main`, and tags that. `release` only reacts
+to tags.
 
 ## Working here
 
