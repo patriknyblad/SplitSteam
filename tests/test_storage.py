@@ -41,8 +41,20 @@ class Files(unittest.TestCase):
         self.write(steam / "steamapps/shadercache/220/cache")
         self.write(steam / "config/loginusers.vdf")
         self.write(steam / "ubuntu12_32/steam")
+        (steam / "local.vdf").write_text("the login")
+        dot = self.data / player / "home/.steam"
+        dot.mkdir()
+        (dot / "registry.vdf").write_text("also the login")
+        (dot / "steam").symlink_to("../.local/share/Steam")
+        layers = self.data / "layers" / player
+        self.write(layers / "games/620/changes/config")
+        (layers / "games/620/state.json").write_text('{"name": "Portal 2"}')
+        for number, state in (("730", '{"name": "CS", "removed": true}'), ("440", "{}")):
+            (layers / f"games/{number}/changes").mkdir(parents=True)
+            (layers / f"games/{number}/state.json").write_text(state)
+        (layers / "work/%2Fhome%2Fme/work").mkdir(parents=True)
         self.write(self.data / player / "home/.cache/thing")
-        self.write(self.data / "layers" / player / "changes/thing")
+        self.write(self.data / "layers" / player / "changes/%2Fhome%2Fme/roms")
         (steam / "steamapps/appmanifest_220.acf").write_text(
             '"AppState" { "appid" "220" "name" "Half-Life 2" "installdir" "Half Life" }')
         (self.data / player / "shared-games").write_text("220\n570\n")
@@ -62,7 +74,7 @@ class StorageTests(Files):
         self.assertEqual({game["id"]: game["name"] for game in scan["games"]},
                          {"220": "Half-Life 2", "folder Left over": "Left over"})
         self.assertGreater(scan["games"][0]["size"], 2 * BIG)  # with the workshop
-        for name, count in (("caches", 2), ("client", 1), ("data", 1), ("changes", 1)):
+        for name, count in (("caches", 2), ("client", 1), ("data", 1), ("changes", 2)):
             with self.subTest(name):
                 self.assertTrue(count * BIG <= scan["parts"][name] < count * BIG + 99_999)
         self.assertEqual(scan["size"], sum(scan["parts"].values())
@@ -71,10 +83,10 @@ class StorageTests(Files):
     def test_delete(self):
         everything = self.left()
         self.player().delete("caches")
-        self.assertEqual(everything - self.left(), {"cache", "thing"} - self.left())
-        self.assertIn("thing", self.left())  # the one in the layers
+        self.assertEqual(everything - self.left(), {"cache", "thing"})
         self.player().delete("game 220")
-        self.assertEqual(self.left(), {"file", "save", "loginusers.vdf", "steam", "thing"})
+        self.assertEqual(self.left(), {"file", "save", "loginusers.vdf", "steam", "config",
+                                       "roms"})
         self.assertEqual((self.data / "p1/shared-games").read_text(), "570\n")
         self.player().delete("game folder Left over")
         self.assertNotIn("file", self.left())
@@ -83,10 +95,48 @@ class StorageTests(Files):
         self.assertEqual([path.name for path in (self.data / "layers").iterdir()], ["p2"])
         self.assertEqual(self.left("p2"), everything)
 
+    def test_changes(self):
+        shown = {item["id"]: (item["name"], item["detail"])
+                 for item in self.player().scan()["changes"]}
+        self.assertEqual(shown, {
+            "game 620": ("Portal 2", ""), "game 730": ("CS", "Uninstalled by this player"),
+            "folder %2Fhome%2Fme": ("/home/me", "")})  # without 440, which has none
+        everything = self.left()
+        self.player().delete("changes game 620")
+        self.assertEqual(everything - self.left(), {"config"})
+        self.player().delete("changes folder %2Fhome%2Fme")
+        self.assertEqual(everything - self.left(), {"config", "roms"})
+        self.assertEqual(list((self.data / "layers/p1/work").iterdir()), [])
+        (self.data / "p1/shared-games").write_text("730\n570\n")
+        self.player().delete("changes game 730")
+        self.assertEqual((self.data / "p1/shared-games").read_text(), "570\n")
+        self.assertEqual(self.player().scan()["changes"], [])
+        self.assertEqual(self.left("p2"), everything)
+
+    def test_data_of_games(self):
+        for app in ("620", "999"):
+            self.write(self.player().steamapps / f"compatdata/{app}/file{app}")
+        self.assertEqual({item["id"]: item["name"] for item in self.player().scan()["data"]},
+                         {"220": "Half-Life 2", "620": "Portal 2", "999": "Game 999"})
+        everything = self.left()
+        self.player().delete("data 220")
+        self.assertEqual(everything - self.left(), {"save"})
+
+    def test_reinstall_steam(self):
+        everything = self.left()
+        self.player().delete("steam")
+        self.assertEqual(everything - self.left(), {"steam"})
+        home = self.data / "p1/home"
+        self.assertEqual(sorted(path.name for path in (home / storage.games.STEAM).iterdir()),
+                         ["config", "local.vdf", "steamapps"])
+        self.assertEqual([path.name for path in (home / ".steam").iterdir()], ["registry.vdf"])
+
     def test_only_what_is_there(self):
         before = self.left()
         for what in ("", "game", "game 570", "game ../../..", "game folder ..", "game folder ",
-                     "everything", "game folder Half Life"):
+                     "everything", "game folder Half Life", "data", "data ..", "data 1",
+                     "changes", "changes game 440", "changes game ../../p2", "changes folder ..",
+                     "changes folder /", "steam now"):
             with self.subTest(what), self.assertRaises(storage.Gone):
                 self.player().delete(what)
         for name in ("..", "layers", "p9", ""):
@@ -108,7 +158,7 @@ class StorageTests(Files):
             before = sorted(pc.rglob("*"))
             (steam / place).rename(self.top / "aside")
             (steam / place).symlink_to(pc)
-            for what in ("caches", "game 220", "player"):
+            for what in ("caches", "game 220", "data 220", "steam", "player"):
                 with self.subTest(place=place, what=what):
                     if what == "player":
                         self.player().scan()
@@ -193,7 +243,10 @@ def scan(player="p1", games=2, size=5_000_000_000):
     listed = [{"id": str(number), "name": f"Game {number}", "size": size, "back": size // 5}
               for number in range(games)]
     parts = dict.fromkeys(("caches", "client", "data", "changes", "rest"), 1_000_000)
-    return {"player": player, "games": listed, "parts": parts,
+    data = [{"id": "7", "name": "Seven", "size": 1000}]
+    changes = [{"id": "game 8", "name": "Eight", "detail": "", "size": 1000},
+               {"id": "folder x", "name": "/x", "detail": "", "size": 1}]
+    return {"player": player, "games": listed, "parts": parts, "data": data, "changes": changes,
             "size": 5_000_000 + size * games, "back": 5_000_000 + size // 5 * games}
 
 
@@ -295,11 +348,11 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual(self.shown(), ("Ann", "Clear caches"))
         self.press("up")
         self.assertEqual(self.shown(), ("Ann", "Clear caches"))
-        self.press("down", "down")
+        self.press(*["down"] * 5)
         self.assertEqual(self.shown(), ("Ann", "Back"))
         self.press("up")
         self.assertEqual(self.shown(), ("Ann", "Delete player"))
-        self.press("row 5")
+        self.press("row 6")
         self.assertEqual(self.shown(), ("Ann", "Delete player"))
 
     def test_long_list_of_games(self):
@@ -328,7 +381,7 @@ class CleanerTests(unittest.TestCase):
 
     def test_delete_player(self):
         self.open()
-        self.press("ok", "down", "down", "ok", "right")
+        self.press("ok", *["down"] * 5, "ok", "right")
         self.assertEqual(self.shown(), ("Delete this player?", "Delete"))
         self.worker.answers.append([{"done": True}])
         self.existing = ["p2"]
@@ -337,6 +390,24 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual(self.worker.commands[-1], ("delete", "p1", "player"))
         self.assertEqual(self.shown(), ("Storage", "Bo"))
         self.assertTrue(self.cleaner.changed)
+
+    def test_the_other_actions(self):
+        for steps, title, what in (
+                (2, "Undo changes to Eight?", "changes game 8"),
+                (3, "Delete the data of Seven?", "data 7"),
+                (4, "Reinstall Steam for this player?", "steam")):
+            with self.subTest(what):
+                self.open()
+                self.press("ok", *["down"] * steps, "ok")
+                if steps < 4:  # the first one in a list
+                    self.press("ok")
+                self.assertEqual(self.shown(), (title, "Cancel"))
+                self.worker.answers.append([scan("p1"), {"done": True}])
+                self.press("right", "ok")
+                self.finish()
+                self.assertEqual(self.worker.commands[-1], ("delete", "p1", what))
+                self.press(*["back"] * (3 if steps < 4 else 2))
+                self.assertIsNone(self.cleaner.dialog())
 
     def test_failures(self):
         for answer, reason in (([{"error": "it broke"}], "it broke"),
@@ -379,7 +450,9 @@ class CommandTests(Files):
 
     def test_overview(self):
         self.assertIn("New player (p2)", self.run_it())
-        self.assertIn("Half-Life 2  (220)", self.run_it("p1"))
+        text = self.run_it("p1")
+        for line in ("220  Half-Life 2", "'game 620'  Portal 2", "'folder %2Fhome%2Fme'  /home/me"):
+            self.assertIn(line, text)
 
     def test_asks_first(self):
         before = self.left()
@@ -393,7 +466,11 @@ class CommandTests(Files):
     def test_actions(self):
         self.assertIn("Remove Half-Life 2?", self.run_it("p1", "--remove-game", "220", "--yes"))
         self.assertNotIn("hl2", self.left())
-        for words in (("p1", "--remove-game", "220", "--yes"), ("--delete", "--yes"),
+        self.run_it("p1", "--undo-changes", "game 620", "--yes")
+        self.run_it("p1", "--delete-data", "220", "--yes")
+        self.run_it("p1", "--reinstall-steam", "--yes")
+        self.assertEqual(self.left(), {"file", "loginusers.vdf", "roms", "cache", "thing"})
+        for words in (("p1", "--remove-game", "220", "--yes"), ("p1", "--delete-data", "2", "--yes"), ("--delete", "--yes"),
                       ("p3", "--delete", "--yes")):
             with self.subTest(words), self.assertRaises(paths.Problem):
                 self.run_it(*words)

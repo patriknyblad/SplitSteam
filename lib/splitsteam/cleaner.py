@@ -6,6 +6,7 @@ from . import paths, storage
 from .update import Task
 
 ROWS_SHOWN = 8
+LISTS = ("games", "data", "changes")
 
 
 class Row(NamedTuple):
@@ -46,6 +47,28 @@ def remove_game(game):
                     "keep theirs.", "Remove", f"game {game['id']}")
 
 
+def undo_changes(item):
+    kind = item["id"].partition(" ")[0]
+    text = ("This player sees the PC's files again, as they are on the PC. What the player "
+            "changed there is lost, such as settings and saves that are kept in ")
+    text += "the game's own folder." if kind == "game" else "this folder, for all emulators."
+    if item["detail"]:
+        text = "The player uninstalled this game. After this, they have the PC's again."
+    return Question(f"Undo changes to {item['name']}?", text, "Undo", f"changes {item['id']}")
+
+
+def delete_data(item):
+    return Question(f"Delete the data of {item['name']}?", "This is the Windows folder that "
+                    "Proton keeps for the game, with its settings. Saves that aren't in Steam "
+                    "Cloud are lost. The game itself stays.", "Delete", f"data {item['id']}")
+
+
+def reinstall_steam(_scan):
+    return Question("Reinstall Steam for this player?", "The Steam program is deleted, and "
+                    "downloaded again at the next start. That takes a few minutes. Games, "
+                    "saves and the login stay.", "Reinstall", "steam")
+
+
 def delete_player(_scan):
     return Question("Delete this player?", "Everything of this player is deleted: the Steam "
                     "login, downloaded games, settings, and all saves that aren't in Steam "
@@ -60,7 +83,7 @@ class Cleaner:
         self.name = name  # player -> what to call them
         self.exists = players or (lambda: [player for player in paths.PLAYERS
                                            if (paths.PLAYER_DATA / player).is_dir()])
-        self.page = None  # or players, player, games, question, deleting, notice
+        self.page = None  # or players, player, one of LISTS, question, deleting, notice
         self.scans, self.player = {}, None
         self.image = None    # its size
         self.task = self.question = None
@@ -85,26 +108,32 @@ class Cleaner:
                                 "graphics drivers", storage.text(self.image)))
             return rows
         scan = self.scans.get(self.player)
-        if self.page == "games":
-            return [Row(game["name"], "", amount(game["size"], game["back"]),
-                        lambda game=game: self.ask(remove_game(game)))
-                    for game in scan["games"]]
+        if self.page in LISTS:
+            question = {"games": remove_game, "data": delete_data,
+                        "changes": undo_changes}[self.page]
+            return [Row(item["name"], item.get("detail", ""),
+                        amount(item["size"], item.get("back", item["size"])),
+                        lambda item=item: self.ask(question(item)))
+                    for item in scan[self.page]]
         if self.page == "player":
             parts, listed = scan["parts"], scan["games"]
             size = amount(sum(game["size"] for game in listed),
                           sum(game["back"] for game in listed))
+            def go(page):
+                return (lambda: self.go(page)) if scan[page] else None
+
             return [
-                Row("Remove games", f"{len(listed)} installed", size,
-                    (lambda: self.go("games")) if listed else None),
+                Row("Remove games", f"{len(listed)} installed", size, go("games")),
                 Row("Clear caches", "Steam makes them again", storage.text(parts["caches"]),
                     lambda: self.ask(clear_caches(scan))),
+                Row("Undo changes to the PC's files", "In games and by emulators",
+                    storage.text(parts["changes"]), go("changes")),
+                Row("Delete data of Windows games", "Settings and saves, by Proton",
+                    storage.text(parts["data"]), go("data")),
+                Row("Reinstall Steam", "The program itself", storage.text(parts["client"]),
+                    lambda: self.ask(reinstall_steam(scan))),
                 Row("Delete player", "With the login and all saves",
                     amount(scan["size"], scan["back"]), lambda: self.ask(delete_player(scan))),
-                Row("Steam", "The program itself", storage.text(parts["client"])),
-                Row("Proton's data", "Settings and saves of Windows games",
-                    storage.text(parts["data"])),
-                Row("Changes to the PC's files", "Mostly by emulators",
-                    storage.text(parts["changes"])),
                 Row("Everything else", "Saves, settings and the login",
                     storage.text(parts["rest"]))]
         return []
@@ -129,6 +158,11 @@ class Cleaner:
         if self.page == "games":
             return f"{name}: games", ("Choose a game to remove it from this player only. If it "
                                            "frees less, it's shared with the PC.")
+        if self.page == "data":
+            return f"{name}: data of Windows games", "Choose a game to delete its data."
+        if self.page == "changes":
+            return f"{name}: changes to the PC's files", ("Choose one to undo it. The PC's own "
+                                                          "files never change.")
         if self.page == "question":
             return self.question.title, f"Player: {name}\n{self.question.text}"
         if self.page == "deleting":
@@ -162,11 +196,12 @@ class Cleaner:
     def open_player(self, player):
         self.player = player
         self.places.pop("player", None)
-        self.places.pop("games", None)
+        for page in LISTS:
+            self.places.pop(page, None)
         self.go("player")
 
     def go(self, page):
-        if self.page in ("players", "player", "games"):
+        if self.page in ("players", "player", *LISTS):
             self.places[self.page] = self.focus
         self.page = page
         # Behind the rows comes the button.
@@ -193,7 +228,7 @@ class Cleaner:
         elif self.page in ("question", "notice"):
             self.go(self.back_to)
         elif self.page != "deleting":
-            self.go("player" if self.page == "games" else "players")
+            self.go("player" if self.page in LISTS else "players")
 
     def press(self, word):
         """Take a button, key or click while the dialog is open."""
@@ -279,7 +314,7 @@ class Cleaner:
         if self.player not in scans:
             self.scans.pop(self.player, None)
             self.page = "players"
-        elif self.page == "games" and not scans[self.player]["games"]:
+        elif self.page in LISTS and not scans[self.player][self.page]:
             self.page = "player"
         place, self.page = self.page, None
         self.go(place)

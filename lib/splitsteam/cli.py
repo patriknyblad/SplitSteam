@@ -1,6 +1,7 @@
 """The splitsteam command."""
 import argparse
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -164,28 +165,43 @@ def ask_storage(*words):
 
 
 def show_player(name, scan):
-    parts, listed = scan["parts"], scan["games"]
+    parts = scan["parts"]
+
+    def line(size, what):
+        say(f"  {size:>28}  {what}")
+
     say(f"{name}: {cleaner.amount(scan['size'], scan['back'])}")
-    for game in listed:
-        say(f"  {cleaner.amount(game['size'], game['back']):>28}  {game['name']}  "
-            f"({game['id']})")
-    for part, what in (("caches", "caches"), ("client", "Steam itself"),
-                       ("data", "Proton's data: settings and saves of Windows games"),
-                       ("changes", "changes to the PC's files"),
-                       ("rest", "saves, settings and the login")):
-        say(f"  {storage.text(parts[part]):>28}  {what}")
+    for title, items, option in (
+            ("Games", scan["games"], "--remove-game"),
+            ("Changes to the PC's files", scan["changes"], "--undo-changes"),
+            ("Data of Windows games, by Proton", scan["data"], "--delete-data")):
+        if items:
+            say(f"{title}, for {option}:")
+        for item in items:
+            detail = f"  {item['detail']}" if item.get("detail") else ""
+            line(cleaner.amount(item["size"], item.get("back", item["size"])),
+                 f"{shlex.quote(item['id'])}  {item['name']}{detail}")
+    say("The rest:")
+    line(storage.text(parts["caches"]), "caches, for --clear-caches")
+    line(storage.text(parts["client"]), "Steam itself, for --reinstall-steam")
+    line(storage.text(parts["rest"]), "saves, settings and the login")
 
 
 def cmd_storage(args):
     names = lobby.Lobby(names=lobby.steam_names()).player_name
     paths.check_storage()
-    question = None
+    question = item = None
     if args.clear_caches:
-        question = cleaner.clear_caches(None)
+        question = cleaner.clear_caches
+    elif args.reinstall_steam:
+        question = cleaner.reinstall_steam
     elif args.delete:
-        question = cleaner.delete_player(None)
-    elif args.remove_game:
-        question = cleaner.remove_game({"id": args.remove_game, "name": args.remove_game})
+        question = cleaner.delete_player
+    for kind, name, ask in (("games", args.remove_game, cleaner.remove_game),
+                            ("changes", args.undo_changes, cleaner.undo_changes),
+                            ("data", args.delete_data, cleaner.delete_data)):
+        if name:
+            question, item = ask, (kind, name)
     if question and not args.player:
         raise Problem("say which player, such as: splitsteam storage p1 --clear-caches")
     if args.player and not (paths.PLAYER_DATA / args.player).is_dir():
@@ -208,13 +224,14 @@ def cmd_storage(args):
             say("More about one of them: splitsteam storage p1")
         return
     with session.session_lock():  # nobody plays meanwhile
-        if args.remove_game:
-            found = {game["id"]: game for game in
-                     ask_storage("scan", args.player)[args.player]["games"]}
-            if args.remove_game not in found:
-                raise Problem(f"{args.player} doesn't have {args.remove_game}. The numbers are "
-                              f"in: splitsteam storage {args.player}")
-            question = cleaner.remove_game(found[args.remove_game])
+        if item:
+            kind, name = item
+            found = {each["id"]: each
+                     for each in ask_storage("scan", args.player)[args.player][kind]}
+            if name not in found:
+                raise Problem(f"{args.player} doesn't have {name}. See the list in: "
+                              f"splitsteam storage {args.player}")
+        question = question(found[name] if item else None)
         say(f"{question.title}  Player: {names(args.player)} ({args.player})")
         say(question.text)
         if not args.yes:
@@ -274,6 +291,12 @@ def parser():
                          help="delete what Steam makes again by itself")
     actions.add_argument("--remove-game", metavar="NUMBER",
                          help="delete a game from this player")
+    actions.add_argument("--undo-changes", metavar="ID",
+                         help="undo what this player changed in the PC's files")
+    actions.add_argument("--delete-data", metavar="NUMBER",
+                         help="delete what Proton keeps for a game, with its saves")
+    actions.add_argument("--reinstall-steam", action="store_true",
+                         help="delete the Steam program, but not games, saves and the login")
     actions.add_argument("--delete", action="store_true",
                          help="delete this player, with their login and saves")
     space.add_argument("--yes", action="store_true", help="don't ask")
