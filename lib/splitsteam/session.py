@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import cleaner, games, layers, lobby, paths, shortcuts, tiling, update
+from . import cleaner, drives, games, layers, lobby, paths, shortcuts, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -214,6 +214,30 @@ def share_pc_games(players, say):
         return {player: [] for player in players}
 
 
+def places_on_drives(settings):
+    """What the containers need that can be on another drive."""
+    places = [paths.PLAYER_DATA.parent]
+    if settings["share_games"] == "yes":
+        with contextlib.suppress(OSError, ValueError):
+            places += games.libraries(paths.HOME / games.STEAM)
+        places += [point for point in layers.mount_points()
+                   if any(Path(drive) in point.parents for drive in layers.DRIVES)
+                   and os.access(point, os.R_OK | os.X_OK)]
+    return places
+
+
+@contextlib.contextmanager
+def open_drives(settings, say):
+    """Gives the settings, without the PC's games if their drive can't be reached."""
+    with drives.opened(paths.podman_command(), places_on_drives(settings)) as worked:
+        if not worked:
+            if drives.private_folders([paths.PLAYER_DATA.parent]):
+                raise Problem("the drive with the players' games can't be opened for them")
+            say("   ⚠️  The PC's games aren't shared: their drive can't be opened for the players")
+            settings = {**settings, "share_games": "no"}
+        yield settings
+
+
 def share_pc_programs(players, say):
     """Give the players the PC's non-Steam games. Returns Podman's options per player.
 
@@ -393,7 +417,8 @@ def play(say, layout=None):
         except Problem as problem:
             screen = tiling.FALLBACK
             say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
-        with stay_awake(say), contextlib.closing(BrokerClient()) as broker:
+        with (stay_awake(say), open_drives(settings, say) as settings,
+              contextlib.closing(BrokerClient()) as broker):
             broker.ask("start")
             window = None
             updater = update.Updater(lock, notice)

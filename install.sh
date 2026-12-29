@@ -42,7 +42,7 @@ SERVICE_UNIT=$UNITS/splitsteam-broker.service
 OS="" BROKER_DIR="" BROKER=""
 PODMAN=(podman) STORAGE="" OLD_STORAGE="" STORAGE_WANTED=""
 YES=0 FORCE=0 ASKED=0 STEAM=1 VERSION_WANTED="" ACTION=install
-TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
+TTY=0 FANCY=0 LOGGING=0 LENT=0 CHILD="" TMP="" STAGED="" DRIVES=""
 LEFT=() CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
 BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
 
@@ -132,6 +132,7 @@ cleanup() {
         wait "$CHILD" 2>/dev/null
     fi
     (( ! FANCY )) || printf '\e[?25h'
+    close_drives
     [[ -z $TMP ]] || rm -rf "${TMP:?}"
     [[ -z $STAGED ]] || rm -rf "${STAGED:?}"
     exit "$status"
@@ -272,6 +273,25 @@ read_storage() {
     [[ -L $STORAGE_LINK ]] || return 0
     OLD_STORAGE=$(readlink "$STORAGE_LINK")
     use_storage "$OLD_STORAGE"
+}
+
+# open_drives RELEASE: let containers reach the storage, until close_drives. See drives.py.
+# During an update from the join screen, the session has done that already.
+open_drives() {
+    local script=$1/lib/splitsteam/drives.py
+    [[ -n $STORAGE && -e $script ]] && (( ! LENT )) || return 0
+    DRIVES=$script
+    log "run: drives.py open $STORAGE"
+    "${PODMAN[@]}" unshare python3 -I "$DRIVES" open "$STORAGE" >> "$LOG" 2>&1 3>&- 9>&- ||
+        die "The players can't be given access to $STORAGE." \
+            "Nothing was switched, so any previous version still works." \
+            "another drive or your home folder, or read the log"
+}
+
+close_drives() {
+    [[ -n $DRIVES ]] || return 0
+    "${PODMAN[@]}" unshare python3 -I "$DRIVES" close >> "$LOG" 2>&1 3>&- 9>&-
+    DRIVES=""
 }
 
 storage_present() { [[ -z $OLD_STORAGE || -e $OLD_STORAGE/$STORAGE_MARKER ]]; }
@@ -707,6 +727,13 @@ image_failed() {
     die "$what" "Nothing was switched, so any previous version still works." "$try"
 }
 
+# get_image RELEASE: download and prepare its player image.
+get_image() {
+    open_drives "$1"
+    pull_image
+    close_drives
+}
+
 pull_image() {
     if (( ! FORCE )) && have_image "$IMAGE"; then
         prepare_image
@@ -883,6 +910,7 @@ take_lock() {
     local lent=${SPLITSTEAM_LOCK_FD:-}
     if [[ $lent =~ ^[0-9]+$ && /proc/self/fd/$lent -ef $STATE/lock ]]; then
         # An update from the join screen: that session holds the lock, and waits.
+        LENT=1
         if [[ $lent != 9 ]]; then
             exec 9>&"$lent" {lent}>&-
         fi
@@ -913,7 +941,7 @@ install_or_update() {
     ask_storage
     show_plan
     stage_release
-    pull_image
+    get_image "$STAGED"
     settle_release
     install_broker "$RELEASES/$NEW"
     activate
@@ -989,7 +1017,7 @@ rollback() {
     valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
         die "SplitSteam $NEW is damaged." "Nothing was changed."
     measure_download "$RELEASES/$NEW/release.txt"
-    pull_image
+    get_image "$RELEASES/$NEW"
     install_broker "$RELEASES/$NEW"
     activate
 }
@@ -1031,6 +1059,9 @@ uninstall() {
     # If something fails, the rest is still there, so this can be run again.
     uninstall_broker
     remove_from_steam
+    # Left over if a session was killed.
+    open_drives "$DATA/current"
+    close_drives
     uninstall_images
     uninstall_players
     remove_storage

@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- Installing on an SD card or another drive works
+- The PC's games on such a drive no longer keep a player from starting
+
 ## 0.5.2
 
 - The PC's screen saver, lock screen and sleep stay away while you play

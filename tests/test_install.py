@@ -509,6 +509,27 @@ class InstallerTest(unittest.TestCase):
         path.mkdir()
         return path
 
+    def drives_calls(self):
+        return re.findall(r"unshare python3 -I \S+/drives.py (open|close)", self.calls.read_text())
+
+    def test_containers_can_reach_another_drive(self):
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card))
+        self.assertEqual(self.drives_calls(), ["open", "close"])
+        calls = self.calls.read_text()
+        self.assertLess(calls.index("drives.py open"), calls.index(" pull "))
+        self.assertGreater(calls.index("drives.py close"), calls.index(" run --rm"))
+        # Also closed after a failure.
+        self.publish("0.4.0")
+        self.calls.write_text("")
+        self.run_script("--yes", status=1, FAIL_RUN="broken")
+        self.assertEqual(self.drives_calls(), ["open", "close"])
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_no_other_drive_to_reach(self):
+        self.run_script("--yes")
+        self.assertEqual(self.drives_calls(), [])
+
     def test_another_drive(self):
         card = self.drive()
         ours = card / "splitsteam"

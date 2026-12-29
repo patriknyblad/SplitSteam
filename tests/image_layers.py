@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs the PC's programs in the player image, in layers. Needs Podman, so it isn't part
-of "make check". Usage: tests/image_layers.py IMAGE   With --flatpak, also tries that.
+of "make check". Usage: tests/image_layers.py IMAGE   With --flatpak, also tries
+that. With --sudo, also tries a drive that only its user may open.
 """
 import os
 import subprocess
@@ -101,6 +102,30 @@ def try_games(image, games, layers):
     print("Each player has their own changes to the PC's game")
 
 
+def try_private_drive(image, drives):
+    """A game on a drive below a folder that only its user may enter, such as /run/media/USER."""
+    media = TOP / "media"
+    game = media / "card/game"
+    write(game / "data", "from the PC\n")
+    for name in ("changes", "work"):
+        (TOP / "private" / name).mkdir(parents=True)
+    media.chmod(0o750)
+    run("sudo", "chown", "root", media)  # its group still lets us in
+
+    def play():
+        return subprocess.run(
+            ["podman", "run", "--rm", "--pull=never", "--network", "none",
+             "--userns", "keep-id:uid=1000,gid=1000", "--security-opt", "label=disable",
+             "-v", f"{game}:/game:O,upperdir={TOP}/private/changes,workdir={TOP}/private/work",
+             "--entrypoint", "cat", image, "/game/data"],
+            check=False, text=True, stdout=subprocess.PIPE).stdout
+    assert play() == "", "containers can go there now, so we don't need drives.py"
+    with drives.opened(["podman"], [game]) as worked:
+        assert worked and play() == "from the PC\n"
+    assert play() == "", "it's still open"
+    print("The players can have games from a private drive")
+
+
 def main():
     image, flatpak = sys.argv[1], "--flatpak" in sys.argv
     write(HOME / "Emulation/saves/disk", "original\n")
@@ -116,9 +141,11 @@ def main():
     # Before the import, which looks for the home folder.
     real_home, os.environ["HOME"] = os.environ["HOME"], str(HOME)
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
-    from splitsteam import games, layers, paths
+    from splitsteam import drives, games, layers, paths
     os.environ["HOME"] = real_home  # for Podman, which has the image there
     try_games(image, games, layers)
+    if "--sudo" in sys.argv:
+        try_private_drive(image, drives)
     store = paths.PLAYER_DATA / "layers"
     plan = layers.make_plan(HOME, store, "", drives=())
     found = layers.usable([*plan.layers, Path("/proc")], store)
