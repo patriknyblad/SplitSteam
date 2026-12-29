@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.5.3
+
 - Installing on an SD card or another drive works
 - The PC's games on such a drive no longer keep a player from starting
 
