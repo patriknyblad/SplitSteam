@@ -88,8 +88,8 @@ def try_games(image, games, layers):
             args = games.share(games.on_this_pc(HOME / games.STEAM), library, usable, print)
             done = run("podman", "run", "--rm", "--pull=never", "--network", "none",
                        "--userns", "keep-id:uid=1000,gid=1000", "--security-opt", "label=disable",
-                       "-v", f"{home}:{games.PLAYER_HOME}", *args, image, "sh", "-c",
-                       f"cd '{place}'; ls; cd 'common/War 40,000'; cat data; ls; "
+                       "-v", f"{home}:{games.PLAYER_HOME}", *args, "--entrypoint", "sh",
+                       image, "-c", f"cd '{place}'; ls; cd 'common/War 40,000'; cat data; ls; "
                        f"echo {player} >> data; rm -f old; echo > new-{player}", stdout=subprocess.PIPE)
             library.collect()
             expected = ["appmanifest_1.acf", "common", "from the PC"]
