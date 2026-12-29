@@ -180,3 +180,15 @@ the player doesn't have a copy of. If they do, remove it under Storage first.
 | 89 | Change a setting in one of the PC's games that is kept in its own folder. Then undo the changes to that game | The setting is back to what the PC has | |
 | 90 | After test 85, undo the changes to the game that the player uninstalled | The player has it again the next time | |
 | 91 | Delete the data of a small Windows game with Steam Cloud, and start it | It starts as if it's new, and gets its saves from the cloud | |
+
+## Uninstalling
+
+These delete all players on the PC. Do them last, or before a fresh start.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 92 | Run the one-liner while splitsteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | |
+| 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "splitsteam is uninstalled", without "Still there" | |
+| 94 | Open Steam | splitsteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
+| 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system | grep splitsteam` | No file is found, and nothing named splitsteam is listed | |
+| 96 | Compare `df -h ~` with before | The space of the players and the image is back. On Btrfs, that can take a minute | |

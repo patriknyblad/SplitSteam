@@ -23,8 +23,13 @@ one has its own account, games and saves, and only reacts to its own controllers
 
     curl -fsSL https://github.com/patriknyblad/splitsteam/releases/latest/download/install.sh | bash
 
-The same line updates and repairs, and so does `splitsteam update`. To uninstall,
-end the line with `| bash -s -- --uninstall`. Your saves are kept unless you say otherwise.
+Run the same line again at any time. It asks what you want: update, repair, reinstall, go
+back to the previous version, or uninstall. `splitsteam update` does the same.
+
+Uninstalling removes everything that splitsteam added, and asks first. That includes all
+players, with their Steam logins, downloaded games, and **saves that aren't in Steam
+Cloud**. The PC's own Steam, games and files stay as they are. Podman is part of your
+system, so it stays too.
 
 ### On another drive
 
@@ -95,6 +100,7 @@ the PC. The other screens stay as they are. When all have shut down, splitsteam 
 | `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
 | `splitsteam storage` | show what takes space, and delete it |
 | `splitsteam add-to-steam` | add it to your Steam library |
+| `splitsteam remove-from-steam` | take it out again, while Steam is closed |
 | `splitsteam update` | install the newest version |
 | `splitsteam rollback` | go back to the previous version |
 

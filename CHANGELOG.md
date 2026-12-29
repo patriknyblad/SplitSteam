@@ -5,6 +5,11 @@ about what the player notices.
 
 ## Unreleased
 
+## Unreleased
+
+- The installer always asks what to do: update, repair, reinstall, go back or uninstall
+- Uninstalling removes everything, also the players, their games and the entry in Steam
+
 ## 0.3.0
 
 - See what each player takes on your drive, under Storage on the join screen

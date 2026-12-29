@@ -11,7 +11,8 @@ import time
 import traceback
 from pathlib import Path
 
-from . import cleaner, inputs, library, lobby, nested, paths, session, storage, tiling, update
+from . import (cleaner, inputs, library, lobby, nested, paths, session, shortcuts, storage,
+               tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -129,6 +130,15 @@ def cmd_add_to_steam(args):
             return 5
         return 3 if library.running(paths.HOME) else 4
     return library.add(say)
+
+
+def cmd_remove_from_steam(_args):
+    """For the installer. 4 means that Steam has to be closed first."""
+    if library.running(paths.HOME):
+        say("Steam is running")
+        return 4
+    shortcuts.remove_ours(paths.HOME / library.games.STEAM)
+    return 0
 
 
 def cmd_update(args):
@@ -277,6 +287,8 @@ def parser():
     add = commands.add_parser("add-to-steam", help="add splitsteam to your Steam library")
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     add.set_defaults(run=cmd_add_to_steam)
+    commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
+                        ).set_defaults(run=cmd_remove_from_steam)
     updating = commands.add_parser("update", help="install the newest version")
     updating.add_argument("--yes", action="store_true", help="don't ask")
     updating.set_defaults(run=cmd_update)
