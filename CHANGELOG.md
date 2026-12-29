@@ -3,6 +3,11 @@
 The installer shows these bullet points before an update. Keep them short and
 about what the player notices.
 
+## 0.1.9
+
+- Works on SteamOS, so also on a Steam Deck, with two external controllers
+- The first start after installing or updating is no longer slow
+
 ## 0.1.8
 
 - Check for updates on the join screen, and install them there

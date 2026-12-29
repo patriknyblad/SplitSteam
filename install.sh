@@ -385,7 +385,8 @@ show_plan() {
     say
     note "${BOLD}Download$RESET  splitsteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
     if (( FORCE )) || ! have_image "$IMAGE"; then
-        (( need += 3 * DOWNLOAD_SIZE ))
+        # Unpacked, and once more for the copy that prepare_image makes.
+        (( need += 3 * DOWNLOAD_SIZE + 3 * IMAGE_SIZE ))
         note "${BOLD}Download$RESET  player image, $(size "$DOWNLOAD_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
         note "          It stays inside Podman and adds no packages to your system."
     fi
@@ -454,7 +455,7 @@ settle_release() {
 
 pull_image() {
     if (( ! FORCE )) && have_image "$IMAGE"; then
-        ok "Player image is ready"
+        prepare_image
         return
     fi
     local coffee=""
@@ -465,6 +466,20 @@ pull_image() {
         die "The player image could not be downloaded." \
             "Nothing was switched, so any previous version still works." "again in a moment"
     ok "Player image downloaded"
+    prepare_image
+}
+
+# The first container with our user IDs makes Podman copy the whole image, with other
+# owners. That can take minutes, so do it here and not when someone wants to play.
+# The IDs are the same as in session.py and lobby.py.
+prepare_image() {
+    (( FANCY )) || note "Preparing the player image"
+    spin "Preparing the player image. This can take a few minutes." \
+        podman run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
+        --security-opt label=disable --entrypoint /bin/true "$IMAGE" ||
+        die "The player image doesn't start." \
+            "Nothing was switched, so any previous version still works." "again, or read the log"
+    ok "Player image is ready"
 }
 
 activate() {

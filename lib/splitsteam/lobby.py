@@ -20,7 +20,7 @@ from .tiling import LAYOUTS
 
 CONTAINER = "splitsteam-join"
 LAST_LAYOUT = "last-layout"  # in paths.STATE
-OPEN_SECONDS = 20
+OPEN_SECONDS = 60  # normally 2, but more if the installer could not prepare the image
 # The press that joins, or a second tap on the same button, must not start the game.
 CALM_SECONDS = 0.8
 SONY = ("DualSense", "DualShock", "DUALSHOCK", "PLAYSTATION", "PS4", "PS5",

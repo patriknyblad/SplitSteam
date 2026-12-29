@@ -37,6 +37,7 @@ case "$1 $2" in
             [ ! -e "/proc/$$/fd/$fd" ] || echo "$fd" >> "$LEFTOVER"
         done
         echo "$3" >> "$IMAGES" ;;
+    "run --rm") [ -z "$FAIL_RUN" ] || exit 125 ;;
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
@@ -445,6 +446,17 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "kwin_wayland").unlink()
         refused("KDE")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
+
+    def test_the_image_is_prepared_before_switching(self):
+        """Otherwise the first start is so slow that the join screen gives up."""
+        self.run_script("--yes")
+        source = (REPO / "lib/splitsteam/session.py").read_text()
+        ids = re.search(r'"--userns", "([^"]+)"', source)[1]
+        self.assertRegex(self.calls.read_text(),
+                         f"podman run .*--userns {ids} .*{digest('0.3.0')}")
+        self.publish("0.4.0")
+        self.assertIn("doesn't start", self.run_script("--yes", status=1, FAIL_RUN="1"))
+        self.assertEqual(self.installed(), "0.3.0")
 
     def test_steamos(self):
         """/usr is read-only there, and updates of SteamOS undo most of /etc."""
