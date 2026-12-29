@@ -199,6 +199,62 @@ class SessionTests(unittest.TestCase):
                                              for n in (1, 2, 3))])
 
 
+class AwakeTests(unittest.TestCase):
+    """kde-inhibit here is a stand-in that only runs its command."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.calls = Path(folder.name, "calls")
+        self.tool = Path(folder.name, "kde-inhibit")
+        self.tool.write_text(f'#!/bin/sh\necho $$ "$@" >> "{self.calls}"\nshift 2\n"$@"\n')
+        self.tool.chmod(0o755)
+        patch = mock.patch.dict(os.environ, PATH=f"{folder.name}:/usr/bin:/bin")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.said = []
+
+    def started(self):
+        for _ in range(500):
+            if self.calls.exists() and self.calls.read_text().endswith("\n"):
+                return self.calls.read_text().split()
+            time.sleep(0.01)
+        self.fail("kde-inhibit didn't start")
+
+    def gone(self, group):
+        for _ in range(500):
+            try:
+                os.killpg(group, 0)
+            except ProcessLookupError:
+                return True
+            time.sleep(0.01)
+        return False
+
+    def test_as_long_as_the_session(self):
+        with session.stay_awake(self.said.append):
+            number, *options = self.started()
+            self.assertEqual(options[:2], ["--power", "--screenSaver"])
+            os.killpg(int(number), 0)  # still there
+        self.assertTrue(self.gone(int(number)))
+        self.assertEqual(self.said, [])
+
+    def test_after_a_crash(self):
+        program = ("import sys, time; sys.path.insert(0, sys.argv[1]); "
+                   "from splitsteam import session\n"
+                   "with session.stay_awake(print): time.sleep(60)")
+        process = subprocess.Popen([sys.executable, "-B", "-c", program, str(REPO / "lib")])
+        number = int(self.started()[0])
+        process.kill()
+        process.wait()
+        self.assertTrue(self.gone(number))
+
+    def test_without_the_tool(self):
+        with mock.patch.dict(os.environ, PATH="/nonexistent"), \
+                session.stay_awake(self.said.append):
+            pass
+        self.assertIn("kde-inhibit is missing", self.said[0])
+
+
 class ClientTests(unittest.TestCase):
     def serve(self, *answers):
         folder = tempfile.TemporaryDirectory()
