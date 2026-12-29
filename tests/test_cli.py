@@ -166,7 +166,7 @@ class SessionTests(unittest.TestCase):
                 polls = iter([None] * 9)
                 for process in running.values():
                     process.poll = lambda: next(polls, 0)
-                tiler = mock.Mock(tiles=tiling.arrange(grid, count))
+                tiler = mock.Mock(tiles=tiling.arrange(grid, count, larger=False))
                 tiler.have_windows.return_value = count
                 window = mock.Mock()
                 session.watch(mock.Mock(event=lambda timeout: time.sleep(0.01)), running, tiler,

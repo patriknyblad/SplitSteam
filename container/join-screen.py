@@ -209,6 +209,9 @@ def interface(size, shape):
         choice("grid", "Layout", [
             button(f"grid-{number}", "", [label("", f"grid-{number}-text")], size)
             for number in range(GRIDS)]),
+        choice("size", "Screen 1", [
+            button("larger", "", [label("", text="Larger")], size),
+            button("same", "", [label("", text="Same as the others")], size)]),
         box([button("start", "start", [label("", "start-text", "Start")], size),
              button("exit", "", [label("", text="Exit")], size)], spacing=size),
         label("waiting", "note"),
@@ -348,7 +351,8 @@ class Window:
         self.classes = {}  # widget -> the changing classes it has now
 
         self.typing = False
-        words = {name: name for name in ("fewer", "more", "start", "exit", "update")}
+        words = {name: name for name in ("fewer", "more", "larger", "same", "start", "exit",
+                                           "update")}
         words |= {f"grid-{number}": f"grid {number}" for number in range(GRIDS)}
         words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
         words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
@@ -463,6 +467,10 @@ class Window:
             self.visible(f"grid-{number}", shown)
             self.text(f"grid-{number}-text", grid_text(state["grids"][number]) if shown else "")
             self.style(f"grid-{number}", number == state["grid"] and "chosen")
+        self.visible("size", state["spare"])
+        self.style("size", focus == "size" and "focused")
+        self.style("larger", state["larger"] and "chosen")
+        self.style("same", not state["larger"] and "chosen")
         self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
         self.style("exit", focus == "exit" and "focused")
         self.style("update", focus == "update" and "focused")

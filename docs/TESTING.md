@@ -139,7 +139,8 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 | 69 | Join with two controllers. Press R1 on the second one, and start | Both are on screen 1. In a local multiplayer game there, both work. Screen 2 reacts to neither | |
 | 70 | Go to the screens, and press A on the second one | It changes to "New player (p3)". After Start, that screen asks for a Steam login | |
 | 71 | Set Screens to 4 and start, with as many controllers as you have | Four tiles. Each one reacts only to its own controllers | |
-| 72 | Set Screens to 5 | Three tiles above two, and black next to them, also after switching to another window and back | |
+| 72 | Set Screens to 5 | Five tiles that fill the screen. The first is twice as wide as the others | |
+| 72a | The same, but choose "Same as the others" for Screen 1 | Three tiles above two, and black next to them, also after switching to another window and back | |
 | 73 | Join with three controllers on two screens | The third waits, and Start is grey until it presses L1 or R1 | |
 | 74 | Press the D-pad on the second controller | Only its number lights up. The first one, with ★, makes the choices | |
 | 75 | While playing: turn a controller off and on on a shared screen | It works on the same screen again | |

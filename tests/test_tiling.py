@@ -1,4 +1,5 @@
 """Reading the screen, and telling KWin where the windows go."""
+import itertools
 import json
 import os
 import shutil
@@ -59,10 +60,12 @@ class GridTests(unittest.TestCase):
     def test_every_grid(self):
         """No overlap, no gap between neighbours, and nothing off the screen."""
         for count, grids in tiling.GRIDS.items():
-            for grid in grids:
-                tiles = tiling.arrange(grid, count)
+            for grid, larger in itertools.product(grids, (True, False)):
+                tiles = tiling.arrange(grid, count, larger)
                 for width, height in ((2560, 1440), (1366, 769), (1280, 800)):
-                    with self.subTest(count=count, grid=grid, width=width):
+                    with self.subTest(count=count, grid=grid, width=width, larger=larger):
+                        self.assertEqual(len(tiles.places), count)
+                        self.assertEqual(tiles.full, larger or not tiling.spare(grid, count))
                         found = [tiles.rectangle(index, width, height) for index in range(count)]
                         area = 0
                         for number, (x, y, w, h) in enumerate(found):
@@ -73,11 +76,22 @@ class GridTests(unittest.TestCase):
                         self.assertEqual(area == width * height, tiles.full)
 
     def test_short_row_is_centred(self):
-        tiles = tiling.arrange((3, 2), 5)
+        tiles = tiling.arrange((3, 2), 5, larger=False)
         self.assertEqual([tiles.rectangle(n, 600, 400) for n in range(5)], [
             (0, 0, 200, 200), (200, 0, 200, 200), (400, 0, 200, 200),
             (100, 200, 200, 200), (300, 200, 200, 200)])
         self.assertFalse(tiles.full)
+
+    def test_the_first_screen_takes_what_is_left(self):
+        for grid, count, size in (((2, 2), 3, (800, 200)), ((3, 2), 5, (533, 200)),
+                                  ((2, 3), 5, (400, 266)), ((4, 2), 7, (400, 200)),
+                                  ((2, 4), 7, (400, 200)), ((3, 3), 7, (800, 133)),
+                                  ((3, 3), 8, (533, 133)), ((4, 2), 8, (200, 200))):
+            with self.subTest(grid=grid, count=count):
+                tiles = tiling.arrange(grid, count)
+                self.assertEqual(tiles.rectangle(0, 800, 400), (0, 0, *size))
+        self.assertEqual(tiling.arrange((2, 3), 5).places,
+                         [(0, 0, 2, 2), (2, 0, 2, 1), (2, 1, 2, 1), (0, 2, 2, 1), (2, 2, 2, 1)])
 
     def test_names(self):
         for name, grid in (("side-by-side", (2, 1)), ("top-bottom", (1, 2)), ("4x2", (4, 2))):

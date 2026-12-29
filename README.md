@@ -69,6 +69,8 @@ back when splitsteam exits.
 ### Screens and players
 
 - Up to eight screens. splitsteam remembers how many, and the layout for each number.
+- With 3, 5, 7 or 8 screens, some layouts have tiles left over. Screen 1 gets those, or
+  choose "Same as the others" to leave them black.
 - A player is a Steam login with its saves and games. The join screen shows its name in
   Steam, with a number if several use the same account. Choose a screen and press A to put
   another player on it.

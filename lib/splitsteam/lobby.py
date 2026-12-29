@@ -39,12 +39,13 @@ def sony(name):
 class Choices:
     """What was chosen the last time."""
 
-    def __init__(self, screens=2, players=PLAYERS, grids=None, wanted=None):
+    def __init__(self, screens=2, players=PLAYERS, grids=None, wanted=None, same=()):
         self.screens = screens if screens in tiling.GRIDS else 2
         # All players, in the order of the screens they are on.
         self.players = list(players) if sorted(players) == sorted(PLAYERS) else list(PLAYERS)
         self.grids = {count: grid for count, grid in (grids or {}).items()
                       if grid in tiling.GRIDS.get(count, ())}
+        self.same = set(same)  # numbers of screens where the first one isn't larger
         self.wanted = wanted  # from the settings: for any number that it suits
 
     @classmethod
@@ -53,7 +54,8 @@ class Choices:
         try:
             saved = json.loads((folder / CHOICES).read_text())
             return cls(saved["screens"], saved["players"],
-                       {int(count): tuple(grid) for count, grid in saved["grids"].items()}, wanted)
+                       {int(count): tuple(grid) for count, grid in saved["grids"].items()}, wanted,
+                       saved.get("same", ()))
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
         try:
@@ -66,7 +68,8 @@ class Choices:
     def save(self):
         with contextlib.suppress(OSError):
             (paths.STATE / CHOICES).write_text(json.dumps({
-                "screens": self.screens, "players": self.players, "grids": self.grids}) + "\n")
+                "screens": self.screens, "players": self.players, "grids": self.grids,
+                "same": sorted(self.same)}) + "\n")
 
     @property
     def options(self):
@@ -84,12 +87,25 @@ class Choices:
     def prefer(self, grid):
         """Use this grid, and as many screens as it's for."""
         if grid not in self.options:
-            self.screens = next(count for count, grids in tiling.GRIDS.items() if grid in grids)
+            self.screens = max(count for count, grids in tiling.GRIDS.items() if grid in grids)
         self.grid = grid
 
     @property
+    def spare(self):
+        return tiling.spare(self.grid, self.screens)
+
+    @property
+    def larger(self):
+        """If the first screen gets the tiles that are left over."""
+        return self.screens not in self.same
+
+    @larger.setter
+    def larger(self, larger):
+        (self.same.discard if larger else self.same.add)(self.screens)
+
+    @property
     def tiles(self):
-        return tiling.arrange(self.grid, self.screens)
+        return tiling.arrange(self.grid, self.screens, self.larger)
 
     @property
     def playing(self):
@@ -184,7 +200,8 @@ class Lobby:
     def rows(self):
         """From top to bottom. The last one is Start and Exit."""
         grid = ["grid"] if len(self.choices.options) > 1 else []
-        return ["update", "screens", "players", *grid, "start" if self.ready else "exit"]
+        size = ["size"] if self.choices.spare else []
+        return ["update", "screens", "players", *grid, *size, "start" if self.ready else "exit"]
 
     def move(self, direction):
         rows = self.rows()
@@ -203,6 +220,8 @@ class Lobby:
             options = self.choices.options
             place = options.index(self.choices.grid) + step
             self.choices.grid = options[max(0, min(place, len(options) - 1))]
+        elif self.focus == "size":
+            self.choices.larger = step < 0
         elif self.focus in ("start", "exit"):
             self.focus = "start" if direction == "left" and self.ready else "exit"
 
@@ -229,7 +248,7 @@ class Lobby:
         elif button == "ok":
             if self.focus == "players":
                 self.choices.next_player(self.slot)
-            elif self.focus in ("screens", "grid"):
+            elif self.focus in ("screens", "grid", "size"):
                 if self.ready:
                     self.focus = "start"
             elif self.focus != "start" or self.ready:
@@ -243,6 +262,8 @@ class Lobby:
             return name
         if name in ("fewer", "more"):
             self.set_screens(self.choices.screens + (1 if name == "more" else -1))
+        elif name in ("larger", "same"):
+            self.choices.larger = name == "larger"
         elif name in ("grid", "player") and number.isdigit():
             number = int(number)
             if name == "grid" and number < len(self.choices.options):
@@ -280,6 +301,7 @@ class Lobby:
             "waiting": describe(self.on(None)),
             "grids": [list(grid) for grid in choices.options],
             "grid": choices.options.index(choices.grid),
+            "spare": bool(choices.spare), "larger": choices.larger,
             "focus": self.focus, "ready": self.ready, "starting": self.starting,
             "tight": self.memory is not None and self.memory < choices.screens * MEMORY_PER_SCREEN,
             "leader": self.leader,
