@@ -30,12 +30,13 @@ LOG=$STATE/install.log
 COMMAND=$HOME/.local/bin/splitsteam
 COMMAND_TARGET=../share/splitsteam/current/bin/splitsteam
 
-BROKER_DIR=$ROOT/usr/local/lib/splitsteam
-BROKER=$BROKER_DIR/broker.py
+BROKER_HOME=/usr/local/lib/splitsteam  # as in splitsteam-broker.service.in
+KEEP_LIST=""
 UNITS=$ROOT/etc/systemd/system
 SOCKET_UNIT=$UNITS/splitsteam-broker.socket
 SERVICE_UNIT=$UNITS/splitsteam-broker.service
 
+OS="" BROKER_DIR="" BROKER=""
 YES=0 FORCE=0 STEAM=1 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 CHILD="" TMP="" STAGED=""
 CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
@@ -146,6 +147,18 @@ os_field() {
     sed -n "s/^$1=//p" "$ROOT/etc/os-release" 2>/dev/null | tr -d '"' | head -n 1
 }
 
+# SteamOS keeps /usr read-only. It lets us change /etc, but an update of SteamOS
+# undoes that, except for systemd's units and what the keep list names.
+choose_folders() {
+    OS=$(os_field ID)
+    if [[ $OS == steamos ]]; then
+        BROKER_HOME=/etc/splitsteam
+        KEEP_LIST=$ROOT/etc/atomic-update.conf.d/splitsteam.conf
+    fi
+    BROKER_DIR=$ROOT$BROKER_HOME
+    BROKER=$BROKER_DIR/broker.py
+}
+
 gpu_name() {
     local vendor found=0 name=""
     for vendor in "$ROOT"/sys/class/drm/card*/device/vendor; do
@@ -163,13 +176,15 @@ free_bytes() { df -B1 --output=avail "$HOME" | tail -n 1 | tr -d ' '; }
 check_system() {
     local gpu
     title 🔍 "Checking your system"
-    [[ $(os_field ID) == bazzite ]] || die "This isn't Bazzite." \
-        "splitsteam is only made for Bazzite with KDE so far."
+    local name=Bazzite
+    [[ $OS != steamos ]] || name=SteamOS
+    [[ $OS == bazzite || $OS == steamos ]] || die "This isn't Bazzite or SteamOS." \
+        "splitsteam is only made for those so far."
     [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
     # Part of the KDE image. It can't sensibly be added to the GNOME one.
     command -v kwin_wayland >/dev/null || die "KDE isn't installed." \
-        "splitsteam needs the KDE version of Bazzite."
-    ok "Bazzite $(os_field VERSION_ID), KDE"
+        "splitsteam needs the KDE version of $name."
+    ok "$name $(os_field VERSION_ID), KDE"
     gpu=$(gpu_name) || die "No AMD graphics card found." \
         "splitsteam only supports AMD graphics so far."
     ok "$gpu"
@@ -193,6 +208,10 @@ check_dependencies() {
         command -v "$command" >/dev/null || { missing+=("$entry"); packages+=("$package"); }
     done
     (( ${#missing[@]} )) || return 0
+
+    # We can't add packages to SteamOS, and it has all of these since 3.5.
+    [[ $OS != steamos ]] || die "SteamOS is missing ${packages[*]}." \
+        "Nothing was changed." "update SteamOS in Steam's settings, then run this again"
 
     local install=(sudo rpm-ostree install "${packages[@]}")
     log "missing: ${packages[*]}"
@@ -374,6 +393,8 @@ show_plan() {
         note "${BOLD}sudo$RESET      controller service  ${DIM}gives each player their own controller$RESET"
         note "          $DIM$BROKER$RESET"
         note "          $DIM$UNITS/splitsteam-broker.*$RESET"
+        [[ -z $KEEP_LIST ]] || note "          $DIM$KEEP_LIST$RESET"
+        check_password
     fi
     free=$(free_bytes)
     (( free >= need )) || die "Not enough disk space." \
@@ -480,13 +501,27 @@ remove_old_releases() {
 
 # --- Broker -----------------------------------------------------------------
 
+# A new Steam Deck has no password, and then sudo refuses everything.
+check_password() {
+    [[ $OS == steamos ]] || return 0
+    ! sudo -n true 2>/dev/null 9>&- || return 0
+    case $(passwd -S 2>/dev/null | awk '{ print $2 }') in
+        NP|L|LK) die "You have no password yet, and this needs one." \
+            "Nothing was changed." "set one by running: passwd   Then run this again" ;;
+    esac
+}
+
 # render_broker RELEASE OUTPUT: fill in a release's unit templates.
 render_broker() {
     local unit
     mkdir -p "$2" && cp "$1/broker/broker.py" "$2/" || return 1
     for unit in splitsteam-broker.socket splitsteam-broker.service; do
-        sed "s/@UID@/$(id -u)/g" "$1/broker/$unit.in" > "$2/$unit" || return 1
+        sed "s/@UID@/$(id -u)/g; s|/usr/local/lib/splitsteam|$BROKER_HOME|g" \
+            "$1/broker/$unit.in" > "$2/$unit" || return 1
     done
+    # SteamOS itself keeps the units, and every keep list.
+    [[ -z $KEEP_LIST ]] ||
+        printf '# Installed by splitsteam.\n%s\n' "$BROKER_HOME/**" > "$2/keep.conf"
 }
 
 same_file() { [[ -r $1 && -r $2 && $(sha256sum < "$1") == "$(sha256sum < "$2")" ]]; }
@@ -496,6 +531,7 @@ broker_matches() {
     same_file "$1/broker.py" "$BROKER" &&
         same_file "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
         same_file "$1/splitsteam-broker.service" "$SERVICE_UNIT" &&
+        { [[ -z $KEEP_LIST ]] || same_file "$1/keep.conf" "$KEEP_LIST"; } &&
         systemctl is-enabled --quiet splitsteam-broker.socket 2>/dev/null &&
         systemctl is-active --quiet splitsteam-broker.socket 2>/dev/null
 }
@@ -525,6 +561,9 @@ copy_broker() {
         as_root install -m 0755 "$1/broker.py" "$BROKER" &&
         as_root install -m 0644 "$1/splitsteam-broker.socket" "$SOCKET_UNIT" &&
         as_root install -m 0644 "$1/splitsteam-broker.service" "$SERVICE_UNIT" || return 1
+    if [[ -n $KEEP_LIST ]]; then
+        as_root install -D -m 0644 "$1/keep.conf" "$KEEP_LIST" || return 1
+    fi
     if command -v restorecon >/dev/null; then
         # /usr/local is a symlink on Bazzite.
         as_root restorecon -R "$(realpath "$BROKER_DIR")" "$SOCKET_UNIT" "$SERVICE_UNIT" ||
@@ -694,6 +733,7 @@ uninstall_broker() {
         as_root systemctl disable --now splitsteam-broker.socket
         as_root systemctl stop splitsteam-broker.service
         as_root rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
+        [[ -z $KEEP_LIST ]] || as_root rm -f "$KEEP_LIST"
         as_root rmdir "$BROKER_DIR"
         as_root systemctl daemon-reload
     } >> "$LOG" 2>&1 9>&-
@@ -782,6 +822,7 @@ parse_flags() {
 main() {
     setup_output
     parse_flags "$@"
+    choose_folders
     [[ $(id -u) != 0 ]] || die "Don't run this as root or with sudo." \
         "It asks for your password only when it needs it." "again as your normal user"
     umask 022

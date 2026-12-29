@@ -20,7 +20,10 @@ are in `docs/TESTING.md`.
 
 ## Rules
 
-- Target: Bazzite KDE, Wayland, x86_64, AMD GPU. Nothing else for now.
+- Target: Bazzite KDE, Wayland, x86_64, AMD GPU. SteamOS on a Steam Deck is being
+  added, with two external controllers first.
+- On SteamOS, `/usr` is read-only and is never unlocked. The broker is in
+  `/etc/splitsteam`, and `/etc/atomic-update.conf.d` makes system updates keep it.
 - Host code is Bash and Python 3 standard library only. No pip packages.
 - Prefer putting a dependency in the container image over the host.
 - Never install a host package without explicit consent. Never run

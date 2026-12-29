@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parent.parent
 STUBS = {
     "sudo": '''
 [ -z "$FAIL_SUDO" ] || exit 1
+[ "$1" != -n ] || exit 1  # it needs a password
 echo "sudo $*" >> "$CALLS"
 [ "$1" != -A ] || { shift; "$SUDO_ASKPASS" "password" >> "$CALLS" || exit 1; }
 [ "$1" = -v ] || exec "$@"''',
@@ -51,6 +52,7 @@ case "$1" in
 esac''',
     "rpm-ostree": 'echo "rpm-ostree $*" >> "$CALLS"',
     "restorecon": 'echo "restorecon $*" >> "$CALLS"',
+    "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
     "kwin_wayland": "",
@@ -435,7 +437,7 @@ class InstallerTest(unittest.TestCase):
 
         refused("root", FAKE_UID="0")
         self.os_release("fedora")
-        refused("isn't Bazzite")
+        refused("isn't Bazzite or SteamOS")
         self.os_release("bazzite")
         self.gpu("0x10de")
         refused("No AMD")
@@ -443,6 +445,34 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "kwin_wayland").unlink()
         refused("KDE")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
+
+    def test_steamos(self):
+        """/usr is read-only there, and updates of SteamOS undo most of /etc."""
+        self.os_release("steamos")
+        output = self.run_script("--yes", status=1, PASSWORD="NP")
+        self.assertIn("running: passwd", output)
+        self.assertFalse(self.data.exists())
+        self.assertIn("SteamOS 43", self.run_script("--yes"))
+        self.assertFalse((self.root / "usr").exists())
+        self.assertTrue((self.root / "etc/splitsteam/broker.py").exists())
+        service = (self.root / "etc/systemd/system/splitsteam-broker.service").read_text()
+        self.assertIn(" /etc/splitsteam/broker.py ", service)
+        keep = self.root / "etc/atomic-update.conf.d/splitsteam.conf"
+        self.assertIn("\n/etc/splitsteam/**\n", keep.read_text())
+
+        self.clear_calls()
+        self.run_script("--yes")
+        self.assertNotIn("sudo", self.calls.read_text())
+        keep.unlink()  # repaired
+        self.run_script("--yes")
+        self.assertTrue(keep.exists())
+
+        self.run_script("--uninstall", "--yes")
+        self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
+
+        (self.stubs / "podman").unlink()
+        self.assertIn("update SteamOS", self.run_script("--yes", status=1))
+        self.assertNotIn("rpm-ostree", self.calls.read_text())
 
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()
