@@ -58,7 +58,7 @@ jobs:
         if: steps.changed.outputs.yes
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq --no-install-recommends flatpak busybox-static > /dev/null
+          sudo apt-get install -qq --no-install-recommends flatpak busybox-static acl > /dev/null
           tests/image_layers.py localhost/player --flatpak --sudo
       - name: Does Steam find what it needs on the system bus?
         if: steps.changed.outputs.yes

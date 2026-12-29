@@ -110,7 +110,9 @@ def try_private_drive(image, drives):
     for name in ("changes", "work"):
         (TOP / "private" / name).mkdir(parents=True)
     media.chmod(0o750)
-    run("sudo", "chown", "root", media)  # its group still lets us in
+    # As udisks does it. Not through a group of ours, because crun would keep that.
+    run("sudo", "chown", "root:root", media)
+    run("sudo", "setfacl", "-m", f"u:{os.getuid()}:rx", media)
 
     def play():
         return subprocess.run(
