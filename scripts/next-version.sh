@@ -16,6 +16,8 @@ case ${1:-} in
     *) fail "usage: scripts/next-version.sh patch|minor|major" ;;
 esac
 
+(( $(grep -cx "## Unreleased" CHANGELOG.md) < 2 )) ||
+    fail "CHANGELOG.md has \"## Unreleased\" more than once."
 notes=$(awk '/^## / { inside = ($0 == "## Unreleased"); next } inside && /^- /' CHANGELOG.md)
 [[ -n $notes ]] || fail "CHANGELOG.md has no notes under \"## Unreleased\", so there is nothing to release."
 ! grep -qxF "## $version" CHANGELOG.md || fail "CHANGELOG.md already has $version."

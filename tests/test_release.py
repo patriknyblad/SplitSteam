@@ -70,6 +70,7 @@ class NextVersionTests(unittest.TestCase):
                 ("huge", "0.1.9", CHANGELOG), ("patch", "x", CHANGELOG),
                 ("patch", "0.1.9", empty),
                 ("patch", "0.1.9", CHANGELOG.replace("Unreleased", "0.1.8")),
+                ("patch", "0.1.9", CHANGELOG.replace("- One", "## Unreleased\n\n- One")),
                 ("patch", "0.1.8", CHANGELOG)):  # 0.1.9 exists
             with self.subTest(size=size, version=version):
                 self.write(version, changelog)
