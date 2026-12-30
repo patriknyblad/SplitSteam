@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.7.0
+
 - Press the Guide or PS button three times quickly, and hold it the last time, to open the join screen while you play. Players can join, leave, swap screens and take other controllers, and the others continue where they were
 - An empty screen says what is going on: that Steam starts, restarts or closes, or that the player has closed it and how to play again
 
