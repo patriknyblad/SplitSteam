@@ -99,7 +99,8 @@ are in `docs/TESTING.md`.
 - Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
   `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
 - `tiling.arrange` decides where the tiles are, for KWin, Gamescope and the join screen's
-  preview. The join screen stays behind them as a black backdrop, for screens without a player.
+  preview. The join screen stays behind them as a black backdrop. Gamescope takes its window away
+  while Steam shows nothing, so the backdrop says what is going on (`Table.what_happens`).
 - The picture's shape is only a different `-w` and `-h` for Gamescope. The window stays as
   large as the tile, and Gamescope makes the rest black.
 - The desktop doesn't see the players' pads, so it would start the screen saver.

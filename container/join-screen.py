@@ -52,7 +52,9 @@ window { color: #f2f4f8; font-size: %(size)dpx; }
 window { background: #10151d; }
 window.backdrop { background: #000000; }
 window.over { background: rgba(16, 21, 29, 0.8); }
-.wait { color: #8b94a3; font-size: 1.3em; }
+.waiting-screen { padding: 1.5em; }
+.waiting-title { font-size: 1.5em; font-weight: 700; }
+.waiting-text { color: #a9b2c0; margin-top: 0.6em; }
 .page { margin: 1.4em 3.5em; }
 .title { font-size: 2.4em; font-weight: 800; letter-spacing: -0.02em; }
 .panel { background: #1b222d; border-radius: 0.8em; padding: 0.8em 1.2em; }
@@ -268,8 +270,19 @@ def interface(size, shape):
 def waits():
     """What is behind the players: a text on each screen that is still empty."""
     fill = '<property name="hexpand">1</property><property name="vexpand">1</property>'
-    texts = "".join(label("wait", f"wait-{number}", more=fill).replace(
-        '<property name="xalign">0</property>', "") for number in range(SCREENS))
+    middle = ('<property name="justify">center</property>'
+              '<property name="max-width-chars">44</property>')
+
+    def line(kind, number):
+        return label(f"waiting-{kind}", f"wait-{number}-{kind}", more=middle).replace(
+            '<property name="xalign">0</property>', "")
+
+    texts = "".join(
+        box([box([line("title", number), line("text", number)], vertical=True,
+                 more=f'{fill}<property name="valign">center</property>')],
+            classes="waiting-screen", more=fill).replace(
+                'class="GtkBox"', f'class="GtkBox" id="wait-{number}"', 1)
+        for number in range(SCREENS))
     return ('<child><object class="GtkGrid" id="waits"><property name="visible">0</property>'
             '<property name="row-homogeneous">1</property>'
             f'<property name="column-homogeneous">1</property>{fill}{texts}</object></child>')
@@ -566,8 +579,10 @@ class Window:
                 if number < len(places):
                     gtk.gtk_grid_attach(grid, self.get(f"wait-{number}"), *places[number])
             self.waits = places
-        for number, text in enumerate(state["texts"]):
-            self.text(f"wait-{number}", text)
+        for number, (title, text) in enumerate(state["texts"]):
+            self.text(f"wait-{number}-title", title)
+            self.text(f"wait-{number}-text", text)
+            self.visible(f"wait-{number}-text", text)
 
     def show(self, state):
         if state.get("backdrop"):

@@ -82,8 +82,9 @@ function stack(active) {
         workspace.activeWindow = first;
         return;
     }
-    const playing = isPlayer(active);
-    if (playing) {
+    // While nobody has a window, the backdrop's texts say why.
+    const playing = isPlayer(active) || backdrops().includes(active);
+    if (isPlayer(active)) {
         current = active;
     } else if (current) {
         left = {window: current, time: Date.now()};
@@ -97,13 +98,15 @@ function stack(active) {
     }
 }
 
-// When a player quits, another one gets the focus, and not Steam on the PC. KWin
+// When a player quits, another one gets the focus, or the backdrop, and not Steam on the PC.
+// Gamescope also takes its window away while it has nothing to show. KWin
 // moves the focus just before it removes the window. If you had switched to another
 // window yourself, longer ago, then you stay there.
 function removed(window) {
     const closing = window === current || isJoinScreen(window)
         || (left && window === left.window && Date.now() - left.time < 500);
-    const other = playerWindows().find(each => each !== window);
+    const other = playerWindows().find(each => each !== window)
+        || backdrops().find(each => each !== window);
     if (closing && other) {
         workspace.activeWindow = other;
     }
@@ -123,6 +126,9 @@ function adopt(window) {
         showMenu();
     } else {
         workspace.raiseWindow(window);
+        if (backdrops().includes(workspace.activeWindow)) {
+            workspace.activeWindow = window;
+        }
     }
     // Gamescope can resize itself while it starts. Put it back, but give up
     // rather than argue forever.
@@ -142,11 +148,12 @@ for (const window of workspace.windowList().filter(each => config.leaving.includ
 playerWindows().forEach(adopt);
 showMenu();
 // Not if you are in another window of the PC.
-if (backdrops().length && playerWindows().length && (!workspace.activeWindow
+const [front] = [...playerWindows(), ...backdrops()];
+if (backdrops().length && (!workspace.activeWindow
         || isPlayer(workspace.activeWindow) || isJoinScreen(workspace.activeWindow)
         || config.leaving.includes(workspace.activeWindow.pid))) {
-    workspace.activeWindow = playerWindows()[0];
-    stack(playerWindows()[0]);
+    workspace.activeWindow = front;
+    stack(front);
 }
 workspace.windowAdded.connect(adopt);
 workspace.windowActivated.connect(stack);

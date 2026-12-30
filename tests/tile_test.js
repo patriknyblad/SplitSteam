@@ -188,3 +188,22 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
                            {active: browser});
     assert.strictEqual(workspace.activeWindow, browser);
 }
+{   // Nobody has a window yet: the backdrop is in front, until one comes.
+    const [p1, join, steam] = [new Window(10), new Window(40), new Window(30)];
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
+    const windows = [steam, join];
+    const workspace = load("side-by-side", windows, [main], "DP-1", true, {active: join});
+    assert.deepStrictEqual([workspace.activeWindow, join.keepAbove], [join, true]);
+    windows.push(p1);
+    workspace.windowAdded(p1);
+    assert.strictEqual(workspace.activeWindow, p1);
+    workspace.windowActivated(p1);
+    // Its Steam restarts, so Gamescope takes the window away. KWin chooses the PC's Steam.
+    workspace.activeWindow = steam;
+    workspace.windowActivated(steam);
+    windows.pop();
+    workspace.windowRemoved(p1);
+    assert.strictEqual(workspace.activeWindow, join);
+    workspace.windowActivated(join);
+    assert.deepStrictEqual([join.keepAbove, workspace.raised.at(-1)], [true, 40]);
+}
