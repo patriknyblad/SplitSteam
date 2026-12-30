@@ -169,6 +169,8 @@ these does one thing, for one player, and asks first:
   saves that aren't in Steam Cloud. The game stays.
 - **Reinstall Steam** deletes the Steam program, which is downloaded again at the next
   start. Games, saves and the login stay.
+- At the top of a list of games, changes or data, you can choose all of them at once, and sort
+  the list by size or by name.
 - **Delete player** deletes everything of that player, with the login and all saves that
   aren't in Steam Cloud.
 

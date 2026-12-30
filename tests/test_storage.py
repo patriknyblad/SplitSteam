@@ -113,6 +113,20 @@ class StorageTests(Files):
         self.assertEqual(self.player().scan()["changes"], [])
         self.assertEqual(self.left("p2"), everything)
 
+    def test_everything_of_one_kind(self):
+        everything = self.left()
+        self.player().delete("game all")
+        self.assertEqual(everything - self.left(), {"hl2", "file", "map"})
+        self.assertEqual((self.data / "p1/shared-games").read_text(), "570\n")
+        self.player().delete("changes all")
+        self.assertEqual(everything - self.left(), {"hl2", "file", "map", "config", "roms"})
+        self.player().delete("data all")
+        self.assertEqual(self.left(), {"cache", "thing", "loginusers.vdf", "steam"})
+        self.assertEqual(self.left("p2"), everything)
+        for what in ("game all", "changes all", "data all", "caches all"):
+            with self.subTest(what), self.assertRaises(storage.Gone):
+                self.player().delete(what)
+
     def test_data_of_games(self):
         for app in ("620", "999"):
             self.write(self.player().steamapps / f"compatdata/{app}/file{app}")
@@ -158,7 +172,8 @@ class StorageTests(Files):
             before = sorted(pc.rglob("*"))
             (steam / place).rename(self.top / "aside")
             (steam / place).symlink_to(pc)
-            for what in ("caches", "game 220", "data 220", "steam", "player"):
+            for what in ("caches", "game 220", "data 220", "game all", "data all", "steam",
+                         "player"):
                 with self.subTest(place=place, what=what):
                     if what == "player":
                         self.player().scan()
@@ -360,7 +375,7 @@ class CleanerTests(unittest.TestCase):
         self.press("ok", "ok", *["down"] * 20)
         self.assertEqual(self.shown(), ("Ann: games", "Game 20"))
         dialog = self.cleaner.dialog()
-        self.assertEqual((len(dialog["rows"]), dialog["above"], dialog["below"]), (8, 16, 6))
+        self.assertEqual((len(dialog["rows"]), dialog["above"], dialog["below"]), (8, 18, 6))
         self.press("row 1")
         self.assertEqual(self.shown(), ("Remove Game 17?", "Cancel"))
         self.worker.answers.append([scan("p1", games=17), {"done": True}])
@@ -370,6 +385,37 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual(self.shown(), ("Ann: games", "Game 16"))  # the last one now
         self.press(*["down"] * 40)
         self.assertEqual(self.shown(), ("Ann: games", "Back"))
+
+    def test_everything_in_a_list(self):
+        self.open(games=3)
+        self.press("ok", "ok")
+        self.assertEqual(self.shown(), ("Ann: games", "Game 0"))
+        self.press("up", "up")
+        self.assertEqual(self.shown(), ("Ann: games", "Remove all games"))
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Remove all 3 games?", "Cancel"))
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann: games", "Remove all games"))
+        self.worker.answers.append([scan("p1", games=0), {"done": True}])
+        self.press("ok", "right", "ok")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("delete", "p1", "game all"))
+        self.assertEqual(self.shown(), ("Ann", "Clear caches"))
+
+    def test_sorting(self):
+        self.open(games=3)
+        games = self.cleaner.scans["p1"]["games"]
+        for game, name in zip(games, ("Zed", "abc", "Mid")):
+            game["name"] = name
+        self.press("ok", "ok", "up", "ok")
+        self.assertEqual(self.shown(), ("Ann: games", "Sorted by name"))
+        self.assertEqual([row["text"] for row in self.cleaner.dialog()["rows"][2:]],
+                         ["abc", "Mid", "Zed"])
+        self.press("down", "ok")
+        self.assertEqual(self.shown(), ("Remove abc?", "Cancel"))
+        self.press("back", "up", "ok")
+        self.assertEqual([row["text"] for row in self.cleaner.dialog()["rows"][2:]],
+                         ["Zed", "abc", "Mid"])
 
     def test_the_last_game(self):
         self.open(games=1)
@@ -476,6 +522,18 @@ class CommandTests(Files):
                 self.run_it(*words)
         self.run_it("p2", "--delete", "--yes")
         self.assertFalse((self.data / "p2").exists())
+
+    def test_all_of_them(self):
+        self.assertIn("Undo all 3 changes?", self.run_it("p1", "--undo-changes", "all", "--yes"))
+        self.assertNotIn("--undo-changes", self.run_it("p1"))
+        self.assertIn("Half-Life 2", self.run_it("p1"))
+        self.run_it("p1", "--remove-game", "all", "--yes")
+        self.run_it("p1", "--delete-data", "all", "--yes")
+        self.assertEqual(self.left() & {"hl2", "Left over", "roms"}, set())
+        self.assertIn("loginusers.vdf", self.left())
+        for option in ("--remove-game", "--undo-changes", "--delete-data"):
+            with self.subTest(option), self.assertRaises(paths.Problem):
+                self.run_it("p1", option, "all", "--yes")
 
     def test_not_while_playing(self):
         with cli.session.session_lock(), self.assertRaises(paths.Problem):

@@ -208,8 +208,11 @@ class Player:
                 "back": together + sum(game["back"] for game in listed)}
 
     def delete(self, what):
-        """what: "player", "caches", "steam", or "game", "data" or "changes" and an ID."""
+        """what: "player", "caches", "steam", or "game", "data" or "changes" and an ID or "all"."""
         kind, _, number = what.partition(" ")
+        lists = {"game": self.games, "data": self.data_of_games, "changes": self.changes}
+        found = lists[kind]() if kind in lists else {}
+        chosen = list(found) if number == "all" else [number] if number in found else []
         if what == "player":
             targets = [self.folder, self.layers]
         elif what == "caches":
@@ -217,18 +220,15 @@ class Player:
         elif what == "steam":
             targets = self.client() + [path for path in self.children(self.home / ".steam")
                                        if path.is_symlink()]
-        elif kind == "game" and number in self.games():
-            targets = self.games()[number][1]
-        elif kind == "data" and number in self.data_of_games():
-            targets = self.data_of_games()[number][1]
-        elif kind == "changes" and number in self.changes():
-            targets = self.changes()[number][2]
+        elif chosen:
+            targets = [path for each in chosen for path in found[each][-1]]
         else:
             raise Gone(f"{self.name} doesn't have that: {number or kind}")
-        if kind == "game":
-            self.forget(number)
-        elif kind == "changes" and number.startswith("game "):
-            self.forget(number.removeprefix("game "))
+        for each in chosen:
+            if kind == "game":
+                self.forget(each)
+            elif kind == "changes" and each.startswith("game "):
+                self.forget(each.removeprefix("game "))
         trash = self.data / TRASH
         trash.mkdir(exist_ok=True)
         for path in targets:

@@ -94,6 +94,7 @@ button.start.blocked { background: #29323f; color: #8b94a3; }
 .field { font-size: 1.8em; font-weight: 700; background: #05070b; border-radius: 0.4em;
          border: 0.08em solid #5b6473; padding: 0.2em 0.6em; }
 button.row { padding: 0.4em 1em; }
+button.row.focused { outline-offset: 0; }  /* the next row would cover it */
 button.row.plain { background: none; border: 0.08em solid #29323f; }
 button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }

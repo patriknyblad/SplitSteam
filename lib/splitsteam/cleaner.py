@@ -47,6 +47,15 @@ def remove_game(game):
                     "keep theirs.", "Remove", f"game {game['id']}")
 
 
+def remove_games(games):
+    return Question(f"Remove all {len(games)} games?", "The files of all games in this list are "
+                    "deleted from this player, also Proton and other tools of Steam. What the PC "
+                    "has too, the player gets back the next time. The rest can be downloaded "
+                    "again. Saves that a game keeps in its own folder, and not in Steam Cloud, "
+                    "are lost.\nThe PC and the other players keep theirs.", "Remove all",
+                    "game all")
+
+
 def undo_changes(item):
     kind = item["id"].partition(" ")[0]
     text = ("This player sees the PC's files again, as they are on the PC. What the player "
@@ -57,10 +66,25 @@ def undo_changes(item):
     return Question(f"Undo changes to {item['name']}?", text, "Undo", f"changes {item['id']}")
 
 
+def undo_all_changes(items):
+    text = ("This player sees all of the PC's files again, as they are on the PC. Whatever the "
+            "player changed there is lost, such as settings and saves of games and emulators.")
+    if any(item["detail"] for item in items):
+        text += " The PC's games that the player uninstalled come back."
+    return Question(f"Undo all {len(items)} changes?", text, "Undo all", "changes all")
+
+
 def delete_data(item):
     return Question(f"Delete the data of {item['name']}?", "This is the Windows folder that "
                     "Proton keeps for the game, with its settings. Saves that aren't in Steam "
                     "Cloud are lost. The game itself stays.", "Delete", f"data {item['id']}")
+
+
+def delete_all_data(items):
+    return Question(f"Delete the data of all {len(items)} games?", "These are the Windows folders "
+                    "that Proton keeps for the games, with their settings. All saves in them that "
+                    "aren't in Steam Cloud are lost. The games themselves stay.", "Delete all",
+                    "data all")
 
 
 def reinstall_steam(_scan):
@@ -74,6 +98,12 @@ def delete_player(_scan):
                     "login, downloaded games, settings, and all saves that aren't in Steam "
                     "Cloud. This can't be undone.\nThe PC's own Steam and the other players "
                     "stay as they are.", "Delete", "player")
+
+
+# For each list: what its first row says, and the questions about one entry and about all.
+ASK = {"games": ("Remove all games", remove_game, remove_games),
+       "data": ("Delete all data", delete_data, delete_all_data),
+       "changes": ("Undo all changes", undo_changes, undo_all_changes)}
 
 
 class Cleaner:
@@ -90,6 +120,7 @@ class Cleaner:
         self.back_to, self.notice = "player", ""
         self.focus = 0       # of the rows, or of the buttons
         self.places = {}     # page -> the row to go back to
+        self.by_name = False  # how the lists are sorted
         self.changed = False  # a player was deleted, so names can be different
 
     # --- What the screen shows
@@ -109,12 +140,21 @@ class Cleaner:
             return rows
         scan = self.scans.get(self.player)
         if self.page in LISTS:
-            question = {"games": remove_game, "data": delete_data,
-                        "changes": undo_changes}[self.page]
-            return [Row(item["name"], item.get("detail", ""),
-                        amount(item["size"], item.get("back", item["size"])),
-                        lambda item=item: self.ask(question(item)))
-                    for item in scan[self.page]]
+            title, about_one, about_all = ASK[self.page]
+            items = scan[self.page]  # the largest first
+            if self.by_name:
+                items = sorted(items, key=lambda item: item["name"].casefold())
+            return [*([
+                Row(title, f"{len(items)} in this list",
+                    amount(sum(item["size"] for item in items),
+                           sum(item.get("back", item["size"]) for item in items)),
+                    lambda: self.ask(about_all(items))),
+                Row(f"Sorted by {'name' if self.by_name else 'size'}",
+                    f"Choose this to sort by {'size' if self.by_name else 'name'}", "", self.sort)
+            ] if len(items) > 1 else []),
+                *(Row(item["name"], item.get("detail", ""),
+                      amount(item["size"], item.get("back", item["size"])),
+                      lambda item=item: self.ask(about_one(item))) for item in items)]
         if self.page == "player":
             parts, listed = scan["parts"], scan["games"]
             size = amount(sum(game["size"] for game in listed),
@@ -204,9 +244,13 @@ class Cleaner:
         if self.page in ("players", "player", *LISTS):
             self.places[self.page] = self.focus
         self.page = page
-        # Behind the rows comes the button.
-        self.focus = min(self.places.get(page, 0), max(0, len(self.rows()) - 1))
+        # Behind the rows comes the button. A list begins at its first entry.
+        begin = 2 if page in LISTS else 0
+        self.focus = min(self.places.get(page, begin), max(0, len(self.rows()) - 1))
         self.settle(1)
+
+    def sort(self):
+        self.by_name = not self.by_name
 
     def settle(self, step):
         """Skip rows that are only information. Stops at the button."""

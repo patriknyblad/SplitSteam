@@ -13,7 +13,7 @@ are in `docs/TESTING.md`.
 
 1. Steam on the host starts `splitsteam play` as a non-Steam game.
 2. The CLI asks the broker, a small root service, for a session.
-3. On the join screen, any button joins. The first controller chooses the screens.
+3. On the join screen, any button joins, and every controller can choose the screens.
 4. KWin gives every screen a tile.
 5. Each tile is the window of a rootless Podman container running Gamescope and Steam.
 6. When all players quit, or the host exits the game, everything is cleaned up.

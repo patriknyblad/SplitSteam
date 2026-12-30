@@ -187,6 +187,8 @@ the player doesn't have a copy of. If they do, remove it under Storage first.
 | 89 | Change a setting that one of the PC's games keeps in its own folder. Then, under Storage, undo the changes to that game | The setting is back to what the PC has | |
 | 90 | After test 85, undo the changes to the game that the player uninstalled | The player has it again the next time | |
 | 91 | Delete the data of a small Windows game with Steam Cloud, and start it | It starts as if it's new, and gets its saves from the cloud | |
+| 150 | After 0.7.1: open the games of a player under Storage, and choose "Sorted by size" | The list is sorted by name, and by size again if you choose it once more | |
+| 151 | There, choose "Remove all games", and confirm. Start that player | Their downloads are gone, and the free space grows. The PC's games are still in their library | |
 
 ## Uninstalling
 
