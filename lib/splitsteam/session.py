@@ -40,6 +40,8 @@ def picture(settings, screen, tiles, index, shape=None):
 
     OUTPUT is the window. WIDTH and HEIGHT are what games see; Gamescope scales
     that to the window if the user chose something else, and leaves the rest black.
+    The window can get another size later. Then container/picture-size.py follows it, with
+    the PICTURE variables.
     """
     width, height = tiles.rectangle(index, screen.width, screen.height)[2:]
     seen = settings["width"] or width, settings["height"] or height
@@ -52,6 +54,8 @@ def picture(settings, screen, tiles, index, shape=None):
         "WIDTH": seen[0], "HEIGHT": seen[1],
         "REFRESH": settings["refresh"] or screen.refresh,
         "GAMESCOPE_ARGS": settings["gamescope_args"],
+        "PICTURE_SHAPE": f"{shape[0]}:{shape[1]}" if shape else "",
+        "PICTURE_WIDTH": settings["width"], "PICTURE_HEIGHT": settings["height"],
     }
 
 

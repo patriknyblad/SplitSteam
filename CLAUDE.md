@@ -112,8 +112,9 @@ are in `docs/TESTING.md`.
   calls GTK through ctypes, so it needs no extra package. It must always be usable
   with only a controller.
 - During a session the join screen is also the menu (`session.Table.menu`). Containers go on
-  behind it. Only a player who is removed is stopped, after a question. A game's resolution
-  stays, and Gamescope scales it.
+  behind it. Only a player who is removed is stopped, after a question.
+- Gamescope gives Steam the window's new size only if it has two X servers. We hide the second
+  one from Steam (`start-steam.sh`). `picture-size.py` asks for a smaller or other shape.
 - In a question, "Cancel" comes first and is chosen, and the other button says what it does.
   "Back" is only for going up a page. Say what happens, to whom, and when.
 - `force_quit.py` lets any controller open the menu (Guide three times, and hold) or end a

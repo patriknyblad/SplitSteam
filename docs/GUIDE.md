@@ -53,9 +53,10 @@ it the last time for a second. The join screen appears over the games. Then:
 
 The games don't stop while the menu is open, but they lose their controllers, and many games pause
 then. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.
-Games keep the resolution they started with, and are scaled to the new size of their screen. For a
-sharp picture, choose "Restart" in that player's Steam menu. The picture's shape, storage and
-updates can only be changed before you start.
+If a screen gets another size or shape, Steam gets that resolution at once, and so do many games.
+Others keep their old one and are scaled, until you choose the new resolution in their settings or
+start them again. What you chose for Picture stays: 16:9 is still 16:9 on the new screen. Picture,
+Storage and updates can only be changed before you start.
 
 ### If something is stuck
 

@@ -251,7 +251,7 @@ controller, game or session.
 |---|---|---|---|
 | 110 | On the join screen, with non-Steam games on the PC, put a player on a screen who never logged in | "New on screen …", and it goes away with a player who has | |
 | 111 | While both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
-| 112 | The same in Game Mode | You are back in Game Mode | |
+| 112 | The same in Game Mode | You are back in Game Mode | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0 |
 | 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
 | 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |
 | 115 | With a new player on one screen: log in to Steam | Steam installs itself, and after the login the PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
@@ -267,14 +267,14 @@ pipes for controllers. Not with a real controller, Steam or Gamescope.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | |
+| 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, over Steam itself. Not yet with games |
 | 120 | Move the stick and press buttons on both controllers | Only the join screen reacts | |
 | 121 | Choose Resume. If Steam's menu is open, close it with B | Both play on where they were, and both controllers work in the game. Write down the game if one doesn't | |
-| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Starting Steam…", and then shows Steam | |
+| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Starting Steam…", and then shows Steam | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, with Steam itself and no game |
 | 123 | In the menu, choose a screen, and swap it with another player. Resume | The games change places, and each controller stays with its player | |
-| 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | |
+| 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, in Steam itself |
 | 125 | In the menu, choose a screen and "Remove this screen". Resume | It asks first. Then only that screen closes, and the others get larger | |
-| 126 | Look at a game that got another size | The picture fills its screen without being stretched. Write down how sharp it is | |
+| 126 | Look at a game that got another size | The picture fills its screen without being stretched. Write down how sharp it is | 2026-12-30, Bazzite Game Mode, 0.7.0: the size is fine, but the old shape doesn't suit a screen of another shape |
 | 127 | In the menu, choose "End for everyone" | It asks first. Then all screens close, and Steam on the PC can use the controllers again | |
 | 128 | Open the menu, and then press Guide five times and hold it | Everything closes | |
 | 129 | 119 to 122 in Game Mode | The same | |
@@ -286,8 +286,23 @@ away while Steam shows nothing, but that wasn't tried.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 130 | Start a session with two players | "Starting Steam…" on each screen, until its Steam appears. Write down how long a screen is black without a text | |
+| 130 | Start a session with two players | "Starting Steam…" on each screen, until its Steam appears. Write down how long a screen is black without a text | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0. No long black screen |
 | 131 | The same with a new player | It also says that the first time takes a few minutes. The text comes back whenever Steam restarts itself | |
 | 132 | Choose "Restart" in one player's Steam menu | "Restarting Steam…", then "Starting Steam…", then Steam | |
-| 133 | Choose "Shut down" in one player's Steam menu | "Closing Steam…", then "… has closed Steam", and how to play again | |
+| 133 | Choose "Shut down" in one player's Steam menu | "Closing Steam…", then "… has closed Steam", and how to play again | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0 |
 | 134 | Do that with the controller of the empty screen, add a screen with +, and Resume | That player's Steam starts again | |
+
+## A new resolution while you play
+
+Read from Gamescope's source, and tested here with a stand-in for Gamescope on a real X server. Not
+with Gamescope, Steam or a game.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 135 | Start with two players side by side, and Picture on Fill | Steam looks as before on both screens | |
+| 136 | In the menu, choose Stacked, and Resume | Within a few seconds, Steam fills both screens without black sides, and is sharp | |
+| 137 | Add a third screen, and then remove it | The same after each change | |
+| 138 | Start a game on each screen, and change the layout | Write down if each game changes its resolution, or is scaled with its old shape. It must not be cut off, tiny or stretched | |
+| 139 | Start again with 16:9 for Picture, and change the layout while you play | The picture is still 16:9, as large as the screen allows, and centred | |
+| 140 | Start a game, open Steam's menu over it, and use the on-screen keyboard | They work as before | |
+| 141 | Compare how smooth a demanding game is with 0.7.0 | No difference | |
