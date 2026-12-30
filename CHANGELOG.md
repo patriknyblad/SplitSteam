@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- If a screen gets another size or shape while you play, Steam and many games change their resolution with it, so the picture is sharp and fills the screen
+
 ## 0.7.0
 
 - Press the Guide or PS button three times quickly, and hold it the last time, to open the join screen while you play. Players can join, leave, swap screens and take other controllers, and the others continue where they were
