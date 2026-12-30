@@ -199,13 +199,12 @@ def collect_pc_games(players, say):
             say(f"   ⚠️  {player}'s list of games couldn't be put back in order: {error}")
 
 
-def has_pc_games(settings):
-    """If there is something that a new player won't see yet."""
+def has_pc_programs(settings):
+    """If there are non-Steam games, which a new player won't see before a restart."""
     if settings["share_games"] != "yes":
         return False
     try:
-        return bool(games.on_this_pc(paths.HOME / games.STEAM)
-                    or shortcuts.on_this_pc(paths.HOME)[0])
+        return bool(shortcuts.on_this_pc(paths.HOME)[0])
     except (OSError, ValueError):
         return False
 
@@ -283,6 +282,8 @@ def share_pc(settings, players, say):
     """Give the players all that the PC has. Returns Podman's options per player."""
     if settings["share_games"] != "yes":
         return {player: [] for player in players}
+    for player in players:
+        prepare_player(paths.PLAYER_DATA / player)
     steam, other = share_pc_games(players, say), share_pc_programs(players, say)
     return {player: steam[player] + other[player] for player in players}
 
@@ -325,7 +326,8 @@ def wants_restart(player):
 def restart_player(player, image, settings, sizes, say):
     """Start a player again, whose container has ended. The others keep playing.
 
-    This is also how a new player gets the PC's games: now their Steam has a library.
+    This is also how a new player gets the PC's non-Steam games: Steam keeps that list per
+    account, so they have to log in first.
     """
     # Podman can still be busy with it, and its layers must be gone before the next ones.
     subprocess.run([*paths.podman_command(), "rm", "--force", "--ignore", container(player)],
@@ -412,7 +414,7 @@ def choose(broker, image, settings, choices, screen, updater, say):
     try:
         window.wait_until_ready()
         room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available(),
-                           shares=has_pc_games(settings))
+                           programs=has_pc_programs(settings))
         action = lobby.run(broker, window, room, updater,
                            cleaner.Cleaner(room.player_name), say)
     except BaseException:

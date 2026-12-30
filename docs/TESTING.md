@@ -249,12 +249,13 @@ controller, game or session.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 110 | On the join screen, put a player on a screen who has never started | "New on screen …", and it goes away with a player who has | |
+| 110 | On the join screen, with non-Steam games on the PC, put a player on a screen who never logged in | "New on screen …", and it goes away with a player who has | |
 | 111 | While both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
 | 112 | The same in Game Mode | You are back in Game Mode | |
 | 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
 | 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |
-| 115 | With a new player on one screen: log in to Steam, and choose "Restart" in the Steam menu. Not "Restart Steam", if there is one | Only that screen closes, and comes back at the same place after about half a minute. The other player keeps playing. The PC's games are there | |
+| 115 | With a new player on one screen: log in to Steam | Steam installs itself, and after the login the PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
+| 115b | With that player, choose "Restart" in the Steam menu. Not "Restart Steam", if there is one | Only that screen closes, and comes back at the same place after about half a minute. The other player keeps playing. The PC's non-Steam games are there | |
 | 116 | After that, use that player's controller | It works on that screen only | |
 | 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | |
 | 118 | Then "Shut down" | The session ends | |

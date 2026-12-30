@@ -128,6 +128,19 @@ class Library:
                 and self.steamapps.resolve() == self.steamapps.parents[4].resolve()
                 / "home" / STEAM / "steamapps")
 
+    def make(self):
+        """Make an empty library for a new player, so that their first start has the games too.
+
+        Steam's launcher looks for its own steam.sh, and installs around what is there. Steam
+        does the same itself when it is reset. Never goes through a link.
+        """
+        folder = self.steamapps.parents[4]
+        for name in ("home", *STEAM.split("/"), "steamapps"):
+            folder = folder / name
+            if folder.is_symlink():
+                return
+            folder.mkdir(mode=0o700, exist_ok=True)
+
     def load(self, app):
         try:
             state = json.loads((self.store / app / "state.json").read_text())
@@ -223,9 +236,11 @@ def share(pc_games, player, usable, say):
     usable: the folders with games that can have layers.
     """
     player.collect()
+    if pc_games:
+        player.make()
     if not player.ready:
-        say(f"   {player.name} gets this PC's games after logging in to Steam, and then "
-            "Restart in Steam's menu")
+        if pc_games:
+            say(f"   ⚠️  {player.name} can't get this PC's games: their Steam library is a link")
         return []
     args, new = [], 0
     for game in pc_games.values():

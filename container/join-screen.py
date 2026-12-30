@@ -334,13 +334,13 @@ def note(state):
 
 
 def new_text(state):
-    """state["new"]: the screens whose players start for the first time."""
+    """state["new"]: the screens whose players never logged in to Steam."""
     numbers = [str(number) for number in state["new"]]
     if not numbers:
         return ""
     who = " and ".join([", ".join(numbers[:-1]), numbers[-1]] if numbers[1:] else numbers)
-    return (f"New on screen{'s' * (len(numbers) > 1)} {who}: log in to Steam. To get this "
-            "PC's games, then choose “Restart” in the Steam menu.")
+    return (f"New on screen{'s' * (len(numbers) > 1)} {who}: log in to Steam. To also "
+            "see this PC's non-Steam games, then choose “Restart” in the Steam menu.")
 
 
 def hint(state):

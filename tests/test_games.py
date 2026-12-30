@@ -1,4 +1,5 @@
 """Sharing installed games. tests/image_layers.py tries the layers themselves."""
+import shutil
 import sys
 import tempfile
 import unittest
@@ -203,10 +204,26 @@ class ShareTests(unittest.TestCase):
             self.manifest(self.host / "steamapps", str(number), "Busy", state, folder)
         self.assertEqual(sorted(self.start()), ["Portal 2", "Terraria"])
 
-    def test_before_the_first_login(self):
+    def test_a_new_player(self):
+        """Their Steam isn't installed yet, and finds the games when it is."""
+        shutil.rmtree(self.player / "home")
+        self.assertEqual(sorted(self.start()), ["Portal 2", "Terraria"])
+        self.assertTrue((self.steamapps / "appmanifest_620.acf").is_file())
+        self.assertFalse(self.steamapps.parent.stat().st_mode & 0o077, "as Steam makes it")
+
+    def test_nothing_to_share_changes_nothing(self):
         self.steamapps.rmdir()
+        self.assertEqual(games.share({}, self.library, [], self.said.append), [])
+        self.assertFalse(self.steamapps.exists())
+        self.assertEqual(self.said, [])
+
+    def test_a_link_above_the_library(self):
+        shutil.rmtree(self.player / "home/.local")
+        (self.top / "elsewhere").mkdir()
+        (self.player / "home/.local").symlink_to(self.top / "elsewhere")
         self.assertEqual(self.start(), {})
-        self.assertIn("after logging in", self.said[0])
+        self.assertEqual(list((self.top / "elsewhere").iterdir()), [])
+        self.assertIn("is a link", self.said[0])
 
     def test_library_that_is_a_link(self):
         """It could lead to the PC's own files."""

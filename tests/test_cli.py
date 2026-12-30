@@ -160,7 +160,9 @@ class SessionTests(unittest.TestCase):
 
 
     def test_restarting_one_player(self):
-        """A stand-in for Podman: p1 is new, restarts once, and then shuts down."""
+        """A stand-in for Podman: p1 is new, restarts once, and then shuts down.
+
+        The PC gets a game in between."""
         with tempfile.TemporaryDirectory() as folder:
             top = Path(folder)
             calls, data = top / "calls", top / "players"
@@ -171,8 +173,9 @@ echo "$*" >> "{calls}"
 [[ $* == *splitsteam-p1* ]] || exec sleep 1.5
 home="{data}/p1/home"
 [[ ! -e $home/{session.RESTART_NOTE} ]] || echo "old note" >> "{calls}"
-[[ ! -d $home/{games.STEAM} ]] || exit 0
-mkdir -p "$home/{games.STEAM}/steamapps"
+[[ ! -e "{top}/ready" ]] || exit 0
+mv "{top}/new.acf" "{top}/{games.STEAM}/steamapps/appmanifest_500.acf"
+touch "{top}/ready"
 touch "$home/{session.RESTART_NOTE}"
 exit 3
 """)
@@ -182,6 +185,9 @@ exit 3
             (steamapps / "appmanifest_400.acf").write_text(
                 '"AppState" { "appid" "400" "name" "Portal" "installdir" "Portal" '
                 '"StateFlags" "4" "buildid" "1" }')
+            (steamapps / "common/Later").mkdir()
+            (top / "new.acf").write_text((steamapps / "appmanifest_400.acf").read_text()
+                                         .replace("400", "500").replace("Portal", "Later"))
             tiler = mock.Mock(tiles=tiling.arrange((2, 1), 2))
             tiler.have_windows.return_value = 0
             lent = []
@@ -204,8 +210,10 @@ exit 3
             first, second = [line for line in done if line.startswith("run")
                              and "--name splitsteam-p1 " in line]
             self.assertEqual(sum("--name splitsteam-p2 " in line for line in done), 1)
-            self.assertNotIn("common/Portal", first)
+            self.assertIn("common/Portal", first)  # new players have the games at once
+            self.assertNotIn("common/Later", first)
             self.assertIn("common/Portal", second)
+            self.assertIn("common/Later", second)
             removed = done.index("rm --force --ignore splitsteam-p1")
             self.assertLess(done.index(first), removed)
             self.assertLess(removed, done.index(second))
