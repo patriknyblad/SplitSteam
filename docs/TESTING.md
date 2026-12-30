@@ -242,7 +242,7 @@ the fix makes it go away.
 | 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
 | 109 | Uninstall | The `splitsteam` folder on the card is gone, and your own games there are still there | |
 
-## Way out with a controller, and new players
+## Way out with a controller, new players, and restarting one
 
 Tested here with pipes for controllers and with pictures of the join screen, not with a real
 controller, game or session.
@@ -254,3 +254,7 @@ controller, game or session.
 | 112 | The same in Game Mode | You are back in Game Mode | |
 | 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
 | 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |
+| 115 | With a new player on one screen: log in to Steam, and choose "Restart" in the Steam menu. Not "Restart Steam", if there is one | Only that screen closes, and comes back at the same place after about half a minute. The other player keeps playing. The PC's games are there | |
+| 116 | After that, use that player's controller | It works on that screen only | |
+| 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | |
+| 118 | Then "Shut down" | The session ends | |

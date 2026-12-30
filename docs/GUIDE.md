@@ -31,6 +31,9 @@ behind it until you click one of them.
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never
 the PC. The other screens stay as they are. When all have shut down, SplitSteam exits.
 
+"Restart" in the same menu starts only your screen again, while the others keep playing. It
+also gives you games that were installed on the PC in the meantime.
+
 If something is stuck, any controller can close everything: press the Guide, PS or Home button
 five times within four seconds, and hold it the last time for two seconds. All games close
 without saving, which takes up to half a minute. Games and emulators don't use this, and other
@@ -56,8 +59,8 @@ buttons in between start the count again. A controller without such a button can
 Each time you start, the players get the games installed on the PC, without downloading or
 copying them. Steam only lets a player play the games they own.
 
-A new player gets them from the second start, because Steam has to make their library first. The
-join screen tells you who is new.
+A new player has to log in to Steam first, because that makes their library. Then they choose
+"Restart" in their Steam menu, and the PC's games are there. The join screen tells you who is new.
 
 They all use the PC's files. Whatever a player changes, such as settings in the game's
 folder, goes into a layer of their own. The PC's files never change, and a layer only takes

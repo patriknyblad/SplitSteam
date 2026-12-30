@@ -224,7 +224,8 @@ def share(pc_games, player, usable, say):
     """
     player.collect()
     if not player.ready:
-        say(f"   {player.name} gets this PC's games the next time, after logging in to Steam")
+        say(f"   {player.name} gets this PC's games after logging in to Steam, and then "
+            "Restart in Steam's menu")
         return []
     args, new = [], 0
     for game in pc_games.values():

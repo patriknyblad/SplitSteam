@@ -6,7 +6,8 @@ about what the player notices.
 ## Unreleased
 
 - Stuck? Press the Guide or PS button five times quickly, and hold it the last time for two seconds. That closes everyone's screen
-- The join screen says who is new, and that they get this PC's games from their second start
+- "Restart" in a player's Steam menu starts only that player again. New players get this PC's games that way, while the others keep playing
+- The join screen says who is new, and how they get this PC's games
 
 ## 0.5.3
 

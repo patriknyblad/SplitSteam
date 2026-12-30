@@ -17,6 +17,7 @@ from .paths import PLAYERS, Problem, container
 NETWORK = "splitsteam"
 REVEAL_SECONDS = 2  # from a player's process to a picture
 JOIN_SECONDS = 10  # only without the join screen
+RESTART_NOTE = ".splitsteam-restart"  # in the home folder, from container/power-menu.sh
 STOP_SECONDS = 15  # Steam needs a moment to save its state
 NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
 HOST_STEAM_VARIABLES = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")
@@ -278,32 +279,65 @@ def share_pc_programs(players, say):
         return none
 
 
-def start_players(image, sizes, extra):
-    """sizes has what picture() returns for each player, and extra has Podman's options."""
+def share_pc(settings, players, say):
+    """Give the players all that the PC has. Returns Podman's options per player."""
+    if settings["share_games"] != "yes":
+        return {player: [] for player in players}
+    steam, other = share_pc_games(players, say), share_pc_programs(players, say)
+    return {player: steam[player] + other[player] for player in players}
+
+
+def start_player(player, image, sizes, extra):
+    """sizes is what picture() returns, and extra has Podman's options."""
     runtime = os.environ["XDG_RUNTIME_DIR"]
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
+    folder = paths.PLAYER_DATA / player
+    prepare_player(folder)
+    (folder / "home" / RESTART_NOTE).unlink(missing_ok=True)
+    args = podman_args(player, image, sizes, paths.PLAYER_DATA, wayland, runtime,
+                       ntsync=Path("/dev/ntsync").exists(), extra=extra)
+    log = paths.STATE / f"{player}.log"
+    if log.exists():
+        log.replace(log.with_suffix(".old.log"))
+    return start_logged(args, log)
+
+
+def start_players(image, sizes, extra):
+    """The same for several players. sizes and extra are per player."""
     if subprocess.run([*paths.podman_command(), "network", "exists", NETWORK], check=False).returncode:
         subprocess.run([*paths.podman_command(), "network", "create", NETWORK], check=True,
                        stdout=subprocess.DEVNULL)
     running = {}
     try:
         for player in sizes:
-            prepare_player(paths.PLAYER_DATA / player)
-            args = podman_args(player, image, sizes[player], paths.PLAYER_DATA, wayland,
-                               runtime, ntsync=Path("/dev/ntsync").exists(),
-                               extra=extra[player])
-            log = paths.STATE / f"{player}.log"
-            if log.exists():
-                log.replace(log.with_suffix(".old.log"))
-            running[player] = start_logged(args, log)
+            running[player] = start_player(player, image, sizes[player], extra[player])
     except BaseException:
         stop_players(running)
         raise
     return running
 
 
-def watch(broker, running, tiler, say, window=None):
+def wants_restart(player):
+    """If they chose "Restart" in Steam's menu, and not "Shut down"."""
+    return (paths.PLAYER_DATA / player / "home" / RESTART_NOTE).exists()
+
+
+def restart_player(player, image, settings, sizes, say):
+    """Start a player again, whose container has ended. The others keep playing.
+
+    This is also how a new player gets the PC's games: now their Steam has a library.
+    """
+    # Podman can still be busy with it, and its layers must be gone before the next ones.
+    subprocess.run([*paths.podman_command(), "rm", "--force", "--ignore", container(player)],
+                   check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    collect_pc_games([player], say)
+    return start_player(player, image, sizes, share_pc(settings, [player], say)[player])
+
+
+def watch(broker, running, tiler, say, window=None, restart=None):
     """Return when all players have quit. Return the exit codes.
+
+    restart(player) returns the new process of a player who wants to start again.
 
     The join screen stays until all players have a window to show. After that it's only
     needed as a black background, if the tiles don't fill the screen.
@@ -330,9 +364,18 @@ def watch(broker, running, tiler, say, window=None):
         if event and event["event"] in ("connected", "disconnected"):
             say(f"   {event['player']} {event['event']}: {event['name']} ({event['kind']})")
         for player, process in running.items():
-            if player not in codes and process.poll() is not None:
-                codes[player] = process.returncode
-                say(f"   {player} has quit")
+            if player in codes or process.poll() is None:
+                continue
+            if restart and wants_restart(player):
+                say(f"🔄 {player} restarts")
+                try:
+                    running[player] = restart(player)
+                    tiler.forget(player)
+                    continue
+                except (OSError, subprocess.SubprocessError) as error:
+                    say(f"   ⚠️  {player} can't start again: {error}")
+            codes[player] = process.returncode
+            say(f"   {player} has quit")
     return codes
 
 
@@ -476,16 +519,14 @@ def run_players(broker, image, settings, choices, screen, say, window):
         say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
             "The first start takes a few minutes.")
         collect_pc_games(players, say)  # if the last session crashed
-        extra = {player: [] for player in players}
-        if settings["share_games"] == "yes":
-            steam, other = share_pc_games(players, say), share_pc_programs(players, say)
-            extra = {player: steam[player] + other[player] for player in players}
+        extra = share_pc(settings, players, say)
         tiler = tiling.Tiler(screen, tiles, players)
         shape = tiling.SHAPES[choices.shape]
         sizes = {player: picture(settings, screen, tiles, index, shape)
                  for index, player in enumerate(players)}
         running = start_players(image, sizes, extra)
-        return watch(broker, running, tiler, say, window)
+        return watch(broker, running, tiler, say, window,
+                     lambda player: restart_player(player, image, settings, sizes[player], say))
     finally:
         try:  # first, because it must not interrupt the cleanup
             way_out.close()

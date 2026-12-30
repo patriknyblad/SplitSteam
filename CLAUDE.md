@@ -86,7 +86,8 @@ are in `docs/TESTING.md`.
 - Steam expects services on the system bus. Each container has a private bus,
   started by `container/system-bus.sh`. Never mount the host's bus there.
 - Steam's power menu asks `login1` to turn the PC off. `power-menu.sh` listens for
-  that and quits Steam.
+  that and quits Steam. For "Restart" it leaves a note in the player's home, and
+  `session.py` starts that player again, with the PC's games that they didn't have yet.
 - Steam asks NetworkManager if it's online. `network-status.py` answers yes.
 
 ## Windows

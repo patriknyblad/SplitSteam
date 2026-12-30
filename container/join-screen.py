@@ -339,8 +339,8 @@ def new_text(state):
     if not numbers:
         return ""
     who = " and ".join([", ".join(numbers[:-1]), numbers[-1]] if numbers[1:] else numbers)
-    return (f"New on screen{'s' * (len(numbers) > 1)} {who}: log in to Steam, which takes a few "
-            "minutes. This PC's games show up the next time you start SplitSteam.")
+    return (f"New on screen{'s' * (len(numbers) > 1)} {who}: log in to Steam. To get this "
+            "PC's games, then choose “Restart” in the Steam menu.")
 
 
 def hint(state):

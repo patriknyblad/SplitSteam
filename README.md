@@ -85,6 +85,7 @@ While you play, Steam on the PC can't use the players' controllers. It gets them
 back when SplitSteam exits.
 
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never the PC.
+"Restart" starts only that player again.
 When all have shut down, SplitSteam exits.
 
 Stuck, and no keyboard nearby? On any controller, press the Guide or PS button five times quickly,
