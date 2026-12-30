@@ -55,7 +55,7 @@ class PatternTests(unittest.TestCase):
     def test_three_presses_and_hold_open_the_menu(self):
         for count in (3, 4):
             self.setUp()
-            self.press(*[0.4 * number for number in range(count - 1)])
+            self.press(*[2 - 0.4 * number for number in range(count - 1, 0, -1)])
             self.pattern.feed(2, GUIDE, 1)
             self.assertIsNone(self.pattern.wish(2.9))
             self.assertEqual(self.pattern.wish(3), "menu")
@@ -70,10 +70,24 @@ class PatternTests(unittest.TestCase):
         self.pattern.feed(5.5, GUIDE, 1)
         self.assertIsNone(self.pattern.wish(9))
 
+    def test_a_pause_before_the_hold(self):
+        """Somebody presses Guide impatiently, waits, and then holds it."""
+        for count in (2, 4, 5, 9):
+            self.setUp()
+            self.press(*[0.3 * number for number in range(count)])
+            start = 0.3 * (count - 1) + 1.1
+            self.pattern.feed(start, GUIDE, 1)
+            self.assertIsNone(self.pattern.wish(start + 5), count)
+
+    def test_a_pause_starts_the_count_again(self):
+        self.press(0, 0.3, 0.6, 0.9, 3, 3.4)
+        self.pattern.feed(3.8, GUIDE, 1)
+        self.assertEqual(self.pattern.wish(6), "menu")
+
     def test_more_than_five_is_fine(self):
-        self.press(0, 2, 3, 3.4, 3.8, 4.2)
-        self.pattern.feed(4.6, GUIDE, 1)
-        self.assertEqual(self.pattern.wish(6.6), "quit")
+        self.press(0, 0.9, 1.8, 2.7, 3.6, 4.5)
+        self.pattern.feed(5.4, GUIDE, 1)
+        self.assertEqual(self.pattern.wish(7.4), "quit")
 
     def test_not_with_other_buttons(self):
         """Steam has shortcuts with Guide and another button."""

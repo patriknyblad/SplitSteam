@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- The Guide or PS presses that open the menu or close everything must follow each other within a second. Holding the button some time after a few presses does nothing now
+
 ## 0.7.1
 
 - If a screen gets another size or shape while you play, Steam and many games change their resolution with it, so the picture is sharp and fills the screen
