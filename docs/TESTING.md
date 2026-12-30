@@ -259,3 +259,22 @@ controller, game or session.
 | 116 | After that, use that player's controller | It works on that screen only | |
 | 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | |
 | 118 | Then "Shut down" | The session ends | |
+
+## The menu while you play
+
+Tested here with a real KWin, the real join screen and coloured windows instead of games, with
+pipes for controllers. Not with a real controller, Steam or Gamescope.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | |
+| 120 | Move the stick and press buttons on both controllers | Only the join screen reacts | |
+| 121 | Choose Resume. If Steam's menu is open, close it with B | Both play on where they were, and both controllers work in the game. Write down the game if one doesn't | |
+| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Steam is starting…", and then shows Steam | |
+| 123 | In the menu, choose a screen, and swap it with another player. Resume | The games change places, and each controller stays with its player | |
+| 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | |
+| 125 | In the menu, choose a screen and "Remove this screen". Resume | It asks first. Then only that screen closes, and the others get larger | |
+| 126 | Look at a game that got another size | The picture fills its screen without being stretched. Write down how sharp it is | |
+| 127 | In the menu, choose "End for everyone" | It asks first. Then all screens close, and Steam on the PC can use the controllers again | |
+| 128 | Open the menu, and then press Guide five times and hold it | Everything closes | |
+| 129 | 119 to 122 in Game Mode | The same | |

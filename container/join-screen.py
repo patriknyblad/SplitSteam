@@ -31,11 +31,18 @@ LINES_ON_SCREEN = 42  # the size of all text follows from this
 
 INFO = (
     "Each screen has its own Steam. Controllers only work on their own screen, and Steam "
-    "on this PC can't use them until you're done.",
+    "on this PC can't use them while you play.",
     "To stop, open the Steam menu and choose “Shut down”. That closes only your screen, "
     "never the PC.",
-    "Stuck? Press the Guide or PS button five times quickly, and hold it the last time for "
-    "2 seconds. That closes everyone's screen.",
+    "While you play: press Guide or PS three times quickly, and hold the last press, to change "
+    "screens and players. Five times ends everything.",
+)
+INFO_MENU = (  # as many
+    "The games keep running behind this menu, also if you remove your controller. They don't see "
+    "what you press here.",
+    "Changes to screens and players only happen when you choose Resume. Then everyone "
+    "continues where they were.",
+    "Is Steam's own menu open after that? B / ○ closes it.",
 )
 FIRST_TIME = "The first time on a new screen, log in to Steam. That takes a few minutes."
 
@@ -44,6 +51,8 @@ CSS = """
 window { color: #f2f4f8; font-size: %(size)dpx; }
 window { background: #10151d; }
 window.backdrop { background: #000000; }
+window.over { background: rgba(16, 21, 29, 0.8); }
+.wait { color: #8b94a3; font-size: 1.3em; }
 .page { margin: 1.4em 3.5em; }
 .title { font-size: 2.4em; font-weight: 800; letter-spacing: -0.02em; }
 .panel { background: #1b222d; border-radius: 0.8em; padding: 0.8em 1.2em; }
@@ -227,7 +236,7 @@ def interface(size, shape):
         choice("shape", "Picture", [
             button(f"shape-{name}", "", [label("", text=name)], size) for name in SHAPES]),
         box([button("start", "start", [label("", "start-text", "Start")], size),
-             button("exit", "", [label("", text="Exit")], size)], spacing=size),
+             button("exit", "", [label("", "exit-text", "Exit")], size)], spacing=size),
         label("waiting", "note"),
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
@@ -237,9 +246,10 @@ def interface(size, shape):
             spacing=size // 2),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
+        label("new", "pending"),
         label("new", "new"),
         box([box([label("info", text="•", more='<property name="yalign">0</property>'),
-                  label("info", text=line, more='<property name="hexpand">1</property>')],
+                  label("info", f"info-{number}-text", line, more='<property name="hexpand">1</property>')],
                  spacing=size // 2).replace(
                      'class="GtkBox"', f'class="GtkBox" id="info-{number}"', 1)
              for number, line in enumerate((*INFO, FIRST_TIME))],
@@ -250,8 +260,19 @@ def interface(size, shape):
     page = page.replace('class="GtkBox"', 'class="GtkBox" id="page"', 1)
     return ('<interface><object class="GtkWindow" id="window">'
             '<property name="title">SplitSteam</property>'
-            f'<property name="decorated">0</property>{box([page, dialog(size)], vertical=True)}'
+            f'<property name="decorated">0</property>'
+            f'{box([page, dialog(size), waits()], vertical=True)}'
             '</object></interface>')
+
+
+def waits():
+    """What is behind the players: a text on each screen that is still empty."""
+    fill = '<property name="hexpand">1</property><property name="vexpand">1</property>'
+    texts = "".join(label("wait", f"wait-{number}", more=fill).replace(
+        '<property name="xalign">0</property>', "") for number in range(SCREENS))
+    return ('<child><object class="GtkGrid" id="waits"><property name="visible">0</property>'
+            '<property name="row-homogeneous">1</property>'
+            f'<property name="column-homogeneous">1</property>{fill}{texts}</object></child>')
 
 
 def dialog(size):
@@ -315,6 +336,8 @@ def grid_text(grid):
 def waiting_text(state):
     numbers = [str(pad["number"]) for pad in state["waiting"]]
     if not numbers:
+        if state["running"]:
+            return "Does someone want to join? Press any button on another controller"
         return "Press any button on a controller to join" if state["leader"] is None else ""
     who = f"Controllers {', '.join(numbers)}" if len(numbers) > 1 else f"Controller {numbers[0]}"
     return f"{who}: press L1 or R1 to choose a screen"
@@ -322,12 +345,16 @@ def waiting_text(state):
 
 def note(state):
     if any(pad["lost"] for screen in state["screens"] for pad in screen["pads"]):
+        if state["running"]:
+            return ("A controller is disconnected. You can resume without it. It gets its "
+                    "screen back when it connects again.")
         return "A controller is disconnected. Turn it on again to continue."
     empty = [str(number + 1) for number, screen in enumerate(state["screens"])
              if not screen["pads"]]
     if state["ready"] and empty:
         return (f"Screen{'s' * (len(empty) > 1)} {', '.join(empty)} "
-                f"{'have' if len(empty) > 1 else 'has'} no controller")
+                f"{'have' if len(empty) > 1 else 'has'} no controller, so nobody can "
+                "play there yet")
     if state["tight"]:
         return "This PC may not have enough free memory for so many screens."
     return ""
@@ -346,17 +373,20 @@ def new_text(state):
 def hint(state):
     if state["dialog"] and state["dialog"]["keys"]:
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
-    if state["dialog"] and state["dialog"].get("rows"):
-        return "Up and down: choose   ·   A / ✕: open   ·   B / ○: back"
     if state["dialog"]:
-        return ("Left and right: choose   ·   A / ✕: confirm   ·   B / ○: back"
-                if len(state["dialog"]["buttons"]) > 1 else "")
+        buttons = state["dialog"]["buttons"]
+        back = next((word for word in ("Cancel", "Later") if word in buttons), "Back").lower()
+        if state["dialog"].get("rows"):
+            return f"Up and down: choose   ·   A / ✕: select   ·   B / ○: {back}"
+        return (f"Left and right: choose   ·   A / ✕: confirm   ·   B / ○: {back}"
+                if len(buttons) > 1 else "")
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
     if state["leader"] is None:
-        return "Mouse and keyboard work too: arrow keys, Enter, and Escape to exit"
+        return ("Mouse and keyboard work too: arrow keys, Enter, and Escape to "
+                f"{'resume' if state['running'] else 'exit'}")
     action = "change player" if state["focus"] == "players" else "confirm"
-    return (f"Everyone: L1 / R1 changes screen, {state['back']} leaves   ·   "
+    return (f"Everyone: L1 / R1 changes screen, {state['back']} removes your controller   ·   "
             f"Controller {state['leader']} ★: D-pad chooses, {state['confirm']} to {action}")
 
 
@@ -395,8 +425,10 @@ class Window:
         self.preview = 20 * size * min(self.shape, WIDEST), 20 * size
         self.size, self.words = size, 0  # words: the height that a tile needs
         self.places = None  # where the tiles are now
+        self.waits = None   # the same, for the texts behind the players
         for number in range(SCREENS):  # taking one out must not destroy it
             gobject.g_object_ref(self.get(f"tile-{number}"))
+            gobject.g_object_ref(self.get(f"wait-{number}"))
         self.classes = {}  # widget -> the changing classes it has now
 
         self.typing = False
@@ -521,12 +553,28 @@ class Window:
                                    (bars[0], bars[0], bars[1], bars[1])):
                 getattr(gtk, f"gtk_widget_set_margin_{side}")(self.get(f"tile-{number}"), space)
 
+    def show_backdrop(self, state):
+        self.visible("page", False)
+        self.visible("dialog", False)
+        self.visible("waits", True)
+        self.style("window", "backdrop")
+        grid, places = self.get("waits"), state["places"]
+        if places != self.waits:
+            for number in range(SCREENS):
+                if self.waits is None or number < len(self.waits):
+                    gtk.gtk_grid_remove(grid, self.get(f"wait-{number}"))
+                if number < len(places):
+                    gtk.gtk_grid_attach(grid, self.get(f"wait-{number}"), *places[number])
+            self.waits = places
+        for number, text in enumerate(state["texts"]):
+            self.text(f"wait-{number}", text)
+
     def show(self, state):
         if state.get("backdrop"):
-            self.visible("page", False)
-            self.visible("dialog", False)
-            self.style("window", "backdrop")
+            self.show_backdrop(state)
             return
+        self.visible("waits", False)
+        self.style("window", state["running"] and "over")
         self.visible("dialog", state["dialog"])
         self.visible("page", not state["dialog"])
         self.typing = bool(state["dialog"] and state["dialog"]["keys"])
@@ -564,14 +612,22 @@ class Window:
         self.style("update", focus == "update" and "focused")
         self.style("storage", focus == "storage" and "focused")
         self.visible("exit", not state["starting"])
-        self.visible("update", not state["starting"])
-        self.visible("storage", not state["starting"])
-        self.text("start-text", "Starting…" if state["starting"] else "Start")
+        self.visible("shape", not state["running"])
+        self.visible("update", not (state["starting"] or state["running"]))
+        self.visible("storage", not (state["starting"] or state["running"]))
+        self.text("start-text", "Starting…" if state["starting"]
+                  else "Resume" if state["running"] else "Start")
+        self.text("exit-text", "End for everyone" if state["running"] else "Exit")
         self.text("note", "" if state["starting"] else note(state))
         self.text("waiting", "" if state["starting"] else waiting_text(state))
+        self.text("pending", state["pending"])
+        self.visible("pending", state["pending"])
         self.text("new", new_text(state))
         self.visible("new", state["new"])
-        self.visible(f"info-{len(INFO)}", not state["new"])  # it says the same
+        for number, line in enumerate(INFO_MENU if state["running"] else INFO):
+            self.text(f"info-{number}-text", line)
+        # The other texts say the same.
+        self.visible(f"info-{len(INFO)}", not state["new"] and not state["running"])
         self.text("hint", hint(state))
 
 

@@ -16,6 +16,7 @@ Protocol: one JSON object per line.
   {"cmd": "start"}                    begin a session, owned by this connection
   {"cmd": "listen", "on": true}       from now on, a press on a free controller joins
   {"cmd": "assign", "pad": 3, "player": "p1"}   give a joined controller to a player
+  {"cmd": "assign", "pad": 3, "player": null}   take it back, to its own directory
   {"cmd": "release", "pad": 3}        give a controller back to the PC
   {"cmd": "status"}                   allowed without a session
   {"cmd": "stop"}                     end this connection's session
@@ -315,7 +316,7 @@ def tell_driver(driver, action, device):
 
 
 def revoke(nodes, uid):
-    """Disconnect the user's programs that already have these files open.
+    """Disconnect the PC's own Steam, if it already has these files open.
 
     The players are safe: their containers have files of their own, in ROOT.
     """
@@ -326,9 +327,14 @@ def revoke(nodes, uid):
         except OSError:
             continue
         targets[info.st_dev, info.st_ino] = node
+    # Only Steam. Others, such as Sunshine, may need the pads they made.
+    revoke_files(targets, uid, "steam")
+
+
+def revoke_files(targets, uid, program=None):
+    """Disconnect the user's programs from these files: (device, inode) -> path."""
     for proc in Path("/proc").iterdir():
-        # Only Steam. Others, such as Sunshine, may need the pads they made.
-        if (not proc.name.isdigit() or read(proc / "comm") != "steam"
+        if (not proc.name.isdigit() or program and read(proc / "comm") != program
                 or uid_of(proc.name) != uid):
             continue
         try:
@@ -351,7 +357,8 @@ def revoke(nodes, uid):
                 # Expected for jsN, which can't be revoked and Steam doesn't use, and
                 # for a pad that was just unplugged.
                 if not node.name.startswith("js") and error.errno != errno.ENODEV:
-                    print(f"can't take {node.name} from Steam: {error.strerror}", flush=True)
+                    print(f"can't take {node.name} from {read(proc / 'comm')}: {error.strerror}",
+                          flush=True)
             finally:
                 os.close(fd)
 
@@ -387,8 +394,22 @@ def add_node(place, name, numbers, uid, gid):
     os.chown(path, uid, gid)  # also signals SDL's inotify watch
 
 
-def remove_node(place, name):
-    (ROOT / place / name).unlink(missing_ok=True)
+def remove_nodes(nodes, uid):
+    """Remove (place, name) nodes, also for programs that have them open.
+
+    Without that, a game would go on reading a controller that has moved.
+    """
+    files = {}
+    for place, name in nodes:
+        path = ROOT / place / name
+        try:
+            info = path.stat()
+            path.unlink()
+        except OSError:
+            continue
+        files[info.st_dev, info.st_ino] = path
+    if files:
+        revoke_files(files, uid)
 
 
 # --- Session ----------------------------------------------------------------
@@ -422,7 +443,10 @@ class Session:
     def assign(self, number, player):
         if number not in self.pads:
             raise ProtocolError("unknown controller")
-        self.players[number] = player
+        if player:
+            self.players[number] = player
+        else:
+            self.players.pop(number, None)
         self.tick()
 
     def release(self, number):
@@ -513,10 +537,12 @@ class Session:
         # Remove everywhere before adding, so that a node that changed owner is
         # never in two places. Comparing the path as well catches a pad that
         # reconnected between two polls and got the same node number back.
-        for place, nodes in self.nodes.items():
-            for name in [n for n in nodes if wanted[place].get(n) != nodes[n]]:
-                self.hw.remove_node(place, name)
-                del nodes[name]
+        old = [(place, name) for place, nodes in self.nodes.items()
+               for name in nodes if wanted[place].get(name) != nodes[name]]
+        if old:
+            self.hw.remove_nodes(old, self.uid)
+        for place, name in old:
+            del self.nodes[place][name]
         for place, nodes in self.nodes.items():
             for name in wanted[place].keys() - nodes.keys():
                 self.hw.add_node(place, name, wanted[place][name][1],
@@ -567,8 +593,8 @@ def parse_command(line):
             raise ProtocolError("unknown controller")
         arguments.append(number)
     if command == "assign":
-        player = message.pop("player", None)
-        if player not in PLAYERS:
+        player = message.pop("player", "")
+        if player is not None and player not in PLAYERS:
             raise ProtocolError("unknown player")
         arguments.append(player)
     if command == "listen":

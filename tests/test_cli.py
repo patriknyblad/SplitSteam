@@ -138,10 +138,18 @@ class SessionTests(unittest.TestCase):
             process.wait()
             process.logger.join(5)
 
+    def table(self, running, event, tiler=None, window=None, count=2, **more):
+        """A session that has started, without containers."""
+        with mock.patch.object(tiling, "Tiler", return_value=tiler or mock.Mock()):
+            table = session.Table(mock.Mock(event=event), "image", paths.DEFAULTS,
+                                  lobby.Choices(count, grids={5: (3, 2)}, same=(5,)),
+                                  tiling.FALLBACK, lambda text: None, window, **more)
+        table.running = running
+        return table
+
     def test_one_player_quitting_leaves_the_other(self):
         running = {"p1": subprocess.Popen(["true"]), "p2": subprocess.Popen(["cat"],
                    stdin=subprocess.PIPE)}
-        broker = mock.Mock()
         polls = []
 
         def event(timeout):
@@ -151,11 +159,10 @@ class SessionTests(unittest.TestCase):
                     running["p2"].stdin.close()
                     running["p2"].wait()
 
-        broker.event = event
         # The windows can't be placed, which must not end the session.
         tiler = mock.Mock()
         tiler.update.side_effect = paths.Problem("no KWin")
-        self.assertEqual(session.watch(broker, running, tiler, lambda text: None), {"p1": 0, "p2": 0})
+        self.assertEqual(self.table(running, event, tiler).watch(), {"p1": 0, "p2": 0})
         self.assertGreaterEqual(len(polls), 3)
 
 
@@ -224,9 +231,9 @@ exit 3
         running = {"p1": mock.Mock(returncode=0), "p2": mock.Mock(returncode=0)}
         polls = iter([None] * 5)
         running["p2"].poll = lambda: next(polls, 0)
-        with mock.patch.object(session, "wants_restart", lambda player: player == "p1"):
-            codes = session.watch(mock.Mock(event=lambda timeout: None), running, mock.Mock(),
-                                  lambda text: None, None, mock.Mock(side_effect=OSError("full")))
+        with mock.patch.object(session, "wants_restart", lambda player: player == "p1"), \
+                mock.patch.object(session, "restart_player", side_effect=OSError("full")):
+            codes = self.table(running, lambda timeout: None).watch()
         self.assertEqual(codes, {"p1": 0, "p2": 0})
         self.assertIsNone(next(polls, None))
 
@@ -241,7 +248,7 @@ exit 3
                 self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"]), seen)
                 self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (1920, 2160))
 
-    def test_the_join_screen_stays_behind_tiles_that_leave_a_gap(self):
+    def test_the_join_screen_stays_behind_the_players(self):
         for grid, count in (((2, 1), 2), ((3, 2), 5)):
             with self.subTest(count=count), mock.patch.object(session, "REVEAL_SECONDS", 0):
                 running = {f"p{number}": mock.Mock(returncode=0) for number in range(1, count + 1)}
@@ -251,12 +258,123 @@ exit 3
                 tiler = mock.Mock(tiles=tiling.arrange(grid, count, larger=False))
                 tiler.have_windows.return_value = count
                 window = mock.Mock()
-                session.watch(mock.Mock(event=lambda timeout: time.sleep(0.01)), running, tiler,
-                              lambda text: None, window)
-                self.assertEqual(window.close.called, count == 2)
-                self.assertEqual(window.show.call_args_list, [] if count == 2 else
-                                 [mock.call({"backdrop": True})])
-                self.assertEqual(tiler.reveal.called, count == 5)
+                table = self.table(running, lambda timeout: time.sleep(0.01), tiler, window, count)
+                table.watch()
+                first, last = window.show.call_args_list[0][0][0], window.show.call_args[0][0]
+                self.assertTrue(first["backdrop"])
+                self.assertEqual(first["texts"], ["Steam is starting…"] * count)
+                self.assertEqual(first["places"], tiling.arrange(grid, count, larger=False).places)
+                self.assertEqual(last["texts"], [""] * count)
+                tiler.reveal.assert_called_once_with()
+                window.close.assert_not_called()
+
+    def menu(self, change, action="start"):
+        """Open the menu while p1 and p2 play. Returns the table, and what started."""
+        self.stopped, self.started = [], []
+        room = lobby.Lobby(lobby.Choices(2), {"p1": "Ann", "p2": "Bo"})
+        room.joined(1, "Pad", 0)
+        room.joined(2, "Pad", 0)
+        running = {player: mock.Mock(name=player, returncode=0) for player in ("p1", "p2")}
+        for process in running.values():
+            process.poll.return_value = None
+        window = mock.Mock()
+        table = self.table(dict(running), lambda timeout: None, window=window, room=room,
+                           way_out=mock.Mock())
+        table.choices = room.choices
+        self.asked = table.broker.ask.call_args_list
+
+        def run(broker, _window, room, _updater, _cleaner, _say, step):
+            step()
+            change(room, table)
+            if isinstance(action, Exception):
+                raise action
+            if action == "start":
+                lobby.hand_over(broker, room)
+            return action
+
+        def restart(player, *_):
+            self.started.append(player)
+            return mock.Mock(poll=mock.Mock(return_value=None))
+
+        with mock.patch.object(lobby, "run", run), mock.patch.object(lobby, "RELEASE_SECONDS", 0), \
+                mock.patch.object(lobby.Choices, "save"), \
+                mock.patch.object(session, "restart_player", restart), \
+                mock.patch.object(session, "collect_pc_games"), \
+                mock.patch.object(session.subprocess, "Popen", lambda args, **_:
+                                  self.stopped.append(args[-1])):
+            self.result = table.menu()
+        table.way_out.menu.clear.assert_called_once_with()
+        return table, running
+
+    def pads(self):
+        """Who got each controller at the end."""
+        found = {}
+        for call in self.asked:
+            if call.args[0] == "assign":
+                found[call.kwargs["pad"]] = call.kwargs["player"]
+            elif call.args[0] == "release":
+                del found[call.kwargs["pad"]]
+        return found
+
+    def test_the_menu_without_a_change(self):
+        table, running = self.menu(lambda room, table: None)
+        self.assertTrue(self.result)
+        self.assertEqual((table.running, self.stopped, self.started), (running, [], []))
+        # They were taken away first, so that the games don't see what is pressed.
+        self.assertEqual(self.asked[:2], [mock.call("assign", pad=1, player=None),
+                                          mock.call("assign", pad=2, player=None)])
+        self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
+
+    def test_a_player_joins(self):
+        def change(room, _table):
+            room.set_screens(3)
+            room.joined(3, "Pad", 0)
+        table, running = self.menu(change)
+        self.assertEqual((self.stopped, self.started), ([], ["p3"]))
+        self.assertEqual({player: table.running[player] for player in running}, running)
+        self.assertEqual(self.pads(), {1: "p1", 2: "p2", 3: "p3"})
+        table.tiler.rearrange.assert_called_once_with(table.tiles, ["p1", "p2", "p3"])
+        self.assertEqual(table.sizes("p3")["OUTPUT_WIDTH"], tiling.FALLBACK.width // 3)
+
+    def test_a_player_leaves(self):
+        table, running = self.menu(lambda room, _table: room.take_away(0))
+        self.assertEqual((self.stopped, self.started), (["splitsteam-p1"], []))
+        self.assertEqual((table.active, table.codes), (["p2"], {}))
+        self.assertEqual(self.pads(), {2: "p2"})  # the PC has the other one back
+        running["p1"].poll.return_value = 137
+        with mock.patch.object(session, "collect_pc_games") as collect:
+            table.step()
+        collect.assert_called_once_with(["p1"], table.say)
+        self.assertEqual((table.leaving, table.codes), ({}, {}), "that's no error")
+
+    def test_two_players_swap(self):
+        table, running = self.menu(lambda room, _table: room.put(0, "p2"))
+        self.assertEqual((self.stopped, self.started, table.running), ([], [], running))
+        self.assertEqual(table.players, ["p2", "p1"])
+        self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
+
+    def test_a_player_quits_while_the_menu_is_open(self):
+        def change(room, table):
+            table.running["p2"].poll.return_value = 0
+            with mock.patch.object(session, "wants_restart", return_value=False):
+                table.step()
+            self.assertEqual(room.choices.playing, ["p1"])
+        table, _ = self.menu(change)
+        self.assertEqual((table.active, self.stopped, self.started), (["p1"], [], []))
+
+    def test_end_for_everyone(self):
+        self.menu(lambda room, table: None, "exit")
+        self.assertFalse(self.result)
+
+    def test_the_menu_breaks(self):
+        """Everything goes on as before."""
+        def change(room, _table):
+            room.set_screens(1)
+            room.put(0, "p5")
+        table, running = self.menu(change, lobby.NoWindow("gone"))
+        self.assertTrue(self.result)
+        self.assertEqual((table.running, self.stopped, self.started), (running, [], []))
+        self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
 
     def test_joining_without_the_join_screen(self):
         events = [{"event": "joined", "pad": number, "name": "Pad"} for number in (1, 2, 3)]

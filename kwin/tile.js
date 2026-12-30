@@ -2,10 +2,11 @@
 //
 // lib/splitsteam/tiling.py puts a line like this in front, and loads it:
 //   const config = {screen: "DP-1", units: [4, 1], tiles: [[0, 0, 2, 1], [2, 0, 2, 1]],
-//                   players: {1234: 0, 1300: 1}, backdrop: false};
+//                   players: {1234: 0, 1300: 1}, backdrop: false,
+//                   menu: false, leaving: []};
 // The screen is divided in units, and a tile is [x, y, width, height] in those. players
 // maps a window's process ID to its tile. All windows are called "gamescope", so the
-// process is what tells them apart.
+// process is what tells them apart. During menu, the join screen is in front of them.
 
 let current = isPlayer(workspace.activeWindow) ? workspace.activeWindow : null;
 let left = null;  // the player's window that last lost the focus, and when
@@ -22,8 +23,8 @@ function isPlayer(window) {
     return Boolean(window) && window.pid in config.players;
 }
 
-// container/join-screen.py, which stays in front until all players have a window. If the
-// tiles don't fill the screen, it then stays behind them as a black backdrop.
+// container/join-screen.py, which stays in front until all players have a window. It then
+// stays behind them, for the tiles that are still empty. The menu brings it to the front.
 function isJoinScreen(window) {
     return window.caption === "SplitSteam" && window.fullScreen;
 }
@@ -32,8 +33,24 @@ function playerWindows() {
     return workspace.windowList().filter(isPlayer);
 }
 
+function joinScreens() {
+    return workspace.windowList().filter(isJoinScreen);
+}
+
 function backdrops() {
-    return config.backdrop ? workspace.windowList().filter(isJoinScreen) : [];
+    return config.backdrop && !config.menu ? joinScreens() : [];
+}
+
+// The players go on behind it, and nobody plays until it's gone.
+function showMenu() {
+    const [menu] = joinScreens();
+    if (!config.menu || !menu) {
+        return;
+    }
+    playerWindows().forEach(window => { window.keepAbove = false; });
+    menu.keepAbove = true;
+    workspace.raiseWindow(menu);
+    workspace.activeWindow = menu;
 }
 
 function place(window) {
@@ -51,6 +68,12 @@ function place(window) {
 // you switch to another window.
 function stack(active) {
     if (!active) {
+        return;
+    }
+    if (config.menu) {
+        if (isPlayer(active)) {
+            showMenu();
+        }
         return;
     }
     // A click next to the tiles. The backdrop must never cover the players.
@@ -87,13 +110,20 @@ function removed(window) {
 }
 
 function adopt(window) {
+    if (config.menu && isJoinScreen(window)) {
+        showMenu();
+    }
     if (!isPlayer(window)) {
         return;
     }
     window.noBorder = true;
-    window.keepAbove = true;
+    window.keepAbove = !config.menu;
     place(window);
-    workspace.raiseWindow(window);
+    if (config.menu) {
+        showMenu();
+    } else {
+        workspace.raiseWindow(window);
+    }
     // Gamescope can resize itself while it starts. Put it back, but give up
     // rather than argue forever.
     let corrections = 20;
@@ -105,8 +135,16 @@ function adopt(window) {
     });
 }
 
+for (const window of workspace.windowList().filter(each => config.leaving.includes(each.pid))) {
+    window.keepAbove = false;
+    window.minimized = true;
+}
 playerWindows().forEach(adopt);
-if (backdrops().length && playerWindows().length) {
+showMenu();
+// Not if you are in another window of the PC.
+if (backdrops().length && playerWindows().length && (!workspace.activeWindow
+        || isPlayer(workspace.activeWindow) || isJoinScreen(workspace.activeWindow)
+        || config.leaving.includes(workspace.activeWindow.pid))) {
     workspace.activeWindow = playerWindows()[0];
     stack(playerWindows()[0]);
 }

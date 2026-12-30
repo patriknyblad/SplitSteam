@@ -1,9 +1,9 @@
-"""The way out with only a controller, if a game or a screen is stuck.
+"""What any controller can do at any time: open the menu, or end the session if it's stuck.
 
-Press Guide five times quickly, and hold it the fifth time. Guide, because games don't use
-it: L + R + Start + Select is a soft reset in many games and a hotkey in RetroArch, and
+Press Guide three times quickly for the menu, or five times to end, and hold it the last
+time. Guide, because games don't use it: L + R + Start + Select is a soft reset in many games and a hotkey in RetroArch, and
 L + R + A + Start leaves a match in Smash Bros. The hold, because an impatient player also
-presses Guide a few times, and this ends the session for everyone. It has to be shorter than
+presses Guide a few times, and five times ends the session for everyone. It has to be shorter than
 the 6 to 10 seconds that turn a controller off.
 
 This reads the controllers itself, so it doesn't matter what the containers do.
@@ -18,8 +18,10 @@ from . import inputs
 
 GUIDE = 0x13c  # Guide, PS and Home are all BTN_MODE
 PRESSES = 5
+MENU_PRESSES = 3  # four is fine too
 WITHIN_SECONDS = 4  # from the first press to the last
 HOLD_SECONDS = 2
+MENU_HOLD_SECONDS = 1
 
 
 class Pattern:
@@ -32,27 +34,35 @@ class Pattern:
     def feed(self, now, code, value):
         """value: 1 down, 0 up, 2 repeated."""
         if code == GUIDE and value == 1:
-            self.presses = [*self.presses, now][-PRESSES:]
+            self.presses = [each for each in [*self.presses, now]
+                            if now - each <= WITHIN_SECONDS]
             self.held = True
         elif code == GUIDE and value == 0:
             self.held = False
         elif value == 1:  # Steam has shortcuts with Guide and another button
             self.presses = []
 
-    def done(self, now):
-        return (self.held and len(self.presses) == PRESSES
-                and self.presses[-1] - self.presses[0] <= WITHIN_SECONDS
-                and now - self.presses[-1] >= HOLD_SECONDS)
+    def wish(self, now):
+        """Return "quit", "menu" or None."""
+        held = now - self.presses[-1] if self.held and self.presses else 0
+        if len(self.presses) >= PRESSES:
+            return "quit" if held >= HOLD_SECONDS else None
+        if len(self.presses) >= MENU_PRESSES and held >= MENU_HOLD_SECONDS:
+            self.presses = []  # once is enough
+            return "menu"
+        return None
 
 
 class Watcher:
-    """Listens in the background to all controllers, and then calls found(name) once.
+    """Listens in the background to all controllers, and calls quit(name) once.
 
-    Also to those that no player has: maybe the player's own didn't come back.
+    Also to those that no player has: maybe the player's own didn't come back, or someone
+    wants to join. menu is set when a controller asked for that.
     """
 
-    def __init__(self, found):
-        self.found = found
+    def __init__(self, quit_all):
+        self.quit = quit_all
+        self.menu = threading.Event()
         self.pads = {}  # Device -> (fd, Pattern)
         self.lock = threading.Lock()
         self.closed = False
@@ -60,7 +70,10 @@ class Watcher:
         self.thread.start()
 
     def scan(self):
-        devices = {device for device in inputs.find_devices() if device.kind == "physical"}
+        joined = [inputs.describe(path.parent.name, path)  # they're in the menu
+                  for path in inputs.PLAYER_INPUT.glob("c*/event*")]
+        devices = {device for device in [*inputs.find_devices(), *joined]
+                   if device and device.kind == "physical"}
         for device in self.pads.keys() - devices:
             os.close(self.pads.pop(device)[0])
         for device in devices - self.pads.keys():
@@ -94,12 +107,14 @@ class Watcher:
                     next_scan = now + inputs.SCAN_SECONDS
                 self.read(0.1)
                 now = time.monotonic()
-                name = next((device.name for device, (_, pattern) in self.pads.items()
-                             if pattern.done(now)), None)
-                if name:
+                wishes = {pattern.wish(now): device.name
+                          for device, (_, pattern) in self.pads.items()}
+                if "menu" in wishes:
+                    self.menu.set()
+                if "quit" in wishes:
                     with self.lock:
                         if not self.closed:
-                            self.found(name)
+                            self.quit(wishes["quit"])
                     return
         finally:
             for fd, _ in self.pads.values():
@@ -113,8 +128,8 @@ class Watcher:
 
 
 def watch(say):
-    """End this session the same way as "splitsteam stop"."""
-    def found(name):
+    """To end the session, do the same as "splitsteam stop"."""
+    def quit_all(name):
         say(f"🛑 {name}: Guide was pressed {PRESSES} times and held, so everything stops")
         os.kill(os.getpid(), signal.SIGTERM)
-    return Watcher(found)
+    return Watcher(quit_all)

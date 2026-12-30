@@ -4,6 +4,9 @@ The window is container/join-screen.py, in the player image. It only draws what 
 send it. The controllers are read here: any press on a free one joins, because the
 broker watches those. Until the start, each has a folder of its own that we read, so
 going to another screen is only a change in our own list.
+
+It's also the menu during a session. Then lobby.running has the players who go on behind it,
+and nothing happens to them before the end.
 """
 import contextlib
 import fcntl
@@ -24,6 +27,7 @@ OLD_LAYOUT = "last-layout"     # the same, before 0.2
 OPEN_SECONDS = 60  # normally 2, but more if the installer could not prepare the image
 # The press that joins, or a second tap on the same button, must not start the game.
 CALM_SECONDS = 0.8
+RELEASE_SECONDS = 0.3  # the game must not see the press that closed the menu
 SONY = ("DualSense", "DualShock", "DUALSHOCK", "PLAYSTATION", "PS4", "PS5",
         "Sony")
 MOVES = {"up", "down", "left", "right"}
@@ -132,6 +136,45 @@ class Controller:
         self.flash_until = 0
 
 
+class Page:
+    """A question or a list in front of the menu. An action returns what press returns."""
+
+    def __init__(self, lobby, title, text, rows=(), buttons=(), focus=0):
+        self.lobby, self.title, self.text = lobby, title, text
+        self.rows = list(rows)        # (text, detail, action)
+        self.buttons = list(buttons)  # (text, action)
+        self.focus = focus            # the buttons come after the rows
+
+    def dialog(self):
+        rows = len(self.rows)
+        return {"title": self.title, "text": self.text, "field": "", "keys": [], "at": None,
+                "buttons": [text for text, _ in self.buttons], "focus": self.focus - rows,
+                "rows": [{"text": text, "detail": detail, "size": "", "active": True,
+                          "focused": number == self.focus}
+                         for number, (text, detail, _) in enumerate(self.rows)],
+                "above": 0, "below": 0}
+
+    def press(self, word):
+        rows, actions = len(self.rows), [entry[-1] for entry in (*self.rows, *self.buttons)]
+        kind, _, number = word.partition(" ")
+        place = None
+        if word in ("back", "escape"):
+            self.lobby.page = None
+        elif word in ("up", "down") and rows:
+            self.focus = max(0, min(self.focus + (1 if word == "down" else -1), rows))
+        elif word in ("left", "right") and self.focus >= rows:
+            step = 1 if word == "right" else -1
+            self.focus = max(rows, min(self.focus + step, len(actions) - 1))
+        elif word in ("ok", "enter"):
+            place = self.focus
+        elif kind in ("row", "button") and number.isdigit():
+            place = int(number) + (rows if kind == "button" else 0)
+        if place is None or place >= len(actions):
+            return None
+        self.lobby.page = None
+        return actions[place]()
+
+
 class Lobby:
     """What is on the screen. Knows nothing about files or windows."""
 
@@ -146,9 +189,126 @@ class Lobby:
         self.memory = memory      # in bytes, before we start
         self.programs = programs  # if the PC has non-Steam games for the players
         self.new = new_players() if programs else set()
+        self.running = None       # the players behind the menu, or None before the start
+        self.page = None          # a Page in front of all this
+
+    # --- During a session
+
+    def open(self, running, memory):
+        """Become the menu. running: who still plays."""
+        self.running = set(running)
+        for player in self.choices.playing:
+            if player not in self.running:
+                self.gone(player)
+        self.memory, self.page, self.starting = memory, None, False
+        self.new = new_players() if self.programs else set()
+        self.focus, self.slot = "start", 0
+        self.calm_until = time.monotonic() + CALM_SECONDS
+
+    def gone(self, player):
+        """This player quit, maybe while the menu was open."""
+        self.running.discard(player)
+        if player in self.choices.playing:
+            self.take_away(self.choices.playing.index(player))
+
+    def take_away(self, screen):
+        """Remove one screen. Its controllers can go to another one."""
+        if self.choices.screens == 1:
+            return
+        self.choices.players.insert(self.choices.screens - 1, self.choices.players.pop(screen))
+        for pad in self.pads.values():
+            if pad.screen == screen:
+                pad.screen = None
+            elif pad.screen is not None and pad.screen > screen:
+                pad.screen -= 1
+        self.choices.screens -= 1
+        self.slot = min(self.slot, self.choices.screens - 1)
+
+    def put(self, screen, player):
+        """Let this player have the screen. Two who play swap, and keep their controllers."""
+        players = self.choices.players
+        other = players.index(player)
+        players[screen], players[other] = player, players[screen]
+        if other < self.choices.screens:
+            for pad in self.pads.values():
+                if pad.screen in (screen, other):
+                    pad.screen = other if pad.screen == screen else screen
+
+    @property
+    def closing(self):
+        """Who has to stop, in the order of their numbers."""
+        return sorted((self.running or set()) - set(self.choices.playing))
+
+    def choose_player(self, screen):
+        """A list, and not just the next one, because that could stop somebody's game."""
+        now, playing = self.choices.players[screen], self.choices.playing
+        new = next((player for player in PLAYERS
+                    if player not in self.names and player not in playing), None)
+        name, stops = self.player_name(now), now in self.running
+        rows = []
+        for player in PLAYERS:
+            if player == now or player not in (*playing, *self.names, *self.running, new):
+                continue
+            if player in playing:
+                detail = f"Now on screen {playing.index(player) + 1}. The two swap places"
+            elif player in self.running:
+                detail = "Still running, and continues here"
+            elif player in self.names:
+                detail = "Starts their own Steam here"
+            else:
+                detail = "Starts a new Steam here, and has to log in"
+            rows.append((self.player_name(player), detail,
+                         lambda player=player: self.put(screen, player)))
+        if self.choices.screens > 1:
+            rows.append(("Remove this screen",
+                         f"Closes the Steam and games of {name}" if stops else "",
+                         lambda: self.take_away(screen)))
+        text = f"Now: {name}. Nothing changes until you choose Resume."
+        if stops:
+            text += (f"\nOnly swapping keeps the games of {name} open. If you choose someone "
+                     "else, they close.")
+        self.page = Page(self, f"Who plays on screen {screen + 1}?", text, rows,
+                         [("Cancel", lambda: None)])
+
+    def pending(self):
+        """What Resume will do, in words."""
+        if self.running is None:
+            return ""
+        parts = [f"{self.player_name(player)} closes" for player in self.closing]
+        for player in self.choices.playing:
+            if player not in self.running:
+                login = player not in self.names and player not in self.new
+                parts.append(f"{self.player_name(player)} starts"
+                             + (" and has to log in to Steam" if login else ""))
+        return f"When you resume: {', '.join(parts)}." if parts else ""
+
+    def confirm(self, action):
+        """Ask before somebody's game closes. Returns the action if there is no need to."""
+        if self.running is None:
+            return action
+        if action == "exit":
+            title = "End for everyone?"
+            text = "All players' games and Steam close, and SplitSteam exits."
+            button = "End for everyone"
+        elif action == "start" and self.closing:
+            names = " and ".join(self.player_name(player) for player in self.closing)
+            title = f"Close the games of {names}?"
+            text = (f"{names} {'have' if len(self.closing) > 1 else 'has'} no screen any more, so "
+                    "their Steam and games close. Everyone else keeps playing.\nTo keep them, "
+                    "cancel and give them a screen again.")
+            button = "Close and resume"
+        else:
+            return action
+        self.page = Page(self, title, f"{text}\nAnything that isn't saved in a game is lost.",
+                         buttons=[("Cancel", lambda: None), (button, lambda: action)])
+        return None
+
+    # --- Always
 
     @property
     def ready(self):
+        if self.running is not None:  # it must always be possible to go on
+            return True
         return bool(self.pads) and not any(pad.lost or pad.screen is None
                                            for pad in self.pads.values())
 
@@ -163,7 +323,8 @@ class Lobby:
     def fill(self):
         """Give waiting controllers the screens that have none."""
         empty = [screen for screen in range(self.choices.screens) if not self.on(screen)]
-        waiting = [pad for pad in self.pads.values() if pad.screen is None]
+        waiting = [pad for pad in self.pads.values() if pad.screen is None
+                   and not (pad.lost and self.running is not None)]
         for pad, screen in zip(waiting, empty):
             pad.screen = screen
 
@@ -205,6 +366,8 @@ class Lobby:
         """From top to bottom. The last one is Start and Exit."""
         grid = ["grid"] if len(self.choices.options) > 1 else []
         size = ["size"] if self.choices.spare else []
+        if self.running is not None:  # the picture's shape can't change any more
+            return ["screens", "players", *grid, *size, "start"]
         return ["storage", "screens", "players", *grid, *size, "shape",
                 "start" if self.ready else "exit"]
 
@@ -257,23 +420,25 @@ class Lobby:
                 return None
         if button in MOVES:
             self.move(button)
-        elif button == "back":
-            return "exit"
+        elif button == "back":  # only on a keyboard
+            return "exit" if self.running is None else self.confirm("start")
         elif button == "ok":
-            if self.focus == "players":
+            if self.focus == "players" and self.running is not None:
+                self.choose_player(self.slot)
+            elif self.focus == "players":
                 self.choices.next_player(self.slot)
             elif self.focus in ("screens", "grid", "size", "shape"):
                 if self.ready:
                     self.focus = "start"
             elif self.focus != "start" or self.ready:
-                return self.focus
+                return self.confirm(self.focus)
         return None
 
     def click(self, word):
         """Handle a button in the window. Returns what press returns."""
         name, _, number = word.partition(" ")
         if name in ("exit", "update", "storage") or name == "start" and self.ready:
-            return name
+            return self.confirm(name)
         if name in ("fewer", "more"):
             self.set_screens(self.choices.screens + (1 if name == "more" else -1))
         elif name in ("larger", "same"):
@@ -286,7 +451,10 @@ class Lobby:
                 self.choices.grid = self.choices.options[number]
             elif name == "player" and number < self.choices.screens:
                 self.slot = number
-                self.choices.next_player(number)
+                if self.running is None:
+                    self.choices.next_player(number)
+                else:
+                    self.choose_player(number)
         return None
 
     def player_name(self, player):
@@ -305,6 +473,7 @@ class Lobby:
                      "flash": now < self.pads[number].flash_until} for number in numbers]
 
         choices, tiles = self.choices, self.choices.tiles
+        starting = len(set(choices.playing) - (self.running or set()))
         leader = self.pads.get(self.leader)
         names = {"○" if sony(pad.name) else "B" for pad in self.pads.values()}
         return {
@@ -320,9 +489,10 @@ class Lobby:
             "spare": bool(choices.spare), "larger": choices.larger,
             "shape": choices.shape, "ratio": tiling.SHAPES[choices.shape],
             "focus": self.focus, "ready": self.ready, "starting": self.starting,
-            "tight": self.memory is not None and self.memory < choices.screens * MEMORY_PER_SCREEN,
+            "tight": self.memory is not None and self.memory < starting * MEMORY_PER_SCREEN,
             "new": [index + 1 for index, player in enumerate(choices.playing)
-                    if player in self.new],
+                    if player in self.new and player not in (self.running or ())],
+            "running": self.running is not None, "pending": self.pending(),
             "leader": self.leader,
             "confirm": "✕" if leader and sony(leader.name) else "A",
             "back": " / ".join(sorted(names)) or "B"}
@@ -479,14 +649,37 @@ class Window:
         self.process.stdout.close()
 
 
-def run(broker, window, lobby, updater, cleaner, say):
-    """Let everyone join and choose. Return "start", "exit" or "restart"."""
+class Nothing:
+    """Instead of the updates and the storage pages, which have to wait during a session."""
+    label, working, changed, restart = "", False, False, None
+
+    def dialog(self):
+        return None
+
+    def files(self):
+        return []
+
+    def step(self):
+        pass
+
+    close = step
+
+
+def run(broker, window, lobby, updater, cleaner, say, step=None):
+    """Let everyone join and choose. Return "start", "exit" or "restart".
+
+    step: called about twice a second, to look after the players during a session.
+    """
     pads = Pads()
     gone = False    # an update replaces the broker
 
+    def page():
+        return next((each for each in (lobby.page, updater, cleaner)
+                     if each and each.dialog()), None)
+
     def show():
         window.show({**lobby.state(time.monotonic()), "update": updater.label,
-                     "dialog": updater.dialog() or cleaner.dialog()})
+                     "dialog": page().dialog() if page() else None})
 
     def events():
         nonlocal gone
@@ -501,10 +694,9 @@ def run(broker, window, lobby, updater, cleaner, say):
     def act(word, number=None):
         """Do what a press asks for. Return how to continue, or None to stay here."""
         now = time.monotonic()
-        page = next((each for each in (updater, cleaner) if each.dialog()), None)
-        if page:
+        if front := page():
             if number is None or (number == lobby.leader and now >= lobby.calm_until):
-                page.press(word)
+                return front.press(word)
             return None
         action = (lobby.press(word, now, number) if number or word in MOVES | {"ok", "back"}
                   else lobby.click(word))
@@ -536,6 +728,8 @@ def run(broker, window, lobby, updater, cleaner, say):
                     lobby.connection(event["pad"], event["event"] == "connected")
             updater.step()
             cleaner.step()
+            if step:
+                step()
             if cleaner.changed:
                 cleaner.changed, lobby.names = False, steam_names()
                 lobby.new = new_players() if lobby.programs else set()
@@ -547,13 +741,13 @@ def run(broker, window, lobby, updater, cleaner, say):
             for number, word in [*pads.read(), *((None, word) for word in window.words())]:
                 action = act(word, number) if number is None or number in lobby.pads else None
                 if action:
-                    lobby.starting = action == "start"
+                    lobby.starting = action == "start" and lobby.running is None
                     show()
                     if action == "start":
                         hand_over(broker, lobby)
                     return action
     except NoWindow:
-        if not gone:  # session.join() lets them join again
+        if not gone and lobby.running is None:  # session.join() lets them join again
             for number in lobby.pads:
                 broker.ask("release", pad=number)
         raise
@@ -566,8 +760,14 @@ def run(broker, window, lobby, updater, cleaner, say):
 def hand_over(broker, lobby):
     """Give the controllers to the containers, in the order they joined."""
     broker.ask("listen", on=False)
-    for number, pad in lobby.pads.items():
-        broker.ask("assign", pad=number, player=lobby.choices.players[pad.screen])
+    if lobby.running is not None:
+        time.sleep(RELEASE_SECONDS)
+    for number, pad in list(lobby.pads.items()):
+        if pad.screen is None:  # only after the menu
+            broker.ask("release", pad=number)
+            del lobby.pads[number]
+        else:
+            broker.ask("assign", pad=number, player=lobby.choices.players[pad.screen])
 
 
 def steam_names():

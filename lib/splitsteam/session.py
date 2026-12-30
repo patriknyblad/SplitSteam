@@ -1,5 +1,6 @@
 """One session, from joining to cleaning up."""
 import contextlib
+import copy
 import fcntl
 import os
 import shutil
@@ -336,49 +337,207 @@ def restart_player(player, image, settings, sizes, say):
     return start_player(player, image, sizes, share_pc(settings, [player], say)[player])
 
 
-def watch(broker, running, tiler, say, window=None, restart=None):
-    """Return when all players have quit. Return the exit codes.
+class Table:
+    """The players' containers and windows, from the start until all have quit."""
 
-    restart(player) returns the new process of a player who wants to start again.
+    def __init__(self, broker, image, settings, choices, screen, say, window=None, room=None,
+                 way_out=None):
+        self.broker, self.image, self.settings, self.say = broker, image, settings, say
+        self.screen, self.window, self.room = screen, window, room
+        self.way_out = way_out  # force_quit.Watcher
+        self.choices = choices
+        self.shape = tiling.SHAPES[choices.shape]
+        self.players, self.tiles = list(choices.playing), choices.tiles
+        self.tiler = tiling.Tiler(screen, self.tiles, self.players)
+        self.running = {}   # player -> process. Those who quit stay here
+        self.codes = {}     # player -> exit code, for those who quit
+        self.leaving = {}   # player -> process, for those who had to go
+        self.opened = False  # the menu
+        self.revealed = not window
+        self.close_at = None
 
-    The join screen stays until all players have a window to show. After that it's only
-    needed as a black background, if the tiles don't fill the screen.
-    """
-    codes = {}
-    close_at = None
-    while len(codes) < len(running):
+    @property
+    def active(self):
+        return [player for player in self.players
+                if player in self.running and player not in self.codes]
+
+    def sizes(self, player):
+        return picture(self.settings, self.screen, self.tiles, self.players.index(player),
+                       self.shape)
+
+    def start(self):
+        sizes = {player: self.sizes(player) for player in self.players}
+        self.running |= start_players(self.image, sizes,
+                                      share_pc(self.settings, self.players, self.say))
+
+    def start_again(self, player):
+        """For one who restarts or comes in later. The others keep playing."""
         try:
-            tiler.update({player: container(player)
-                          for player in running if player not in codes})
+            self.running[player] = restart_player(player, self.image, self.settings,
+                                                  self.sizes(player), self.say)
+        except (OSError, subprocess.SubprocessError) as error:
+            self.say(f"   ⚠️  {player} can't start: {error}")
+            return False
+        self.codes.pop(player, None)
+        return True
+
+    # --- The join screen, behind and in front of the players
+
+    def backdrop(self):
+        """Behind the players, for the screens where nothing is yet or any more."""
+        if self.window and self.revealed and not self.opened:
+            self.window.show({
+                "backdrop": True, "places": self.tiles.places,
+                "texts": ["Steam is starting…" if player in self.active else ""
+                          for player in self.players]})
+
+    def reveal(self):
+        """At first, the join screen stays until all players have a window to show."""
+        if self.revealed or self.opened:
+            return
+        if self.close_at is None and self.tiler.have_windows() >= len(self.running):
+            self.close_at = time.monotonic() + REVEAL_SECONDS
+        if self.codes or self.close_at and time.monotonic() > self.close_at:
+            self.revealed = True
+            self.backdrop()
+            with contextlib.suppress(Problem):
+                self.tiler.reveal()
+
+    def open_window(self):
+        """The join screen from the start, or a new one if that's gone. Raises NoWindow."""
+        try:
+            if self.window:
+                self.window.words()  # clicks on it while it was behind the players
+                return
+        except lobby.NoWindow:
+            self.window.close()
+        wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
+        self.window = lobby.Window(lobby.podman_args(self.image, wayland, self.screen),
+                                   paths.STATE / "join.log")
+        self.window.wait_until_ready()
+
+    def menu(self):
+        """Let them change who plays where. Returns False if all want to stop."""
+        room = self.room
+        before = copy.deepcopy((vars(self.choices), {number: pad.screen
+                                                     for number, pad in room.pads.items()}))
+        self.say("⏸️  The menu is open")
+        room.names = lobby.steam_names()  # someone may have logged in
+        room.open(self.active, lobby.memory_available())
+        self.opened = True
+        try:
+            self.open_window()
+            self.window.show({**room.state(time.monotonic()), "update": "", "dialog": None})
+            with contextlib.suppress(Problem):
+                self.tiler.show_menu()
+            # From here on, the games don't get what they press.
+            for number in room.pads:
+                self.broker.ask("assign", pad=number, player=None)
+            nothing = lobby.Nothing()
+            action = lobby.run(self.broker, self.window, room, nothing, nothing, self.say,
+                               self.step)
+        except lobby.NoWindow as problem:
+            self.say(f"   ⚠️  {problem}")
+            vars(self.choices).update(before[0])
+            for number, pad in room.pads.items():
+                pad.screen = before[1].get(number)
+            lobby.hand_over(self.broker, room)
+            action = "start"
+        finally:
+            self.opened = False
+            self.way_out.menu.clear()
+        if action == "exit":
+            return False
+        self.resume()
+        return True
+
+    def resume(self):
+        """Do what they chose in the menu. Those who stay only get another place."""
+        active = self.active
+        self.choices.save()
+        self.players, self.tiles = list(self.choices.playing), self.choices.tiles
+        for player in active:
+            if player not in self.players:
+                self.dismiss(player)
+        for player in self.running.keys() - set(self.players):
+            del self.running[player]  # quit before
+            self.codes.pop(player, None)
+        self.revealed = True
+        with contextlib.suppress(Problem):
+            self.tiler.rearrange(self.tiles, self.players)
+        self.say("▶️  Everyone continues")
+        fresh = [player for player in self.players if player not in active]
+        for player in fresh:
+            self.codes.pop(player, None)
+            self.tiler.forget(player)
+            if player in self.leaving:
+                self.leaving[player].wait()
+                self.left(player)
+            self.say(f"🚀 {player} starts")
+            if not self.start_again(player):
+                self.running.pop(player, None)
+        self.backdrop()
+
+    def dismiss(self, player):
+        """Stop one player, while the others go on."""
+        self.say(f"   {player} closes")
+        self.leaving[player] = self.running.pop(player)
+        subprocess.Popen([*paths.podman_command(), "stop", "--ignore", "--time",
+                          str(STOP_SECONDS), container(player)], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+
+    def left(self, player):
+        del self.leaving[player]
+        collect_pc_games([player], self.say)
+
+    # --- All the time
+
+    def step(self):
+        """Look after the containers and windows. Called about twice a second."""
+        try:
+            self.tiler.update({player: container(player) for player in self.active})
         except Problem as problem:  # playable without it
-            say(f"   ⚠️  {problem}")
-        if window and close_at is None and tiler.have_windows() >= len(running):
-            close_at = time.monotonic() + REVEAL_SECONDS
-        if window and (codes or close_at and time.monotonic() > close_at):
-            if tiler.tiles.full:
-                window.close()
-            else:
-                window.show({"backdrop": True})
-                with contextlib.suppress(Problem):
-                    tiler.reveal()
-            window = None  # whoever opened it closes it
-        event = broker.event(timeout=0.5)
-        if event and event["event"] in ("connected", "disconnected"):
-            say(f"   {event['player']} {event['event']}: {event['name']} ({event['kind']})")
-        for player, process in running.items():
-            if player in codes or process.poll() is None:
+            self.say(f"   ⚠️  {problem}")
+        self.reveal()
+        for player in [each for each, process in self.leaving.items()
+                       if process.poll() is not None]:
+            self.left(player)
+        for player in self.active:
+            process = self.running[player]
+            if process.poll() is None:
                 continue
-            if restart and wants_restart(player):
-                say(f"🔄 {player} restarts")
-                try:
-                    running[player] = restart(player)
-                    tiler.forget(player)
+            if wants_restart(player):
+                self.say(f"🔄 {player} restarts")
+                if self.start_again(player):
+                    self.tiler.forget(player)
                     continue
-                except (OSError, subprocess.SubprocessError) as error:
-                    say(f"   ⚠️  {player} can't start again: {error}")
-            codes[player] = process.returncode
-            say(f"   {player} has quit")
-    return codes
+            self.codes[player] = process.returncode
+            self.say(f"   {player} has quit")
+            if self.opened:
+                self.room.gone(player)
+            self.backdrop()
+
+    def watch(self):
+        """Return when all players have quit. Return the exit codes."""
+        while True:
+            self.step()
+            if not self.active:
+                return self.codes
+            if self.room and self.way_out and self.way_out.menu.is_set() and not self.menu():
+                return self.codes
+            event = self.broker.event(timeout=0.5)
+            if event and event["event"] in ("connected", "disconnected"):
+                self.say(f"   {event['player']} {event['event']}: {event['name']} ({event['kind']})")
+                if self.room and event["kind"] == "physical":
+                    self.room.connection(event["pad"], event["event"] == "connected")
+
+    def close(self):
+        stop_players({**self.running, **self.leaving})
+        collect_pc_games(PLAYERS, self.say)
+        if self.window:
+            self.window.close()
+        self.tiler.close()
 
 
 def stop_players(running=None):
@@ -405,9 +564,9 @@ def interrupt(number, _frame):
 
 
 def choose(broker, image, settings, choices, screen, updater, say):
-    """Let everyone join and choose. Return the join screen, or None.
+    """Let everyone join and choose. Return the join screen and its lobby.Lobby.
 
-    None means that they left it, or updated. Changes choices.
+    No join screen means that they left it, or updated. Changes choices.
     """
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
     window = lobby.Window(lobby.podman_args(image, wayland, screen), paths.STATE / "join.log")
@@ -423,9 +582,9 @@ def choose(broker, image, settings, choices, screen, updater, say):
     if action != "exit":
         choices.save()
     if action == "start":
-        return window
+        return window, room
     window.close()
-    return None
+    return None, None
 
 
 @contextlib.contextmanager
@@ -477,10 +636,10 @@ def play(say, layout=None):
         with (stay_awake(say), open_drives(settings, say) as settings,
               contextlib.closing(BrokerClient()) as broker):
             broker.ask("start")
-            window = None
+            window = room = None
             updater = update.Updater(lock, notice)
             try:
-                window = choose(broker, image, settings, choices, screen, updater, say)
+                window, room = choose(broker, image, settings, choices, screen, updater, say)
                 if updater.restart is not None:
                     say("   Starting again after the update")
                 elif not window:
@@ -492,7 +651,7 @@ def play(say, layout=None):
             try:
                 codes = {}
                 if updater.restart is None:
-                    codes = run_players(broker, image, settings, choices, screen, say, window)
+                    codes = run_players(broker, image, settings, choices, screen, say, window, room)
             finally:
                 if window:
                     window.close()
@@ -512,29 +671,20 @@ def become_current(notice, layout):
     os.execv(command[0], command + (["--layout", layout] if layout else []))
 
 
-def run_players(broker, image, settings, choices, screen, say, window):
-    players, tiles = choices.playing, choices.tiles
-    running = {}
-    tiler = None
+def run_players(broker, image, settings, choices, screen, say, window=None, room=None):
     way_out = force_quit.watch(say)
+    table = None
     try:
-        say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
-            "The first start takes a few minutes.")
-        collect_pc_games(players, say)  # if the last session crashed
-        extra = share_pc(settings, players, say)
-        tiler = tiling.Tiler(screen, tiles, players)
-        shape = tiling.SHAPES[choices.shape]
-        sizes = {player: picture(settings, screen, tiles, index, shape)
-                 for index, player in enumerate(players)}
-        running = start_players(image, sizes, extra)
-        return watch(broker, running, tiler, say, window,
-                     lambda player: restart_player(player, image, settings, sizes[player], say))
+        count = choices.screens
+        say(f"🚀 Starting {count} screen{'s' * (count > 1)}. The first start takes a few minutes.")
+        collect_pc_games(PLAYERS, say)  # if the last session crashed
+        table = Table(broker, image, settings, choices, screen, say, window, room, way_out)
+        table.start()
+        return table.watch()
     finally:
         try:  # first, because it must not interrupt the cleanup
             way_out.close()
         finally:
             say("   Cleaning up")
-            stop_players(running)
-            collect_pc_games(players, say)
-            if tiler:
-                tiler.close()
+            if table:
+                table.close()

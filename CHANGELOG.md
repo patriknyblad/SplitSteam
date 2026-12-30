@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- Press the Guide or PS button three times quickly, and hold it the last time, to open the join screen while you play. Players can join, leave, swap screens and take other controllers, and the others continue where they were
+- An empty screen says that it's starting, and stays black after its player quit
+
 ## 0.6.0
 
 - Stuck? Press the Guide or PS button five times quickly, and hold it the last time for two seconds. That closes everyone's screen

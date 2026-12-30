@@ -32,14 +32,15 @@ const LAYOUTS = {
     "three-of-2x2": {units: [4, 2], tiles: [[0, 0, 2, 1], [2, 0, 2, 1], [1, 1, 2, 1]]},
 };
 
-function load(layout, windows, screens, screen = "DP-1", backdrop = false) {
+function load(layout, windows, screens, screen = "DP-1", backdrop = false, more = {}) {
     const workspace = {
         windowList: () => windows, screens, activeScreen: screens[0],
         windowAdded: signal(), windowActivated: signal(), windowRemoved: signal(),
-        activeWindow: null, screensChanged: signal(),
+        activeWindow: more.active || null, screensChanged: signal(),
         raised: [], raiseWindow(window) { this.raised.push(window.pid); },
     };
-    const config = {screen, ...LAYOUTS[layout], players: {10: 0, 20: 1, 25: 2}, backdrop};
+    const config = {screen, ...LAYOUTS[layout], players: {10: 0, 20: 1, 25: 2}, backdrop,
+                    menu: false, leaving: [], ...more};
     new Function("config", "workspace", code)(config, workspace);
     return workspace;
 }
@@ -144,4 +145,46 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     workspace.windowActivated(join);  // a click next to the tiles
     assert.strictEqual(workspace.activeWindow, p2);
     assert.deepStrictEqual(workspace.raised.slice(-4), [40, 10, 20, 25]);
+}
+{   // The menu: the join screen is in front, and the players can't get the focus.
+    const [p1, p2, join] = [new Window(10), new Window(20), new Window(40)];
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
+    const windows = [p1, p2, join];
+    const workspace = load("side-by-side", windows, [main], "DP-1", true, {menu: true});
+    assert.deepStrictEqual([p1, p2, join].map(each => each.keepAbove), [false, false, true]);
+    assert.strictEqual(workspace.activeWindow, join);
+    workspace.windowActivated(p2);
+    assert.strictEqual(workspace.activeWindow, join);
+    assert.strictEqual(workspace.raised.at(-1), 40);
+    const p3 = new Window(25);  // was still starting
+    windows.push(p3);
+    LAYOUTS["side-by-side"].tiles.push([0, 0, 1, 1]);
+    workspace.windowAdded(p3);
+    LAYOUTS["side-by-side"].tiles.pop();
+    assert.deepStrictEqual([p3.keepAbove, workspace.raised.at(-1)], [false, 40]);
+}
+{   // The menu's window can also appear later.
+    const [p1, join] = [new Window(10), new Window(40)];
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
+    const windows = [p1];
+    const workspace = load("side-by-side", windows, [main], "DP-1", true, {menu: true});
+    windows.push(join);
+    workspace.windowAdded(join);
+    assert.deepStrictEqual([p1.keepAbove, join.keepAbove], [false, true]);
+}
+{   // After the menu, a player who has to go doesn't cover the others.
+    const [gone, p2, join] = [new Window(77), new Window(20), new Window(40)];
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
+    gone.keepAbove = true;
+    const workspace = load("side-by-side", [gone, p2, join], [main], "DP-1", true,
+                           {leaving: [77], active: join});
+    assert.deepStrictEqual([gone.keepAbove, gone.minimized], [false, true]);
+    assert.strictEqual(workspace.activeWindow, p2);
+}
+{   // A player who restarts doesn't take the focus from another window of the PC.
+    const [p1, join, browser] = [new Window(10), new Window(40), new Window(30)];
+    Object.assign(join, {caption: "SplitSteam", fullScreen: true});
+    const workspace = load("side-by-side", [p1, join, browser], [main], "DP-1", true,
+                           {active: browser});
+    assert.strictEqual(workspace.activeWindow, browser);
 }

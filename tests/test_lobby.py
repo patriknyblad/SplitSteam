@@ -282,6 +282,90 @@ class LobbyTests(unittest.TestCase):
         state = self.room.state()
         self.assertEqual((state["confirm"], state["back"]), ("A", "B / ○"))
 
+    def menu(self):
+        """Ann and Bo play, each with a controller."""
+        room = lobby.Lobby(lobby.Choices(2), {"p1": "Ann", "p2": "Bo", "p5": "Cy"})
+        room.joined(1, XBOX, 0)
+        room.joined(2, XBOX, 0)
+        room.starting = True
+        room.open(["p1", "p2"], None)
+        return room
+
+    def test_the_menu(self):
+        room = self.menu()
+        self.assertEqual((room.state()["running"], room.state()["starting"]), (True, False))
+        self.assertEqual(room.press("ok", 1e9, 1), "start")  # Resume is chosen already
+        room.connection(1, False)
+        self.assertTrue(room.ready, "a lost controller must not keep them here")
+        self.assertNotIn("shape", room.rows())
+        room.set_screens(3)
+        self.assertEqual([screen["player"] for screen in room.state()["screens"]],
+                         ["Ann", "Bo", "New player (p3)"])
+        self.assertEqual(room.press("back", 1e9), "start")  # Escape
+
+    def test_the_menu_asks_before_it_closes_a_game(self):
+        room = self.menu()
+        room.set_screens(1)
+        self.assertIsNone(room.click("start"))
+        self.assertIn("Bo", room.page.dialog()["title"])
+        self.assertIsNone(room.page.press("ok"))  # "Cancel" is chosen first
+        self.assertIsNone(room.page)
+        room.click("start")
+        room.page.press("right")
+        self.assertEqual(room.page.press("ok"), "start")
+        self.assertIsNone(room.click("exit"))
+        self.assertEqual(room.page.press("button 1"), "exit")
+        room.click("exit")
+        room.page.press("escape")
+        self.assertIsNone(room.page)
+
+    def test_the_menu_changes_players(self):
+        room = self.menu()
+        room.click("player 0")
+        rows = {row["text"]: row["detail"] for row in room.page.dialog()["rows"]}
+        self.assertEqual(rows, {"Bo": "Now on screen 2. The two swap places",
+                                "Cy": "Starts their own Steam here",
+                                "New player (p3)": "Starts a new Steam here, and has to log in",
+                                "Remove this screen": "Closes the Steam and games of Ann"})
+        self.assertEqual(room.page.dialog()["buttons"], ["Cancel"])
+        room.page.press("row 0")  # their controllers go with them
+        self.assertEqual(room.choices.playing, ["p2", "p1"])
+        self.assertEqual((room.on(0), room.on(1), room.closing), ([2], [1], []))
+        self.assertEqual(room.state()["pending"], "")
+        room.click("player 1")
+        room.page.press("down")
+        room.page.press("down")
+        self.assertEqual([row["focused"] for row in room.page.dialog()["rows"]],
+                         [False, False, True, False])
+        room.page.press("up")
+        room.page.press("up")
+        room.page.press("down")
+        room.page.press("ok")
+        self.assertEqual((room.choices.playing, room.closing), (["p2", "p3"], ["p1"]))
+        self.assertEqual(room.state()["pending"], "When you resume: Ann closes, "
+                         "New player (p3) starts and has to log in to Steam.")
+        room.click("player 1")
+        self.assertIn(("Ann", "Still running, and continues here"), [(row["text"], row["detail"])
+                                           for row in room.page.dialog()["rows"]])
+        room.page.press("back")
+        room.take_away(0)
+        self.assertEqual(room.choices.playing, ["p3"])
+        self.assertEqual((room.on(None), room.on(0)), ([2], [1]))
+        self.assertEqual(sorted(room.choices.players), sorted(lobby.PLAYERS))
+        room.choose_player(0)  # the last screen stays
+        self.assertNotIn("Remove this screen", [row[0] for row in room.page.rows])
+
+    def test_who_quit_before_the_menu(self):
+        room = lobby.Lobby(lobby.Choices(3))
+        for number in (1, 2, 3):
+            room.joined(number, XBOX, 0)
+        room.open(["p1", "p3"], None)
+        self.assertEqual(room.choices.playing, ["p1", "p3"])
+        self.assertEqual((room.on(0), room.on(1), room.on(None)), ([1], [3], [2]))
+        room.gone("p1")
+        room.gone("p3")
+        self.assertEqual((room.choices.screens, room.running), (1, set()))
+
     def test_new_players(self):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(paths, "PLAYER_DATA", Path(folder)):
@@ -439,6 +523,43 @@ class RunTests(unittest.TestCase):
             self.assertEqual(finish(), "start")
         self.assertTrue(self.window.states[-1]["starting"])
         self.assertEqual(self.room.choices.grid, (1, 2))
+
+    def test_the_menu(self):
+        """Someone comes in while the others play, and one who isn't on a screen gets out."""
+        self.room.joined(1, DUALSENSE, 0)
+        self.room.joined(2, XBOX, 0)
+        self.join(1, DUALSENSE)
+        self.join(2, XBOX)
+        self.room.open(["p1", "p2"], None)
+        steps = []
+        nothing = lobby.Nothing()
+        with mock.patch.object(lobby, "CALM_SECONDS", 0), \
+                mock.patch.object(lobby, "RELEASE_SECONDS", 0):
+            self.room.calm_until = 0
+            result = []
+            thread = threading.Thread(target=lambda: result.append(lobby.run(
+                self.broker, self.window, self.room, nothing, nothing, lambda text: None,
+                lambda: steps.append(1))), daemon=True)
+            thread.start()
+            self.expect("listen", on=True)
+            self.join(3, XBOX)
+            self.join(4, XBOX)
+            self.wait(lambda state: len(state["waiting"]) == 2)
+            os.write(self.window.writer, b"more\n")
+            self.wait(lambda state: len(state["waiting"]) == 1)
+            os.write(self.window.writer, b"exit\n")
+            self.wait(lambda state: state["dialog"])
+            self.press(1, B)
+            self.wait(lambda state: not state["dialog"])
+            self.press(1, A)
+            self.expect("listen", on=False)
+            for number in (1, 2, 3):
+                self.expect("assign", pad=number, player=f"p{number}")
+            self.expect("release", pad=4)
+            thread.join(5)
+        self.assertEqual(result, ["start"])
+        self.assertTrue(steps)
+        self.assertEqual(list(self.room.pads), [1, 2, 3])
 
     def test_the_window_breaks(self):
         """Without it, everyone has to be able to join again."""
