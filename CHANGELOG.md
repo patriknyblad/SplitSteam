@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.7.1
+
 - If a screen gets another size or shape while you play, Steam and many games change their resolution with it, so the picture is sharp and fills the screen
 
 ## 0.7.0
