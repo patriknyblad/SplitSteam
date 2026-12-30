@@ -262,11 +262,34 @@ exit 3
                 table.watch()
                 first, last = window.show.call_args_list[0][0][0], window.show.call_args[0][0]
                 self.assertTrue(first["backdrop"])
-                self.assertEqual(first["texts"], ["Steam is starting…"] * count)
+                self.assertEqual({title for title, _ in first["texts"]}, {"Starting Steam…"})
                 self.assertEqual(first["places"], tiling.arrange(grid, count, larger=False).places)
-                self.assertEqual(last["texts"], [""] * count)
+                self.assertEqual(last["texts"][0][0], "New player (p1) has closed Steam")
                 tiler.reveal.assert_called_once_with()
                 window.close.assert_not_called()
+
+    def test_what_an_empty_screen_says(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(paths, "PLAYER_DATA", Path(folder)):
+            table = self.table({"p1": None, "p2": None}, None, room=mock.Mock(),
+                               way_out=mock.Mock())
+            table.names = {"p1": "Ann"}
+            self.assertEqual(table.what_happens("p1"), ("Starting Steam…", ""))
+            self.assertIn("first time", table.what_happens("p2")[1])
+            home = Path(folder) / "p1/home"
+            home.mkdir(parents=True)
+            (home / session.CLOSING_NOTE).touch()
+            self.assertEqual(table.what_happens("p1")[0], "Closing Steam…")
+            (home / session.RESTART_NOTE).touch()
+            self.assertEqual(table.what_happens("p1")[0], "Restarting Steam…")
+            table.codes = {"p1": 0, "p2": 1}
+            title, text = table.what_happens("p1")
+            self.assertEqual(title, "Ann has closed Steam")
+            self.assertIn("exits when all", text)
+            self.assertIn("three times", text)
+            self.assertIn("unexpectedly", table.what_happens("p2")[0])
+            table.room = None  # then there is no menu
+            self.assertNotIn("three times", table.what_happens("p1")[1])
 
     def menu(self, change, action="start"):
         """Open the menu while p1 and p2 play. Returns the table, and what started."""

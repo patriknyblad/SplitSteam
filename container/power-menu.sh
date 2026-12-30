@@ -5,6 +5,7 @@
 # has no such service, and must never reach the real one. So we listen for that
 # request on the player's private bus, and quit Steam instead. For a restart we leave a
 # note, and lib/splitsteam/session.py starts a new container when this one has ended.
+# Another note says that it closes, for the text on the empty screen.
 set -euo pipefail
 
 patience=${SPLITSTEAM_QUIT_SECONDS:-30}
@@ -14,6 +15,8 @@ while IFS= read -r line; do
     echo "splitsteam: the player chose ${BASH_REMATCH[1]}, so Steam quits"
     if [[ ${BASH_REMATCH[1]} == Reboot ]]; then
         touch "$HOME/.splitsteam-restart" || true
+    else
+        touch "$HOME/.splitsteam-closing" || true
     fi
     steam -shutdown || true
     # Gamescope and the container end with Steam, and we end with them.

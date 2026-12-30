@@ -270,7 +270,7 @@ pipes for controllers. Not with a real controller, Steam or Gamescope.
 | 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | |
 | 120 | Move the stick and press buttons on both controllers | Only the join screen reacts | |
 | 121 | Choose Resume. If Steam's menu is open, close it with B | Both play on where they were, and both controllers work in the game. Write down the game if one doesn't | |
-| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Steam is starting…", and then shows Steam | |
+| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Starting Steam…", and then shows Steam | |
 | 123 | In the menu, choose a screen, and swap it with another player. Resume | The games change places, and each controller stays with its player | |
 | 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | |
 | 125 | In the menu, choose a screen and "Remove this screen". Resume | It asks first. Then only that screen closes, and the others get larger | |
@@ -278,3 +278,16 @@ pipes for controllers. Not with a real controller, Steam or Gamescope.
 | 127 | In the menu, choose "End for everyone" | It asks first. Then all screens close, and Steam on the PC can use the controllers again | |
 | 128 | Open the menu, and then press Guide five times and hold it | Everything closes | |
 | 129 | 119 to 122 in Game Mode | The same | |
+
+## Texts on empty screens
+
+Tested here with a real KWin and stand-ins for Gamescope. Its source says that it takes its window
+away while Steam shows nothing, but that wasn't tried.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 130 | Start a session with two players | "Starting Steam…" on each screen, until its Steam appears. Write down how long a screen is black without a text | |
+| 131 | The same with a new player | It also says that the first time takes a few minutes. The text comes back whenever Steam restarts itself | |
+| 132 | Choose "Restart" in one player's Steam menu | "Restarting Steam…", then "Starting Steam…", then Steam | |
+| 133 | Choose "Shut down" in one player's Steam menu | "Closing Steam…", then "… has closed Steam", and how to play again | |
+| 134 | Do that with the controller of the empty screen, add a screen with +, and Resume | That player's Steam starts again | |

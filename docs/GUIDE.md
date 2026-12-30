@@ -29,7 +29,8 @@ They all share your main screen. If you switch to another window, the players' w
 behind it until you click one of them.
 
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never
-the PC. The other screens stay as they are. When all have shut down, SplitSteam exits.
+the PC. The other screens stay as they are. When all have shut down, SplitSteam exits. Until then,
+the empty screen says who has closed Steam, and how to play again.
 
 "Restart" in the same menu starts only your screen again, while the others keep playing. It
 also gives you what was installed on the PC in the meantime.

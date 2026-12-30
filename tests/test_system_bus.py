@@ -75,11 +75,13 @@ class SystemBusTests(unittest.TestCase):
         self.send("PowerOff", "boolean:true")
         self.wait_for("steam -shutdown", "pkill -TERM -x gamescope(-wl)?")
         self.assertFalse(self.note.exists())
+        self.assertTrue((self.top / session.CLOSING_NOTE).exists())
 
     def test_restart(self):
         self.send("Reboot", "boolean:true")
         self.wait_for("steam -shutdown", "pkill -TERM -x gamescope(-wl)?")
         self.assertTrue(self.note.exists())
+        self.assertFalse((self.top / session.CLOSING_NOTE).exists())
 
     def test_everything_else_is_ignored(self):
         self.assertIn("ServiceUnknown", self.send("CanPowerOff").stderr)

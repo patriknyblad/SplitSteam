@@ -19,6 +19,7 @@ NETWORK = "splitsteam"
 REVEAL_SECONDS = 2  # from a player's process to a picture
 JOIN_SECONDS = 10  # only without the join screen
 RESTART_NOTE = ".splitsteam-restart"  # in the home folder, from container/power-menu.sh
+CLOSING_NOTE = ".splitsteam-closing"
 STOP_SECONDS = 15  # Steam needs a moment to save its state
 NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
 HOST_STEAM_VARIABLES = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")
@@ -295,7 +296,8 @@ def start_player(player, image, sizes, extra):
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], runtime)
     folder = paths.PLAYER_DATA / player
     prepare_player(folder)
-    (folder / "home" / RESTART_NOTE).unlink(missing_ok=True)
+    for note in (RESTART_NOTE, CLOSING_NOTE):
+        (folder / "home" / note).unlink(missing_ok=True)
     args = podman_args(player, image, sizes, paths.PLAYER_DATA, wayland, runtime,
                        ntsync=Path("/dev/ntsync").exists(), extra=extra)
     log = paths.STATE / f"{player}.log"
@@ -355,6 +357,7 @@ class Table:
         self.opened = False  # the menu
         self.revealed = not window
         self.close_at = None
+        self.names = lobby.steam_names()
 
     @property
     def active(self):
@@ -383,13 +386,30 @@ class Table:
 
     # --- The join screen, behind and in front of the players
 
+    def what_happens(self, player):
+        """What an empty screen says: a title, and what to do."""
+        home = paths.PLAYER_DATA / player / "home"
+        if player not in self.codes:
+            if (home / RESTART_NOTE).exists():
+                return "Restarting Steam…", ""
+            if (home / CLOSING_NOTE).exists():
+                return "Closing Steam…", ""
+            return "Starting Steam…", ("" if player in self.names else
+                                       "The first time takes a few minutes. Then you can log in.")
+        name = lobby.Lobby(names=self.names).player_name(player)
+        title = (f"The Steam of {name} stopped unexpectedly" if self.codes[player]
+                 else f"{name} has closed Steam")
+        text = "SplitSteam exits when all players have closed Steam."
+        if self.room and self.way_out:
+            text += ("\nTo play again or change screens, press Guide or PS three times quickly, "
+                     "and hold the last press.")
+        return title, text
+
     def backdrop(self):
-        """Behind the players, for the screens where nothing is yet or any more."""
+        """Behind the players. Gamescope has no window while Steam shows nothing."""
         if self.window and self.revealed and not self.opened:
-            self.window.show({
-                "backdrop": True, "places": self.tiles.places,
-                "texts": ["Steam is starting…" if player in self.active else ""
-                          for player in self.players]})
+            self.window.show({"backdrop": True, "places": self.tiles.places,
+                              "texts": [self.what_happens(player) for player in self.players]})
 
     def reveal(self):
         """At first, the join screen stays until all players have a window to show."""
@@ -422,7 +442,7 @@ class Table:
         before = copy.deepcopy((vars(self.choices), {number: pad.screen
                                                      for number, pad in room.pads.items()}))
         self.say("⏸️  The menu is open")
-        room.names = lobby.steam_names()  # someone may have logged in
+        self.names = room.names = lobby.steam_names()  # someone may have logged in
         room.open(self.active, lobby.memory_available())
         self.opened = True
         try:
@@ -514,9 +534,10 @@ class Table:
                     continue
             self.codes[player] = process.returncode
             self.say(f"   {player} has quit")
+            self.names = lobby.steam_names()  # they may be new
             if self.opened:
                 self.room.gone(player)
-            self.backdrop()
+        self.backdrop()
 
     def watch(self):
         """Return when all players have quit. Return the exit codes."""
