@@ -37,8 +37,9 @@ also gives you what was installed on the PC in the meantime.
 
 ### The menu while you play
 
-On any controller, press the Guide, PS or Home button three times within four seconds, and hold
-it the last time for a second. The join screen appears over the games. Then:
+On any controller, press the Guide, PS or Home button three times quickly, and hold it the last
+time for a second. If there is more than a second between two presses, the count starts again. The
+join screen appears over the games. Then:
 
 - A new controller joins with any button, also one that nobody used before.
 - L1 and R1 take your controller to another screen. B removes only your controller: your game
@@ -61,9 +62,9 @@ Storage and updates can only be changed before you start.
 ### If something is stuck
 
 If something is stuck, any controller can close everything: press the Guide, PS or Home button
-five times within four seconds, and hold it the last time for two seconds. All games close
-without saving, which takes up to half a minute. Games and emulators don't use this, and other
-buttons in between start the count again. A controller without such a button can't do it.
+five times quickly, and hold it the last time for two seconds. All games close without saving,
+which takes up to half a minute. Games and emulators don't use this. Other buttons in between, or
+more than a second between two presses, start the count again. A controller without such a button can't do it.
 
 ## Commands
 

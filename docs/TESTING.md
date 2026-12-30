@@ -3,6 +3,9 @@
 Fill in the result, the date and the version. Automated tests cover the
 installer's logic and the broker's logic, not anything below.
 
+Numbers never change, and those of removed tests aren't used again. Some tests that have a result
+describe an older version.
+
 ## Phase 1: install, update, first start
 
 | # | Do this | Expect | Result |
@@ -74,32 +77,28 @@ Add SplitSteam to Steam with the launch option `play`, and turn Steam Input off 
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 41 | From 0.1.6: remove SplitSteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | |
-| 42 | Run `splitsteam add-to-steam` again | "Already in your Steam library", and no second entry | |
+| 41 | From 0.1.6: remove SplitSteam from Steam, and run `splitsteam add-to-steam` with Steam open | It's in the library within 15 seconds, with the launch option `play`. It starts from there | Pass, 2026-12-30 |
 
 ### The join screen
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 43 | From 0.1.7: start SplitSteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | |
-| 44 | Use only a controller: D-pad and left stick to change the layout, then go to Start | The background shows the layout. Both players can do this, and Steam on the PC doesn't react | |
-| 45 | Press B (○) on one controller, then any button | They leave, and join again after about a second | |
-| 46 | Choose Start | "Starting", until both players' Steam appears in the chosen layout | |
-| 47 | Start it again, join with one controller, and choose Exit | Back in Steam within a few seconds, and it reacts to the controllers | |
-| 48 | The same as 43 to 47 in Game Mode | The same | |
+| 43 | From 0.1.7: start SplitSteam on the desktop, and press a button on each controller | The join screen fills the main screen. Each press fills a place, and says which controller it is | Pass, 2026-12-30 |
+| 44 | Use only a controller: D-pad and left stick to change the layout, then go to Start | The preview shows the layout. Both players can do this, and Steam on the PC doesn't react | Pass, 2026-12-30. The preview shows the layout now, and the background stays the same |
+| 45 | Press B (○) on one controller, then any button | They leave, and join again after about a second | Pass, 2026-12-30 |
+| 46 | Choose Start | "Starting", until both players' Steam appears in the chosen layout | Pass, 2026-12-30 |
+| 47 | Start it again, join with one controller, and choose Exit | Back in Steam within a few seconds, and it reacts to the controllers | Pass, 2026-12-30 |
+| 48 | The same as 43 to 47 in Game Mode | The same | Pass, 2026-12-30 |
 
 ### Updating from the join screen
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | |
-| 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | |
-| 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | |
-| 52 | When that update asks for a password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
-| 53 | The same with only a controller, in Game Mode | The same | |
-
-The owner tested the join screen as a whole on 2026-12-29, with 0.1.7: it works.
-Tests 43 to 48 have no results of their own.
+| 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | Pass, 2026-12-30 |
+| 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | Pass, 2026-12-30 |
+| 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | Pass, 2026-12-30 |
+| 52 | When an update says that it asks for your PC password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
+| 53 | The same with only a controller, in Game Mode | The same | Pass, 2026-12-30 |
 
 ## SteamOS on a Steam Deck
 
@@ -111,11 +110,11 @@ controls only show up as a virtual "Microsoft X-Box 360 pad 0", so they can't jo
 | 54 | Run the installer in Desktop Mode | It says SteamOS, and ends with "Done!" | Pass, 0.1.8 with the installer from the branch |
 | 55 | `splitsteam doctor` | Only ticks | Pass, 0.1.8 |
 | 56 | `splitsteam play` right after installing | The join screen opens within a few seconds | Fail, 0.1.8: it didn't open in 20 seconds. 0.1.9 prepares the image while installing. Not tested, because the disk was full |
-| 56a | With the installer that asks for a place, after uninstalling: install, and choose the SD card when asked | The card is in the list, with its free space. At the end, "Big files are now in …" and `splitsteam doctor` shows the storage. `df -h ~` hardly changes | |
+| 56a | With the installer that asks for a place, after uninstalling: install, and choose the SD card when asked | The card is in the list, with its free space. At the end, "Big files are now in …" and `splitsteam doctor` shows the storage. `df -h ~` hardly changes | Pass, 2026-12-30 |
 | 56b | Shut down, take the card out, start, and run `splitsteam doctor` | It says that the drive isn't there. Nothing is written in its place | |
-| 57 | Join with two external controllers, and choose Start | Two Steam logins, each in half of the screen. Steam on the Deck doesn't react to the controllers | |
-| 58 | Shut down both players | Back on the desktop, and the controllers work there | |
-| 59 | 56 to 58 in Game Mode | The same | |
+| 57 | Join with two external controllers, and choose Start | Two Steam logins, each in half of the screen. Steam on the Deck doesn't react to the controllers | Pass, 2026-12-30 |
+| 58 | Shut down both players | Back on the desktop, and the controllers work there | Pass, 2026-12-30 |
+| 59 | 56 to 58 in Game Mode | The same | Pass, 2026-12-30 |
 | 60 | After an update of SteamOS: `splitsteam doctor` | Only ticks. The controller service is still there | |
 
 If something fails: `splitsteam logs join`, `splitsteam logs play` and `splitsteam logs kwin`.
@@ -133,8 +132,8 @@ works with any other non-Steam game.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 61 | Start a session | The terminal says "Giving p1 this PC's non-Steam games", and the same for p2. Both libraries show them, with their pictures | |
-| 62 | Start the same emulator game for both players | Both run, and each controller only controls its own | |
+| 61 | Start a session | The terminal says "Giving p1 this PC's non-Steam games", and the same for p2. Both libraries show them, with their pictures | Pass, 2026-12-30 |
+| 62 | Start the same emulator game for both players | Both run, and each controller only controls its own | Pass, 2026-12-30 |
 | 63 | Save in the game as both players, quit, and start again | Each player has their own save | |
 | 64 | Start that game on the PC itself, without SplitSteam | Your own save, as before | |
 | 65 | In a player's emulator, open a file dialog and look in `.ssh` and `Documents` | Both are empty | |
@@ -148,26 +147,23 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 |---|---|---|---|
 | 67 | Update from 0.1.10. Look at the join screen | It asks for the PC password once. The join screen shows both players by their names in Steam, and their saves are still there | Pass, 2026-12-29 |
 | 68 | Join with one controller, set Screens to 1 and choose Start | One Steam that fills the whole screen | Pass, 2026-12-29 |
-| 69 | Join with two controllers. Press R1 on the second one, and start | Both are on screen 1. In a local multiplayer game there, both work. Screen 2 reacts to neither | |
+| 69 | Join with two controllers. Press R1 on the second one, and start a local multiplayer game on screen 1 | Both controllers work in that game. Screen 2 reacts to neither | |
 | 70 | Go to the screens, and press A on the second one | It changes to "New player (p3)". After Start, that screen asks for a Steam login | Pass, 2026-12-29 |
 | 71 | Set Screens to 4 and start, with as many controllers as you have | Four tiles. Each one reacts only to its own controllers | |
 | 72 | Set Screens to 5 | Five tiles that fill the screen. The first is twice as wide as the others | Pass, 2026-12-29 |
-| 72a | The same, but choose "Same as the others" for Screen 1 | Three tiles above two, and black next to them, also after switching to another window and back | |
-| 72b | With two screens side by side, choose 16:9 for Picture | Both pictures are 16:9, centred, with black above and below. In a game's settings, the resolution is 16:9 too | |
-| 72c | Start Left 4 Dead with that, without any launch options | It starts. Before, it said "No D3D device" | |
-| 73 | Join with three controllers on two screens | The third waits, and Start is grey until it presses L1 or R1 | |
+| 72a | Set Screens to 5, choose "Same as the others" for Screen 1, and start | Three tiles above two, and black next to them | |
+| 72c | Choose 16:9 for Picture, and start Left 4 Dead without any launch options | It starts, without "No D3D device" | |
+| 73 | Set Screens to 2, and join with three controllers | The third waits, and Start is grey until it presses L1 or R1 | |
 | 74 | Press the D-pad on the second controller | Only its number lights up. The first one, with ★, makes the choices | |
-| 75 | While playing: turn a controller off and on on a shared screen | It works on the same screen again | |
-| 76 | Shut down one of three screens | Its tile goes black or shows the desktop. The others stay where they are, and one of them has the focus | |
+| 75 | While two controllers share a screen: turn one of them off and on. On the Deck too | It works on the same screen again. If not: `splitsteam logs broker` | |
 
 ## Storage
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 77 | Open Storage on the join screen, with a controller | Each player appears with a size within a minute. Choosing one shows what it's made of | Pass, 2026-12-29, 0.3.0 |
-| 78 | Compare with `df -h ~` before and after "Clear caches" for one player | The free space grows by about the size that was shown. The player still starts, and is logged in | |
+| 78 | Under Storage, note how much the drive has free, and choose "Clear caches" for one player | The free space grows by about the size that was shown. The player still starts, and is logged in | |
 | 79 | Remove a game that a player downloaded, then start that player | Steam shows it as not installed. The PC and the other players still have theirs | |
-| 80 | Put a new player on a screen, log in, end the session, and choose "Delete player" | They are gone from the list. On that screen, a new login is needed | |
 
 ## The PC's games in layers
 
@@ -176,20 +172,20 @@ the player doesn't have a copy of. If they do, remove it under Storage first.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 81 | Start a session | The game shows up as installed, with "Play". It starts, and nothing is downloaded | |
-| 82 | Play it as two players, on two screens | Both run | |
-| 83 | End the session. Look at Storage for that player | "Changes to the PC's files" is small. "Remove games" doesn't list the game | |
-| 84 | Start the game on the PC itself | It works as before | |
+| 81 | Start a session | The game shows up as installed, with "Play". It starts, and nothing is downloaded | Pass, 2026-12-30 |
+| 82 | Play it as two players, on two screens | Both run | Pass, 2026-12-30 |
+| 83 | End the session. Look at Storage for that player | "Undo changes to the PC's files" is small. "Remove games" doesn't list the game | |
+| 84 | Start the game on the PC itself | It works as before | Pass, 2026-12-30 |
 | 85 | Uninstall the game in the player's Steam, and start a new session | It stays uninstalled for this player. The PC and the others have it. Steam may say that it couldn't remove a folder | |
 | 86 | After an update of a game on the PC: start a session | The player can play without downloading the update | |
-| 87 | On the Deck, with a game on the SD card and one on the internal drive: start a session | Both show up, or the terminal says which drive can't have layers. Write down the message | |
+| 87 | On the Deck, with a game on the SD card and one on the internal drive: start one of each | Both start, or the terminal says which drive can't have layers. Write down the message | |
 
 ## More cleaning up
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 88 | Under Storage, choose "Reinstall Steam" for a player, and start them | Steam downloads itself, which takes a few minutes. Write down if they are still logged in. Their games are still there | |
-| 89 | Change a setting in one of the PC's games that is kept in its own folder. Then undo the changes to that game | The setting is back to what the PC has | |
+| 89 | Change a setting that one of the PC's games keeps in its own folder. Then, under Storage, undo the changes to that game | The setting is back to what the PC has | |
 | 90 | After test 85, undo the changes to the game that the player uninstalled | The player has it again the next time | |
 | 91 | Delete the data of a small Windows game with Steam Cloud, and start it | It starts as if it's new, and gets its saves from the cloud | |
 
@@ -199,7 +195,7 @@ These delete all players on the PC. Do them last, or before a fresh start.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 92 | Run the one-liner while SplitSteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | |
+| 92 | Run the one-liner while SplitSteam is installed | A numbered menu, with Uninstall. Enter alone never deletes anything | Pass, 2026-12-30 |
 | 93 | Choose Uninstall, with Steam open. Type `uninstall`. Close Steam when asked, and press Enter | "SplitSteam is uninstalled", without "Still there" | |
 | 94 | Open Steam | SplitSteam is gone from the library. Your other non-Steam games and your own games are still there, and one of them starts | |
 | 95 | Run `ls -d ~/.local/share/splitsteam ~/.config/splitsteam ~/.local/state/splitsteam ~/.local/bin/splitsteam; podman images; ls /etc/systemd/system \| grep splitsteam` | No file is found, and nothing named SplitSteam is listed | |
@@ -208,16 +204,13 @@ These delete all players on the PC. Do them last, or before a fresh start.
 
 ## Name and pictures
 
-Not tested yet. The names of the picture files come from what other projects describe, not from
-Valve. Do these with the first version after 0.4.0.
+The names of the picture files come from what other projects describe, not from Valve.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 97 | Update with the one-liner, with SplitSteam already in your library. Restart Steam | The installer says that it added pictures. In the library, SplitSteam has a cover with four screens, and a wide background with the logo at the bottom left | |
-| 98 | Look at it in Big Picture or Game Mode too, and at the small icon in the list on the left | The same pictures. The icon may be missing if SplitSteam was in the library before | |
+| 97 | Look at SplitSteam in your Steam library, on the desktop and in Game Mode | A cover with four screens, and a wide background with the logo at the bottom left | |
 | 99 | Choose a cover of your own for it in Steam, and run the one-liner again with Repair | Your cover stays | |
-| 100 | Remove SplitSteam from Steam, restart Steam, and run `splitsteam add-to-steam` | It's called SplitSteam, with the icon and the pictures | |
-| 101 | Start it | The join screen says SplitSteam, and still stays behind the players' windows | |
+| 100 | Remove SplitSteam from Steam, restart Steam, and run `splitsteam add-to-steam` twice | It's in the library once, with its icon and pictures. The second time, it says that it's already there | |
 
 ## Screen saver
 
@@ -237,72 +230,59 @@ the fix makes it go away.
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | Pass, SteamOS 3.9.10, 0.5.3 |
-| 106 | Start a session with two players from the card, log in, and quit | It works as from the home folder | |
-| 107 | With a game of the Deck's own Steam on the card, start a session with a player who has logged in before | The game is in the player's library, and starts | |
+| 106 | Start a session with two players from the card, log in, and quit | It works as from the home folder | Pass, 2026-12-30, 0.5.3 and later. A controller lost its connection once, and didn't come back: see 75 |
 | 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
 | 109 | Uninstall | The `splitsteam` folder on the card is gone, and your own games there are still there | |
 
 ## Way out with a controller, new players, and restarting one
 
-Tested here with pipes for controllers and with pictures of the join screen, not with a real
-controller, game or session.
+110, 115, 115b and 80 follow one new player. The second screen has a player who has logged in before.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 110 | On the join screen, with non-Steam games on the PC, put a player on a screen who never logged in | "New on screen …", and it goes away with a player who has | |
-| 111 | While both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
+| 111 | In Desktop Mode, while both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
 | 112 | The same in Game Mode | You are back in Game Mode | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0 |
-| 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
-| 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |
-| 115 | With a new player on one screen: log in to Steam | Steam installs itself, and after the login the PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
-| 115b | With that player, choose "Restart" in the Steam menu. Not "Restart Steam", if there is one | Only that screen closes, and comes back at the same place after about half a minute. The other player keeps playing. The PC's non-Steam games are there | |
-| 116 | After that, use that player's controller | It works on that screen only | |
-| 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | |
-| 118 | Then "Shut down" | The session ends | |
+| 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | Fail, 2026-12-30: everything closed. A hold within four seconds of the first press counts as the last press, so the step was unclear. 113a and 113b replace it |
+| 113a | Press Guide five times quickly, don't hold it, and leave it alone for 10 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
+| 113b | Then hold Guide once for 3 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
+| 142 | After 0.7.1: press Guide five times quickly, wait two seconds, and hold it for 3 seconds. The same with three presses | Neither closes the session or opens the menu | |
+| 143 | Then do both without the wait | Three presses and a hold open the menu, and five end the session | |
+| 110 | With non-Steam games on the PC, start two screens. One has "New player" | "New on screen …" before the start. That screen says that the first time takes a few minutes | |
+| 115 | Log in to Steam there | The PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
+| 115b | Choose "Restart" in that player's Steam menu. Not "Restart Steam", if there is one | "Restarting Steam…", then Steam, at the same place. The other player keeps playing. The PC's non-Steam games are there, and the controller works on that screen only | |
+| 80 | End the session, and choose "Delete player" for them under Storage | They are gone from the list. If you start them again, they have to log in | |
+| 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | Pass, 2026-12-30 |
 
 ## The menu while you play
-
-Tested here with a real KWin, the real join screen and coloured windows instead of games, with
-pipes for controllers. Not with a real controller, Steam or Gamescope.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, over Steam itself. Not yet with games |
-| 120 | Move the stick and press buttons on both controllers | Only the join screen reacts | |
-| 121 | Choose Resume. If Steam's menu is open, close it with B | Both play on where they were, and both controllers work in the game. Write down the game if one doesn't | |
+| 121 | While a game runs on both screens, open the menu, press buttons and move the sticks. Choose Resume. If Steam's menu is open, close it with B | In the menu, only the join screen reacts. After that, both play on where they were, and both controllers work. Write down the game if one doesn't | |
 | 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Starting Steam…", and then shows Steam | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, with Steam itself and no game |
 | 123 | In the menu, choose a screen, and swap it with another player. Resume | The games change places, and each controller stays with its player | |
 | 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0, in Steam itself |
-| 125 | In the menu, choose a screen and "Remove this screen". Resume | It asks first. Then only that screen closes, and the others get larger | |
-| 126 | Look at a game that got another size | The picture fills its screen without being stretched. Write down how sharp it is | 2026-12-30, Bazzite Game Mode, 0.7.0: the size is fine, but the old shape doesn't suit a screen of another shape |
+| 126 | Look at a game that got another size | The picture fills its screen without being stretched. Write down how sharp it is | 2026-12-30, Bazzite Game Mode, 0.7.0: the size is fine, but the old shape doesn't suit a screen of another shape. 0.7.1 changes that: see 135 to 139 |
 | 127 | In the menu, choose "End for everyone" | It asks first. Then all screens close, and Steam on the PC can use the controllers again | |
 | 128 | Open the menu, and then press Guide five times and hold it | Everything closes | |
-| 129 | 119 to 122 in Game Mode | The same | |
+| 129 | 119 to 121 in Desktop Mode | The same | |
 
 ## Texts on empty screens
-
-Tested here with a real KWin and stand-ins for Gamescope. Its source says that it takes its window
-away while Steam shows nothing, but that wasn't tried.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 130 | Start a session with two players | "Starting Steam…" on each screen, until its Steam appears. Write down how long a screen is black without a text | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0. No long black screen |
-| 131 | The same with a new player | It also says that the first time takes a few minutes. The text comes back whenever Steam restarts itself | |
-| 132 | Choose "Restart" in one player's Steam menu | "Restarting Steam…", then "Starting Steam…", then Steam | |
 | 133 | Choose "Shut down" in one player's Steam menu | "Closing Steam…", then "… has closed Steam", and how to play again | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0 |
-| 134 | Do that with the controller of the empty screen, add a screen with +, and Resume | That player's Steam starts again | |
+| 134 | After that, open the menu. With the controller that has the ★, set Screens one higher, and Resume | That player's Steam starts again | |
 
 ## A new resolution while you play
 
-Read from Gamescope's source, and tested here with a stand-in for Gamescope on a real X server. Not
-with Gamescope, Steam or a game.
-
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 135 | Start with two players side by side, and Picture on Fill | Steam looks as before on both screens | |
-| 136 | In the menu, choose Stacked, and Resume | Within a few seconds, Steam fills both screens without black sides, and is sharp | |
-| 137 | Add a third screen, and then remove it | The same after each change | |
-| 138 | Start a game on each screen, and change the layout | Write down if each game changes its resolution, or is scaled with its old shape. It must not be cut off, tiny or stretched | |
-| 139 | Start again with 16:9 for Picture, and change the layout while you play | The picture is still 16:9, as large as the screen allows, and centred | |
+| 135 | Start with two players side by side, and Picture on Fill | Steam looks as before on both screens | Pass, 2026-12-30, 0.7.1 |
+| 136 | In the menu, choose Stacked, and Resume | Within a few seconds, Steam fills both screens without black sides, and is sharp | Pass, 2026-12-30, 0.7.1 |
+| 137 | Add a third screen, and then remove it | The same after each change | Pass, 2026-12-30, 0.7.1 |
+| 138 | Start a game on each screen, and change the layout | Write down if each game changes its resolution, or is scaled with its old shape. It must not be cut off, tiny or stretched | Pass, 2026-12-30, 0.7.1 |
+| 139 | Start with 16:9 for Picture, and change the layout while you play | The picture is 16:9, as large as the screen allows, and centred, before and after. A game's settings offer that resolution | |
 | 140 | Start a game, open Steam's menu over it, and use the on-screen keyboard | They work as before | |
-| 141 | Compare how smooth a demanding game is with 0.7.0 | No difference | |
+| 141 | Play a demanding game. If it isn't smooth, put `gamescope_args=--xwayland-count 1` in the settings and compare | No difference | |

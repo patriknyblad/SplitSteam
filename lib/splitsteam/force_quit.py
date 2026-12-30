@@ -1,10 +1,11 @@
 """What any controller can do at any time: open the menu, or end the session if it's stuck.
 
 Press Guide three times quickly for the menu, or five times to end, and hold it the last
-time. Guide, because games don't use it: L + R + Start + Select is a soft reset in many games and a hotkey in RetroArch, and
-L + R + A + Start leaves a match in Smash Bros. The hold, because an impatient player also
-presses Guide a few times, and five times ends the session for everyone. It has to be shorter than
-the 6 to 10 seconds that turn a controller off.
+time. Guide, because games don't use it: L + R + Start + Select is a soft reset in many games
+and a hotkey in RetroArch, and L + R + A + Start leaves a match in Smash Bros. The hold, because
+an impatient player also presses Guide a few times, and five times ends the session for everyone.
+It has to be shorter than the 6 to 10 seconds that turn a controller off. A pause starts the
+count again, so that a hold some time after those presses does nothing.
 
 This reads the controllers itself, so it doesn't matter what the containers do.
 """
@@ -19,7 +20,7 @@ from . import inputs
 GUIDE = 0x13c  # Guide, PS and Home are all BTN_MODE
 PRESSES = 5
 MENU_PRESSES = 3  # four is fine too
-WITHIN_SECONDS = 4  # from the first press to the last
+APART_SECONDS = 1  # at most, from one press to the next
 HOLD_SECONDS = 2
 MENU_HOLD_SECONDS = 1
 
@@ -34,8 +35,9 @@ class Pattern:
     def feed(self, now, code, value):
         """value: 1 down, 0 up, 2 repeated."""
         if code == GUIDE and value == 1:
-            self.presses = [each for each in [*self.presses, now]
-                            if now - each <= WITHIN_SECONDS]
+            if self.presses and now - self.presses[-1] > APART_SECONDS:
+                self.presses = []
+            self.presses.append(now)
             self.held = True
         elif code == GUIDE and value == 0:
             self.held = False
