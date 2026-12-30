@@ -184,6 +184,17 @@ class TilerTests(unittest.TestCase):
         self.assertEqual(self.calls[5:], ["unloadScript"])
         self.assertEqual(list((self.top / "splitsteam").iterdir()), [])
 
+    def test_a_player_who_restarts(self):
+        self.tree = {10: [(11, "gamescope")], 20: [(21, "gamescope")]}
+        self.tiler.update(self.both)
+        self.tiler.forget("p1")
+        self.assertEqual(self.tiler.have_windows(), 1)
+        self.tree = {20: [(21, "gamescope")], 30: [(31, "gamescope")]}
+        with mock.patch.object(tiling.Tiler, "_container_pid", lambda _, name: 30):
+            self.tiler.update(self.both)
+        self.assertEqual(self.config["players"], {"21": 1, "31": 0})
+        self.tiler.close()
+
     def test_failure_is_reported_once(self):
         self.tree = {10: [(11, "gamescope")]}
         self.kwin = mock.Mock(side_effect=Problem("no KWin"))

@@ -193,6 +193,12 @@ class Tiler:
         if windows.keys() - self.placed.keys():
             self._load(windows)
 
+    def forget(self, player):
+        """They get a new container, so look for its window."""
+        self.roots.pop(player, None)
+        index = self.players.index(player)
+        self.placed = {pid: tile for pid, tile in self.placed.items() if tile != index}
+
     def have_windows(self):
         """How many of the players have shown up."""
         return len(set(self.placed.values()))

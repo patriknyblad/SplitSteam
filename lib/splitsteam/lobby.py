@@ -14,7 +14,7 @@ import struct
 import subprocess
 import time
 
-from . import games, inputs, paths, tiling
+from . import games, inputs, paths, shortcuts, tiling
 from .client import BrokerGone
 from .paths import PLAYERS, Problem
 
@@ -135,7 +135,7 @@ class Controller:
 class Lobby:
     """What is on the screen. Knows nothing about files or windows."""
 
-    def __init__(self, choices=None, names=None, memory=None):
+    def __init__(self, choices=None, names=None, memory=None, programs=False):
         self.choices = choices or Choices()
         self.names = names or {}  # player -> the name in Steam
         self.pads = {}            # number -> Controller, in the order they joined
@@ -144,6 +144,8 @@ class Lobby:
         self.starting = False
         self.calm_until = 0
         self.memory = memory      # in bytes, before we start
+        self.programs = programs  # if the PC has non-Steam games for the players
+        self.new = new_players() if programs else set()
 
     @property
     def ready(self):
@@ -319,6 +321,8 @@ class Lobby:
             "shape": choices.shape, "ratio": tiling.SHAPES[choices.shape],
             "focus": self.focus, "ready": self.ready, "starting": self.starting,
             "tight": self.memory is not None and self.memory < choices.screens * MEMORY_PER_SCREEN,
+            "new": [index + 1 for index, player in enumerate(choices.playing)
+                    if player in self.new],
             "leader": self.leader,
             "confirm": "✕" if leader and sony(leader.name) else "A",
             "back": " / ".join(sorted(names)) or "B"}
@@ -534,6 +538,7 @@ def run(broker, window, lobby, updater, cleaner, say):
             cleaner.step()
             if cleaner.changed:
                 cleaner.changed, lobby.names = False, steam_names()
+                lobby.new = new_players() if lobby.programs else set()
             if gone and not updater.working and updater.restart is None:
                 updater.restart = updater.text  # it failed, and we need the new broker
             if updater.restart is not None:
@@ -576,6 +581,11 @@ def steam_names():
         if users and isinstance(users[0].get("personaname"), str):
             found[player] = users[0]["personaname"]
     return found
+
+
+def new_players():
+    """Those who never logged in to Steam. They can't have the PC's non-Steam games yet."""
+    return {player for player in PLAYERS if not shortcuts.accounts(paths.PLAYER_DATA / player)}
 
 
 def memory_available():

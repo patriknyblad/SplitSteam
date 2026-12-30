@@ -4,12 +4,18 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "lib"))
+
+from splitsteam import session  # noqa: E402
+
 TOOLS = ("dbus-daemon", "dbus-monitor", "dbus-send")
 
 
@@ -29,7 +35,8 @@ class SystemBusTests(unittest.TestCase):
         config = self.top / "bus.conf"
         text = (REPO / "container/system-bus.conf").read_text()
         config.write_text(text.replace("/run/dbus/system_bus_socket", str(self.bus)))
-        self.environ = {**os.environ, "PATH": f"{self.top}:{os.environ['PATH']}",
+        self.note = self.top / session.RESTART_NOTE
+        self.environ = {**os.environ, "HOME": str(self.top), "PATH": f"{self.top}:{os.environ['PATH']}",
                         "DBUS_SYSTEM_BUS_ADDRESS": f"unix:path={self.bus}",
                         "SPLITSTEAM_QUIT_SECONDS": "0.3"}
         # Its own process group, to stop whatever it leaves running.
@@ -67,10 +74,12 @@ class SystemBusTests(unittest.TestCase):
     def test_shut_down(self):
         self.send("PowerOff", "boolean:true")
         self.wait_for("steam -shutdown", "pkill -TERM -x gamescope(-wl)?")
+        self.assertFalse(self.note.exists())
 
     def test_restart(self):
         self.send("Reboot", "boolean:true")
         self.wait_for("steam -shutdown", "pkill -TERM -x gamescope(-wl)?")
+        self.assertTrue(self.note.exists())
 
     def test_everything_else_is_ignored(self):
         self.assertIn("ServiceUnknown", self.send("CanPowerOff").stderr)

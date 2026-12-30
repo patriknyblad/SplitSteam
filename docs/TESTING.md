@@ -232,12 +232,30 @@ Tested here with the real lock screen of KWin 6, but not with a whole desktop, a
 ## SD card, after the fix
 
 The Deck's error was repeated here with the same kind of folder and a similar `crun` (1.27), and
-the fix makes it go away. Not tried with a real Deck, or with the whole image on such a drive.
+the fix makes it go away.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | |
+| 105 | On the Deck, run the installer and choose the SD card | "Player image is ready", and "Big files are now in …" | Pass, SteamOS 3.9.10, 0.5.3 |
 | 106 | Start a session with two players from the card, log in, and quit | It works as from the home folder | |
 | 107 | With a game of the Deck's own Steam on the card, start a session with a player who has logged in before | The game is in the player's library, and starts | |
 | 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
 | 109 | Uninstall | The `splitsteam` folder on the card is gone, and your own games there are still there | |
+
+## Way out with a controller, new players, and restarting one
+
+Tested here with pipes for controllers and with pictures of the join screen, not with a real
+controller, game or session.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 110 | On the join screen, with non-Steam games on the PC, put a player on a screen who never logged in | "New on screen …", and it goes away with a player who has | |
+| 111 | While both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
+| 112 | The same in Game Mode | You are back in Game Mode | |
+| 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
+| 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |
+| 115 | With a new player on one screen: log in to Steam | Steam installs itself, and after the login the PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
+| 115b | With that player, choose "Restart" in the Steam menu. Not "Restart Steam", if there is one | Only that screen closes, and comes back at the same place after about half a minute. The other player keeps playing. The PC's non-Steam games are there | |
+| 116 | After that, use that player's controller | It works on that screen only | |
+| 117 | Choose "Restart" with only one player | The screen comes back, and the session goes on | |
+| 118 | Then "Shut down" | The session ends | |

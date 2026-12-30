@@ -1,9 +1,10 @@
 #!/bin/bash
-# Makes "Shut down" and "Restart" in Steam's menu close only this player.
+# Makes "Shut down" in Steam's menu close only this player, and "Restart" start them again.
 #
 # Steam asks the PC's power service, login1, to turn the PC off. The container
 # has no such service, and must never reach the real one. So we listen for that
-# request on the player's private bus, and quit Steam instead.
+# request on the player's private bus, and quit Steam instead. For a restart we leave a
+# note, and lib/splitsteam/session.py starts a new container when this one has ended.
 set -euo pipefail
 
 patience=${SPLITSTEAM_QUIT_SECONDS:-30}
@@ -11,6 +12,9 @@ patience=${SPLITSTEAM_QUIT_SECONDS:-30}
 while IFS= read -r line; do
     [[ $line =~ member=(PowerOff|Reboot)(WithFlags)?$ ]] || continue
     echo "splitsteam: the player chose ${BASH_REMATCH[1]}, so Steam quits"
+    if [[ ${BASH_REMATCH[1]} == Reboot ]]; then
+        touch "$HOME/.splitsteam-restart" || true
+    fi
     steam -shutdown || true
     # Gamescope and the container end with Steam, and we end with them.
     sleep "$patience"

@@ -282,6 +282,18 @@ class LobbyTests(unittest.TestCase):
         state = self.room.state()
         self.assertEqual((state["confirm"], state["back"]), ("A", "B / ○"))
 
+    def test_new_players(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(paths, "PLAYER_DATA", Path(folder)):
+            Path(folder, "p1/home", lobby.games.STEAM, "userdata/123").mkdir(parents=True)
+            Path(folder, "p2/home", lobby.games.STEAM, "userdata/0").mkdir(parents=True)
+            room = lobby.Lobby(lobby.Choices(3), programs=True)
+            self.assertEqual(room.state()["new"], [2, 3])
+            room.choices.next_player(0)
+            self.assertEqual(room.state()["new"], [1, 2, 3])
+            # Nothing to tell, if the PC has no such games or doesn't share them.
+            self.assertEqual(lobby.Lobby(lobby.Choices(3)).state()["new"], [])
+
     def test_memory(self):
         for memory, tight in ((None, False), (3 << 30, True), (5 << 30, False)):
             self.assertEqual(lobby.Lobby(memory=memory).state()["tight"], tight)

@@ -210,11 +210,14 @@ def copy_artwork(source, target, entries):
                 shutil.copyfile(picture, target / picture.name)
 
 
+def accounts(player_folder):
+    """Where Steam keeps a player's list, one folder per account. Empty before they log in."""
+    return [folder for folder in (player_folder / "home" / games.STEAM).glob("userdata/*")
+            if folder.name.isdigit() and folder.name != "0"]
+
+
 def share(entries, source, player_folder, say):
     """Give a player the shortcuts. Their Steam must not be running."""
-    steam = player_folder / "home" / games.STEAM
-    accounts = [folder for folder in steam.glob("userdata/*")
-                if folder.name.isdigit() and folder.name != "0"]
     record = player_folder / RECORD
     try:
         given = json.loads(record.read_text())
@@ -222,7 +225,7 @@ def share(entries, source, player_folder, say):
         given = {}
     ours = [for_player(entry) for entry in entries]
     added = 0
-    for account in accounts:
+    for account in accounts(player_folder):
         file = account / FILE
         try:
             theirs = read(file)

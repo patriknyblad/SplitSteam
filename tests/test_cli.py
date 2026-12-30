@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, lobby, paths, session, tiling  # noqa: E402
+from splitsteam import client, games, lobby, paths, session, tiling  # noqa: E402
 
 SIZES = {"WIDTH": 1280, "GAMESCOPE_ARGS": "-F fsr"}
 
@@ -158,6 +158,77 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(session.watch(broker, running, tiler, lambda text: None), {"p1": 0, "p2": 0})
         self.assertGreaterEqual(len(polls), 3)
 
+
+    def test_restarting_one_player(self):
+        """A stand-in for Podman: p1 is new, restarts once, and then shuts down.
+
+        The PC gets a game in between."""
+        with tempfile.TemporaryDirectory() as folder:
+            top = Path(folder)
+            calls, data = top / "calls", top / "players"
+            podman = top / "podman"
+            podman.write_text(f"""#!/bin/bash
+echo "$*" >> "{calls}"
+[[ $1 == run ]] || exit 0
+[[ $* == *splitsteam-p1* ]] || exec sleep 1.5
+home="{data}/p1/home"
+[[ ! -e $home/{session.RESTART_NOTE} ]] || echo "old note" >> "{calls}"
+[[ ! -e "{top}/ready" ]] || exit 0
+mv "{top}/new.acf" "{top}/{games.STEAM}/steamapps/appmanifest_500.acf"
+touch "{top}/ready"
+touch "$home/{session.RESTART_NOTE}"
+exit 3
+""")
+            podman.chmod(0o755)
+            steamapps = top / games.STEAM / "steamapps"
+            (steamapps / "common/Portal").mkdir(parents=True)
+            (steamapps / "appmanifest_400.acf").write_text(
+                '"AppState" { "appid" "400" "name" "Portal" "installdir" "Portal" '
+                '"StateFlags" "4" "buildid" "1" }')
+            (steamapps / "common/Later").mkdir()
+            (top / "new.acf").write_text((steamapps / "appmanifest_400.acf").read_text()
+                                         .replace("400", "500").replace("Portal", "Later"))
+            tiler = mock.Mock(tiles=tiling.arrange((2, 1), 2))
+            tiler.have_windows.return_value = 0
+            lent = []
+            with mock.patch.multiple(paths, PLAYER_DATA=data, STATE=top, HOME=top,
+                                     podman_command=lambda: [str(podman)]), \
+                    mock.patch.object(session.layers, "usable", lambda folders, store: folders), \
+                    mock.patch.object(session, "share_pc_programs",
+                                      lambda players, say: {each: [] for each in players}), \
+                    mock.patch.object(session.force_quit, "watch"), \
+                    mock.patch.object(tiling, "Tiler", return_value=tiler), \
+                    mock.patch.dict(os.environ, XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY="w"):
+                codes = session.run_players(
+                    mock.Mock(event=lambda timeout: time.sleep(0.01)), "image",
+                    {**paths.DEFAULTS, "share_games": "yes"}, lobby.Choices(2),
+                    tiling.FALLBACK, lent.append, None)
+            self.assertEqual(codes, {"p1": 0, "p2": 0})
+            tiler.forget.assert_called_once_with("p1")
+            done = calls.read_text().splitlines()
+            self.assertNotIn("old note", done)
+            first, second = [line for line in done if line.startswith("run")
+                             and "--name splitsteam-p1 " in line]
+            self.assertEqual(sum("--name splitsteam-p2 " in line for line in done), 1)
+            self.assertIn("common/Portal", first)  # new players have the games at once
+            self.assertNotIn("common/Later", first)
+            self.assertIn("common/Portal", second)
+            self.assertIn("common/Later", second)
+            removed = done.index("rm --force --ignore splitsteam-p1")
+            self.assertLess(done.index(first), removed)
+            self.assertLess(removed, done.index(second))
+            self.assertFalse((data / "p1/home" / games.STEAM
+                              / "steamapps/appmanifest_400.acf").exists(), "taken back")
+
+    def test_a_restart_that_fails_leaves_the_others(self):
+        running = {"p1": mock.Mock(returncode=0), "p2": mock.Mock(returncode=0)}
+        polls = iter([None] * 5)
+        running["p2"].poll = lambda: next(polls, 0)
+        with mock.patch.object(session, "wants_restart", lambda player: player == "p1"):
+            codes = session.watch(mock.Mock(event=lambda timeout: None), running, mock.Mock(),
+                                  lambda text: None, None, mock.Mock(side_effect=OSError("full")))
+        self.assertEqual(codes, {"p1": 0, "p2": 0})
+        self.assertIsNone(next(polls, None))
 
     def test_shape_of_the_picture(self):
         """The window stays as large as the tile. Gamescope makes the rest black."""

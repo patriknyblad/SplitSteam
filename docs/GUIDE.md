@@ -31,6 +31,14 @@ behind it until you click one of them.
 To stop, choose "Shut down" in your Steam menu. It only closes that player, never
 the PC. The other screens stay as they are. When all have shut down, SplitSteam exits.
 
+"Restart" in the same menu starts only your screen again, while the others keep playing. It
+also gives you what was installed on the PC in the meantime.
+
+If something is stuck, any controller can close everything: press the Guide, PS or Home button
+five times within four seconds, and hold it the last time for two seconds. All games close
+without saving, which takes up to half a minute. Games and emulators don't use this, and other
+buttons in between start the count again. A controller without such a button can't do it.
+
 ## Commands
 
 | Command | |
@@ -50,6 +58,8 @@ the PC. The other screens stay as they are. When all have shut down, SplitSteam 
 
 Each time you start, the players get the games installed on the PC, without downloading or
 copying them. Steam only lets a player play the games they own.
+
+A new player has them from the first start, once they have logged in to Steam.
 
 They all use the PC's files. Whatever a player changes, such as settings in the game's
 folder, goes into a layer of their own. The PC's files never change, and a layer only takes
@@ -73,7 +83,6 @@ Good to know:
   is missing.
 - When a player's Steam updates a large file on ext4, it takes that file's full size again.
   On Btrfs, only what is different takes space.
-- A player must have logged in to Steam in SplitSteam once before.
 - If a drive can't have layers, its games aren't shared, and the terminal says so.
 - Games that are being installed or updated are skipped until they are done.
 - Workshop items and Proton's data, where most Windows games keep their saves, aren't
@@ -90,7 +99,8 @@ up for the players, such as those that EmuDeck adds. They can play the same one 
 Nothing is copied. The players see the PC's files, and whatever they change, such as
 saves and settings, goes into a layer of their own. The PC's files never change.
 
-- A player gets them the second time they start, after logging in to Steam once.
+- A new player has to log in to Steam first, because Steam keeps this list per account. Then
+  they choose "Restart" in their Steam menu. The join screen tells you who that is.
 - Your own saves and settings are what they begin with. Once a player has changed a
   file, they keep their version, even if you change yours later.
 - An emulator that writes to a big file, such as an Xbox hard disk, gets a copy of that

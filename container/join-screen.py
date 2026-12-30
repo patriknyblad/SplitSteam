@@ -27,15 +27,17 @@ KEYBOARD = (10, 10, 10, 10, 4, 4)  # keys in each row, as lib/splitsteam/update.
 BUTTONS = 2  # in a dialog
 ROWS = 8  # in a list, as lib/splitsteam/cleaner.py sends them
 PR_SET_DUMPABLE = 4  # from linux/prctl.h
-LINES_ON_SCREEN = 41  # the size of all text follows from this
+LINES_ON_SCREEN = 42  # the size of all text follows from this
 
 INFO = (
     "Each screen has its own Steam. Controllers only work on their own screen, and Steam "
     "on this PC can't use them until you're done.",
     "To stop, open the Steam menu and choose “Shut down”. That closes only your screen, "
     "never the PC.",
-    "The first time on a new screen, log in to Steam. That takes a few minutes.",
+    "Stuck? Press the Guide or PS button five times quickly, and hold it the last time for "
+    "2 seconds. That closes everyone's screen.",
 )
+FIRST_TIME = "The first time on a new screen, log in to Steam. That takes a few minutes."
 
 CSS = """
 * { font-family: "Noto Sans", sans-serif; }
@@ -92,6 +94,7 @@ button.row { padding: 0.4em 1em; }
 button.row.plain { background: none; border: 0.08em solid #29323f; }
 button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }
+.new { background: #22364a; border-radius: 0.6em; padding: 0.5em 1.2em; }
 """
 
 gtk = gobject = glib = None
@@ -234,9 +237,12 @@ def interface(size, shape):
             spacing=size // 2),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
+        label("new", "new"),
         box([box([label("info", text="•", more='<property name="yalign">0</property>'),
                   label("info", text=line, more='<property name="hexpand">1</property>')],
-                 spacing=size // 2) for line in INFO],
+                 spacing=size // 2).replace(
+                     'class="GtkBox"', f'class="GtkBox" id="info-{number}"', 1)
+             for number, line in enumerate((*INFO, FIRST_TIME))],
             vertical=True, spacing=size // 5, classes="panel"),
         label("hint", "hint", more='<property name="halign">center</property>'),
     ], vertical=True, spacing=round(size * 0.7), classes="page",
@@ -325,6 +331,16 @@ def note(state):
     if state["tight"]:
         return "This PC may not have enough free memory for so many screens."
     return ""
+
+
+def new_text(state):
+    """state["new"]: the screens whose players never logged in to Steam."""
+    numbers = [str(number) for number in state["new"]]
+    if not numbers:
+        return ""
+    who = " and ".join([", ".join(numbers[:-1]), numbers[-1]] if numbers[1:] else numbers)
+    return (f"New on screen{'s' * (len(numbers) > 1)} {who}: log in to Steam. To also "
+            "see this PC's non-Steam games, then choose “Restart” in the Steam menu.")
 
 
 def hint(state):
@@ -553,6 +569,9 @@ class Window:
         self.text("start-text", "Starting…" if state["starting"] else "Start")
         self.text("note", "" if state["starting"] else note(state))
         self.text("waiting", "" if state["starting"] else waiting_text(state))
+        self.text("new", new_text(state))
+        self.visible("new", state["new"])
+        self.visible(f"info-{len(INFO)}", not state["new"])  # it says the same
         self.text("hint", hint(state))
 
 
