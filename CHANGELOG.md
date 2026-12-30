@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.6.0
+
 - Stuck? Press the Guide or PS button five times quickly, and hold it the last time for two seconds. That closes everyone's screen
 - "Restart" in a player's Steam menu starts only that player again, while the others keep playing
 - New players have this PC's Steam games from their first start
