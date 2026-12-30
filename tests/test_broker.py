@@ -91,8 +91,9 @@ class FakeHardware:
     def replug(self, paths):
         self.replugged += sorted(paths)
 
-    def remove_node(self, player, name):
-        del self.dirs[player][name]
+    def remove_nodes(self, nodes, uid):
+        for player, name in nodes:
+            del self.dirs[player][name]
 
 
 def pad(number, uniq="", phys=""):
@@ -176,6 +177,8 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", []))
         self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":16,"player":"p8"}'),
                          ("assign", [16, "p8"]))
+        self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":1,"player":null}'),
+                         ("assign", [1, None]))
         self.assertEqual(broker.parse_command(b'{"cmd":"listen","on":false}'), ("listen", [False]))
 
     def test_invalid(self):
@@ -258,26 +261,43 @@ class HideTests(unittest.TestCase):
         self.assertEqual(broker.host_nodes(pad),
                          [Path("/dev/input/event7"), Path("/dev/hidraw4")])
 
-    def test_revoke_only_steams_open_host_files(self):
-        players = self.dev / "p1-event7"  # a container's own file for the same pad
-        players.touch()
+    def revoked(self, action, *programs):
+        """Do it while these (name, open file) programs run. Returns what lost its file."""
         calls = []
 
         def ioctl(fd, request, argument):
             calls.append((os.fstat(fd).st_ino, request, argument))
 
-        programs = []
-        for name, path in (("steam", self.node), ("steam", players), ("sunshine", self.node)):
+        for name, path in programs:
             code = ("import sys; open('/proc/self/comm', 'w').write(sys.argv[1]);"
                     "f = open(sys.argv[2]); print(flush=True); sys.stdin.read()")
             program = subprocess.Popen([sys.executable, "-c", code, name, path],
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self.addCleanup(program.communicate)
             program.stdout.readline()
-            programs.append(program)
         with mock.patch.object(broker.fcntl, "ioctl", ioctl):
-            broker.revoke([self.node], os.getuid())
+            action()
+        return calls
+
+    def test_revoke_only_steams_open_host_files(self):
+        players = self.dev / "p1-event7"  # a container's own file for the same pad
+        players.touch()
+        calls = self.revoked(lambda: broker.revoke([self.node], os.getuid()),
+                             ("steam", self.node), ("steam", players), ("sunshine", self.node))
         self.assertEqual(calls, [(self.node.stat().st_ino, broker.EVIOCREVOKE, 0)])
+
+    def test_a_game_loses_a_controller_that_moves(self):
+        for place in ("p1", "p2"):
+            (self.dev / place).mkdir()
+            (self.dev / place / "event7").touch()
+        mine, other = self.dev / "p1/event7", self.dev / "p2/event7"
+        inode = mine.stat().st_ino
+        with mock.patch.object(broker, "ROOT", self.dev):
+            calls = self.revoked(
+                lambda: broker.remove_nodes([("p1", "event7"), ("p1", "gone")], os.getuid()),
+                ("game", mine), ("game", other))
+        self.assertEqual(calls, [(inode, broker.EVIOCREVOKE, 0)])
+        self.assertEqual((mine.exists(), other.exists()), (False, True))
 
     def test_request_numbers(self):
         # From linux/input.h and linux/hidraw.h
@@ -362,6 +382,14 @@ class SessionTests(unittest.TestCase):
         self.hw.plug(self.two, 2)
         self.tick()
         self.assertEqual(set(self.hw.dirs["p1"]), {"event1", "event2"})
+
+    def test_back_to_the_join_screen_and_to_another_player(self):
+        client = self.joined()
+        self.assertEqual(self.ask(client, cmd="assign", pad=1, player=None), [{"ok": True}])
+        self.assertEqual(self.used(), {"c1": {"event1": (13, 65)}, "p2": {"event2": (13, 66)}})
+        self.assertEqual(self.hw.modes["event1"], 0o600)  # the PC still doesn't get it
+        self.ask(client, cmd="assign", pad=1, player="p3")
+        self.assertEqual(self.used(), {"p3": {"event1": (13, 65)}, "p2": {"event2": (13, 66)}})
 
     def test_release(self):
         client = self.joined()

@@ -23,7 +23,7 @@ Everything that SplitSteam can do, in detail. The [README](../README.md) has the
   another player on it.
 - You can start when every controller has a screen. A screen without a controller is
   fine, but nobody can control it.
-- To add somebody later, stop and start again.
+- To add somebody later, open the menu.
 
 They all share your main screen. If you switch to another window, the players' windows go
 behind it until you click one of them.
@@ -33,6 +33,27 @@ the PC. The other screens stay as they are. When all have shut down, SplitSteam 
 
 "Restart" in the same menu starts only your screen again, while the others keep playing. It
 also gives you what was installed on the PC in the meantime.
+
+### The menu while you play
+
+On any controller, press the Guide, PS or Home button three times within four seconds, and hold
+it the last time for a second. The join screen appears over the games. Then:
+
+- A new controller joins with any button, also one that nobody used before.
+- L1 and R1 take your controller to another screen. B leaves.
+- The controller with the ★ changes the number of screens, their layout, and who plays on each.
+  Choose a screen to swap two players, start another one, or remove it.
+- **Resume** goes back to the games. Players who stay only get another place or size. New ones start.
+- If a player has to go, it asks first, because what isn't saved in their game is lost.
+- **End for everyone** closes all screens.
+
+The games don't stop while the menu is open, but they lose their controllers, and many games pause
+then. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.
+Games keep the resolution they started with, and are scaled to the new size of their screen. For a
+sharp picture, choose "Restart" in that player's Steam menu. The picture's shape, storage and
+updates can only be changed before you start.
+
+### If something is stuck
 
 If something is stuck, any controller can close everything: press the Guide, PS or Home button
 five times within four seconds, and hold it the last time for two seconds. All games close

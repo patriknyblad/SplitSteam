@@ -173,6 +173,8 @@ class Tiler:
         self.roots = {}    # player -> the container's first process
         self.placed = {}   # what the loaded script knows
         self.backdrop = False
+        self.menu = False  # the join screen is open, on top of the players
+        self.leaving = []  # process IDs of players who have to go
         self.loaded = None
         self.count = 0
         self.folder = Path(os.environ["XDG_RUNTIME_DIR"], "splitsteam")
@@ -208,6 +210,21 @@ class Tiler:
         self.backdrop = True
         self._load(self.placed)
 
+    def show_menu(self):
+        """Put the join screen in front of the players, who go on behind it."""
+        self.menu = True
+        self._load(self.placed)
+
+    def rearrange(self, tiles, players):
+        """After the join screen: put it behind the players, who have other tiles now."""
+        owners = {pid: self.players[index] for pid, index in self.placed.items()}
+        self.leaving = [pid for pid, player in owners.items() if player not in players]
+        self.roots = {player: pid for player, pid in self.roots.items() if player in players}
+        self.tiles, self.players = tiles, list(players)
+        self.menu, self.backdrop = False, True
+        self._load({pid: self.players.index(player) for pid, player in owners.items()
+                    if player in players})
+
     @staticmethod
     def _container_pid(name):
         done = subprocess.run([*paths.podman_command(), "inspect", "--format", "{{.State.Pid}}", name],
@@ -233,7 +250,8 @@ class Tiler:
 
     def _load(self, windows):
         config = {"screen": self.screen.name, "units": self.tiles.units,
-                  "tiles": self.tiles.places, "players": windows, "backdrop": self.backdrop}
+                  "tiles": self.tiles.places, "players": windows, "backdrop": self.backdrop,
+                  "menu": self.menu, "leaving": self.leaving}
         code = (paths.RELEASE / "kwin/tile.js").read_text()
         self.placed = windows  # even if this fails: don't retry twice a second
         self.close()

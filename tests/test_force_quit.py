@@ -33,41 +33,59 @@ class PatternTests(unittest.TestCase):
         self.press(0, 0.5, 1, 1.5)
         self.pattern.feed(2, GUIDE, 1)
         self.pattern.feed(3, GUIDE, 2)  # some repeat while they are held
-        self.assertFalse(self.pattern.done(3.9))
-        self.assertTrue(self.pattern.done(4))
+        self.assertIsNone(self.pattern.wish(3.9))
+        self.assertEqual(self.pattern.wish(4), "quit")
 
     def test_not_without_the_hold(self):
         self.press(0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8)
-        self.assertFalse(self.pattern.done(9))
+        self.assertNotEqual(self.pattern.wish(9), "quit")
         self.pattern.feed(2, GUIDE, 1)
         self.pattern.feed(3.5, GUIDE, 0)
-        self.assertFalse(self.pattern.done(9))
+        self.assertNotEqual(self.pattern.wish(9), "quit")
 
     def test_not_too_few_or_too_slowly(self):
         self.press(0, 0.5, 1)
         self.pattern.feed(1.5, GUIDE, 1)
-        self.assertFalse(self.pattern.done(9))
+        self.assertNotEqual(self.pattern.wish(9), "quit")
         self.setUp()
         self.press(0, 1.2, 2.4, 3.6)
         self.pattern.feed(4.8, GUIDE, 1)
-        self.assertFalse(self.pattern.done(9))
+        self.assertNotEqual(self.pattern.wish(9), "quit")
+
+    def test_three_presses_and_hold_open_the_menu(self):
+        for count in (3, 4):
+            self.setUp()
+            self.press(*[0.4 * number for number in range(count - 1)])
+            self.pattern.feed(2, GUIDE, 1)
+            self.assertIsNone(self.pattern.wish(2.9))
+            self.assertEqual(self.pattern.wish(3), "menu")
+            self.assertIsNone(self.pattern.wish(5), "only once")
+
+    def test_two_presses_do_nothing(self):
+        self.press(0)
+        self.pattern.feed(0.5, GUIDE, 1)
+        self.assertIsNone(self.pattern.wish(9))
+        self.setUp()
+        self.press(0, 1)  # and these are too long ago
+        self.pattern.feed(5.5, GUIDE, 1)
+        self.assertIsNone(self.pattern.wish(9))
 
     def test_more_than_five_is_fine(self):
         self.press(0, 2, 3, 3.4, 3.8, 4.2)
         self.pattern.feed(4.6, GUIDE, 1)
-        self.assertTrue(self.pattern.done(6.6))
+        self.assertEqual(self.pattern.wish(6.6), "quit")
 
     def test_not_with_other_buttons(self):
         """Steam has shortcuts with Guide and another button."""
         self.press(0, 0.4, 0.8, 1.2)
         self.pattern.feed(1.4, SOUTH, 1)
         self.pattern.feed(1.6, GUIDE, 1)
-        self.assertFalse(self.pattern.done(9))
+        self.assertNotEqual(self.pattern.wish(9), "quit")
 
     def test_not_what_games_and_emulators_use(self):
         for code in (0x136, 0x137, SOUTH, 0x13a, 0x13b):  # L, R, A, Select, Start
             self.pattern.feed(1, code, 1)
-        self.assertFalse(self.pattern.done(60))
+        self.assertIsNone(self.pattern.wish(60))
 
     def test_shorter_than_what_turns_a_controller_off(self):
         self.assertLess(force_quit.HOLD_SECONDS, 5)
@@ -91,7 +109,9 @@ class WatcherTests(unittest.TestCase):
                                               f"Pad {number}", kind))
         for patch in (mock.patch.object(inputs, "find_devices", lambda: self.devices),
                       mock.patch.object(inputs, "SCAN_SECONDS", 0.05),
-                      mock.patch.object(force_quit, "HOLD_SECONDS", 0.2)):
+                      mock.patch.object(inputs, "PLAYER_INPUT", Path(folder.name)),
+                      mock.patch.object(force_quit, "HOLD_SECONDS", 0.2),
+                      mock.patch.object(force_quit, "MENU_HOLD_SECONDS", 0.1)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -106,6 +126,7 @@ class WatcherTests(unittest.TestCase):
         found, names = threading.Event(), []
         watcher = force_quit.Watcher(lambda name: (names.append(name), found.set()))
         self.addCleanup(watcher.close)
+        self.menu = watcher.menu
         return found, names
 
     def test_a_player(self):
@@ -116,6 +137,14 @@ class WatcherTests(unittest.TestCase):
 
     def test_a_controller_that_nobody_has(self):
         found, _ = self.watch()
+        self.way_out(1)
+        self.assertTrue(found.wait(5))
+
+    def test_the_menu_and_then_the_way_out(self):
+        found, _ = self.watch()
+        self.way_out(1, 3)
+        self.assertTrue(self.menu.wait(5))
+        self.assertFalse(found.is_set())
         self.way_out(1)
         self.assertTrue(found.wait(5))
 
@@ -146,8 +175,9 @@ class WatcherTests(unittest.TestCase):
         try:
             with mock.patch.multiple(
                     session, collect_pc_games=lambda *_: done.append("games"),
-                    start_players=lambda *_: {"p1": None}, watch=watch,
+                    start_players=lambda *_: {"p1": None},
                     stop_players=lambda running: done.append(running)), \
+                    mock.patch.object(session.Table, "watch", watch), \
                     mock.patch.object(tiling, "Tiler"), \
                     mock.patch.dict(os.environ, XDG_RUNTIME_DIR="/tmp"):
                 session.run_players(None, "image", {"share_games": "no", "width": "", "height": "",

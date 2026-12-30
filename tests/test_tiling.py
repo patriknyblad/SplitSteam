@@ -165,7 +165,8 @@ class TilerTests(unittest.TestCase):
         self.tiler.update(self.both)
         self.assertEqual(self.config, {
             "screen": "DP-1", "units": [2, 2], "tiles": [[0, 0, 2, 1], [0, 1, 2, 1]],
-            "players": {"21": 1}, "backdrop": False})
+            "players": {"21": 1}, "backdrop": False,
+            "menu": False, "leaving": []})
         self.tiler.update(self.both)
         self.assertEqual(self.calls, ["loadScript", "start"])
         self.tree = {10: [(11, "gamescope")], 20: [(21, "gamescope")]}
@@ -193,6 +194,21 @@ class TilerTests(unittest.TestCase):
         with mock.patch.object(tiling.Tiler, "_container_pid", lambda _, name: 30):
             self.tiler.update(self.both)
         self.assertEqual(self.config["players"], {"21": 1, "31": 0})
+        self.tiler.close()
+
+    def test_the_menu_and_other_tiles(self):
+        self.tree = {10: [(11, "gamescope")], 20: [(21, "gamescope")]}
+        self.tiler.update(self.both)
+        self.tiler.show_menu()
+        self.assertEqual((self.config["menu"], self.config["players"]), (True, {"11": 0, "21": 1}))
+        # p1 goes, p2 moves to the first screen, and p3 is new.
+        self.tiler.rearrange(tiling.arrange((2, 1), 2), ["p2", "p3"])
+        self.assertEqual(self.config["players"], {"21": 0})
+        self.assertEqual(self.config["leaving"], [11])
+        self.assertEqual(self.config["tiles"], [list(place) for place in
+                                                tiling.arrange((2, 1), 2).places])
+        self.assertEqual((self.config["menu"], self.config["backdrop"]), (False, True))
+        self.assertEqual(self.tiler.have_windows(), 1)
         self.tiler.close()
 
     def test_failure_is_reported_once(self):

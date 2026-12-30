@@ -66,7 +66,8 @@ are in `docs/TESTING.md`.
 - A player (`p1` to `p8`) is a login with its saves. It can be on any screen, and have any
   number of controllers. `paths.PLAYERS` has all of them, not only those who play.
 - A controller that joined has a folder of its own (`/dev/splitsteam/cN`), where the join
-  screen reads it. At the start, `assign` moves it to its player.
+  screen reads it. At the start, `assign` moves it to its player, and the menu takes it back.
+  A program that still has the old file open loses it (`remove_nodes`).
 - Each container's `/dev/input` is a bind mount of `/dev/splitsteam/pN`. The
   broker adds and removes device nodes there live.
 - That folder is on devtmpfs because `/run` is mounted `nodev`.
@@ -98,7 +99,7 @@ are in `docs/TESTING.md`.
 - Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
   `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
 - `tiling.arrange` decides where the tiles are, for KWin, Gamescope and the join screen's
-  preview. If they leave a gap, the join screen stays behind them as a black backdrop.
+  preview. The join screen stays behind them as a black backdrop, for screens without a player.
 - The picture's shape is only a different `-w` and `-h` for Gamescope. The window stays as
   large as the tile, and Gamescope makes the rest black.
 - The desktop doesn't see the players' pads, so it would start the screen saver.
@@ -109,8 +110,12 @@ are in `docs/TESTING.md`.
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable
   with only a controller.
-- `force_quit.py` lets any controller end a session: Guide five times, and hold. Don't use
-  other buttons for that, because games and emulators have combinations with all of them.
+- During a session the join screen is also the menu (`session.Table.menu`). Containers go on
+  behind it. Only a player who is removed is stopped, after a question. A game's resolution
+  stays, and Gamescope scales it.
+- `force_quit.py` lets any controller open the menu (Guide three times, and hold) or end a
+  session (five times). Don't use other buttons for that, because games and emulators have
+  combinations with all of them.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
   session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,
