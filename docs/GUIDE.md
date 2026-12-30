@@ -40,12 +40,15 @@ On any controller, press the Guide, PS or Home button three times within four se
 it the last time for a second. The join screen appears over the games. Then:
 
 - A new controller joins with any button, also one that nobody used before.
-- L1 and R1 take your controller to another screen. B leaves.
+- L1 and R1 take your controller to another screen. B removes only your controller: your game
+  keeps running, and any button brings the controller back.
 - The controller with the ★ changes the number of screens, their layout, and who plays on each.
   Choose a screen to swap two players, start another one, or remove it.
-- **Resume** goes back to the games. Players who stay only get another place or size. New ones start.
-- If a player has to go, it asks first, because what isn't saved in their game is lost.
-- **End for everyone** closes all screens.
+- Nothing happens to the players before you choose **Resume**. A line above the tips says what will.
+  Those who stay continue where they were, and new ones start.
+- If a player has no screen any more, their Steam and games close. It asks first, because what
+  isn't saved is lost. Cancel takes you back to the menu.
+- **End for everyone** closes all games and SplitSteam. It asks first too.
 
 The games don't stop while the menu is open, but they lose their controllers, and many games pause
 then. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.

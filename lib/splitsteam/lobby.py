@@ -244,37 +244,63 @@ class Lobby:
         now, playing = self.choices.players[screen], self.choices.playing
         new = next((player for player in PLAYERS
                     if player not in self.names and player not in playing), None)
+        name, stops = self.player_name(now), now in self.running
         rows = []
         for player in PLAYERS:
             if player == now or player not in (*playing, *self.names, *self.running, new):
                 continue
             if player in playing:
-                detail = f"Swap with screen {playing.index(player) + 1}"
+                detail = f"Now on screen {playing.index(player) + 1}. The two swap places"
+            elif player in self.running:
+                detail = "Still running, and continues here"
+            elif player in self.names:
+                detail = "Starts their own Steam here"
             else:
-                detail = "Goes on" if player in self.running else "Starts when you resume"
+                detail = "Starts a new Steam here, and has to log in"
             rows.append((self.player_name(player), detail,
                          lambda player=player: self.put(screen, player)))
         if self.choices.screens > 1:
-            rows.append(("Remove this screen", "", lambda: self.take_away(screen)))
-        self.page = Page(self, f"Screen {screen + 1}",
-                         f"{self.player_name(now)} is here. Who should it be?", rows,
-                         [("Back", lambda: None)])
+            rows.append(("Remove this screen",
+                         f"Closes the Steam and games of {name}" if stops else "",
+                         lambda: self.take_away(screen)))
+        text = f"Now: {name}. Nothing changes until you choose Resume."
+        if stops:
+            text += (f"\nOnly swapping keeps the games of {name} open. If you choose someone "
+                     "else, they close.")
+        self.page = Page(self, f"Who plays on screen {screen + 1}?", text, rows,
+                         [("Cancel", lambda: None)])
+
+    def pending(self):
+        """What Resume will do, in words."""
+        if self.running is None:
+            return ""
+        parts = [f"{self.player_name(player)} closes" for player in self.closing]
+        for player in self.choices.playing:
+            if player not in self.running:
+                login = player not in self.names and player not in self.new
+                parts.append(f"{self.player_name(player)} starts"
+                             + (" and has to log in to Steam" if login else ""))
+        return f"When you resume: {', '.join(parts)}." if parts else ""
 
     def confirm(self, action):
         """Ask before somebody's game closes. Returns the action if there is no need to."""
         if self.running is None:
             return action
         if action == "exit":
-            title, text = "End for everyone?", "All screens close."
+            title = "End for everyone?"
+            text = "All players' games and Steam close, and SplitSteam exits."
             button = "End for everyone"
         elif action == "start" and self.closing:
             names = " and ".join(self.player_name(player) for player in self.closing)
-            title, text = f"Close the screen of {names}?", "The others go on."
-            button = "Close it and resume"
+            title = f"Close the games of {names}?"
+            text = (f"{names} {'have' if len(self.closing) > 1 else 'has'} no screen any more, so "
+                    "their Steam and games close. Everyone else keeps playing.\nTo keep them, "
+                    "cancel and give them a screen again.")
+            button = "Close and resume"
         else:
             return action
-        self.page = Page(self, title, f"{text} What isn't saved in a game is lost.",
-                         buttons=[(button, lambda: action), ("Back", lambda: None)], focus=1)
+        self.page = Page(self, title, f"{text}\nAnything that isn't saved in a game is lost.",
+                         buttons=[("Cancel", lambda: None), (button, lambda: action)])
         return None
 
     # --- Always
@@ -466,7 +492,7 @@ class Lobby:
             "tight": self.memory is not None and self.memory < starting * MEMORY_PER_SCREEN,
             "new": [index + 1 for index, player in enumerate(choices.playing)
                     if player in self.new and player not in (self.running or ())],
-            "running": self.running is not None,
+            "running": self.running is not None, "pending": self.pending(),
             "leader": self.leader,
             "confirm": "✕" if leader and sony(leader.name) else "A",
             "back": " / ".join(sorted(names)) or "B"}

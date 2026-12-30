@@ -388,7 +388,7 @@ class Table:
         if self.window and self.revealed and not self.opened:
             self.window.show({
                 "backdrop": True, "places": self.tiles.places,
-                "texts": ["Starting…" if player in self.active else ""
+                "texts": ["Steam is starting…" if player in self.active else ""
                           for player in self.players]})
 
     def reveal(self):
@@ -465,7 +465,7 @@ class Table:
         self.revealed = True
         with contextlib.suppress(Problem):
             self.tiler.rearrange(self.tiles, self.players)
-        self.say("▶️  Everyone goes on")
+        self.say("▶️  Everyone continues")
         fresh = [player for player in self.players if player not in active]
         for player in fresh:
             self.codes.pop(player, None)
@@ -480,7 +480,7 @@ class Table:
 
     def dismiss(self, player):
         """Stop one player, while the others go on."""
-        self.say(f"   {player} has to go")
+        self.say(f"   {player} closes")
         self.leaving[player] = self.running.pop(player)
         subprocess.Popen([*paths.podman_command(), "stop", "--ignore", "--time",
                           str(STOP_SECONDS), container(player)], start_new_session=True,

@@ -113,6 +113,8 @@ are in `docs/TESTING.md`.
 - During a session the join screen is also the menu (`session.Table.menu`). Containers go on
   behind it. Only a player who is removed is stopped, after a question. A game's resolution
   stays, and Gamescope scales it.
+- In a question, "Cancel" comes first and is chosen, and the other button says what it does.
+  "Back" is only for going up a page. Say what happens, to whom, and when.
 - `force_quit.py` lets any controller open the menu (Guide three times, and hold) or end a
   session (five times). Don't use other buttons for that, because games and emulators have
   combinations with all of them.

@@ -262,7 +262,7 @@ exit 3
                 table.watch()
                 first, last = window.show.call_args_list[0][0][0], window.show.call_args[0][0]
                 self.assertTrue(first["backdrop"])
-                self.assertEqual(first["texts"], ["Starting…"] * count)
+                self.assertEqual(first["texts"], ["Steam is starting…"] * count)
                 self.assertEqual(first["places"], tiling.arrange(grid, count, larger=False).places)
                 self.assertEqual(last["texts"], [""] * count)
                 tiler.reveal.assert_called_once_with()

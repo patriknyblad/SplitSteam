@@ -31,11 +31,18 @@ LINES_ON_SCREEN = 42  # the size of all text follows from this
 
 INFO = (
     "Each screen has its own Steam. Controllers only work on their own screen, and Steam "
-    "on this PC can't use them until you're done.",
+    "on this PC can't use them while you play.",
     "To stop, open the Steam menu and choose “Shut down”. That closes only your screen, "
     "never the PC.",
-    "While you play: press Guide or PS three times quickly, and hold it the last time, to come "
-    "back here. Five times closes everyone's screen.",
+    "While you play: press Guide or PS three times quickly, and hold the last press, to change "
+    "screens and players. Five times ends everything.",
+)
+INFO_MENU = (  # as many
+    "The games keep running behind this menu, also if you remove your controller. They don't see "
+    "what you press here.",
+    "Changes to screens and players only happen when you choose Resume. Then everyone "
+    "continues where they were.",
+    "Is Steam's own menu open after that? B / ○ closes it.",
 )
 FIRST_TIME = "The first time on a new screen, log in to Steam. That takes a few minutes."
 
@@ -239,9 +246,10 @@ def interface(size, shape):
             spacing=size // 2),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
+        label("new", "pending"),
         label("new", "new"),
         box([box([label("info", text="•", more='<property name="yalign">0</property>'),
-                  label("info", text=line, more='<property name="hexpand">1</property>')],
+                  label("info", f"info-{number}-text", line, more='<property name="hexpand">1</property>')],
                  spacing=size // 2).replace(
                      'class="GtkBox"', f'class="GtkBox" id="info-{number}"', 1)
              for number, line in enumerate((*INFO, FIRST_TIME))],
@@ -328,8 +336,9 @@ def grid_text(grid):
 def waiting_text(state):
     numbers = [str(pad["number"]) for pad in state["waiting"]]
     if not numbers:
-        return ("Press any button on a controller to join"
-                if state["leader"] is None or state["running"] else "")
+        if state["running"]:
+            return "Does someone want to join? Press any button on another controller"
+        return "Press any button on a controller to join" if state["leader"] is None else ""
     who = f"Controllers {', '.join(numbers)}" if len(numbers) > 1 else f"Controller {numbers[0]}"
     return f"{who}: press L1 or R1 to choose a screen"
 
@@ -337,13 +346,15 @@ def waiting_text(state):
 def note(state):
     if any(pad["lost"] for screen in state["screens"] for pad in screen["pads"]):
         if state["running"]:
-            return "A controller is disconnected. It can come back to its screen later."
+            return ("A controller is disconnected. You can resume without it. It gets its "
+                    "screen back when it connects again.")
         return "A controller is disconnected. Turn it on again to continue."
     empty = [str(number + 1) for number, screen in enumerate(state["screens"])
              if not screen["pads"]]
     if state["ready"] and empty:
         return (f"Screen{'s' * (len(empty) > 1)} {', '.join(empty)} "
-                f"{'have' if len(empty) > 1 else 'has'} no controller")
+                f"{'have' if len(empty) > 1 else 'has'} no controller, so nobody can "
+                "play there yet")
     if state["tight"]:
         return "This PC may not have enough free memory for so many screens."
     return ""
@@ -362,18 +373,20 @@ def new_text(state):
 def hint(state):
     if state["dialog"] and state["dialog"]["keys"]:
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
-    if state["dialog"] and state["dialog"].get("rows"):
-        return "Up and down: choose   ·   A / ✕: open   ·   B / ○: back"
     if state["dialog"]:
-        return ("Left and right: choose   ·   A / ✕: confirm   ·   B / ○: back"
-                if len(state["dialog"]["buttons"]) > 1 else "")
+        buttons = state["dialog"]["buttons"]
+        back = next((word for word in ("Cancel", "Later") if word in buttons), "Back").lower()
+        if state["dialog"].get("rows"):
+            return f"Up and down: choose   ·   A / ✕: select   ·   B / ○: {back}"
+        return (f"Left and right: choose   ·   A / ✕: confirm   ·   B / ○: {back}"
+                if len(buttons) > 1 else "")
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
     if state["leader"] is None:
         return ("Mouse and keyboard work too: arrow keys, Enter, and Escape to "
                 f"{'resume' if state['running'] else 'exit'}")
     action = "change player" if state["focus"] == "players" else "confirm"
-    return (f"Everyone: L1 / R1 changes screen, {state['back']} leaves   ·   "
+    return (f"Everyone: L1 / R1 changes screen, {state['back']} removes your controller   ·   "
             f"Controller {state['leader']} ★: D-pad chooses, {state['confirm']} to {action}")
 
 
@@ -607,9 +620,14 @@ class Window:
         self.text("exit-text", "End for everyone" if state["running"] else "Exit")
         self.text("note", "" if state["starting"] else note(state))
         self.text("waiting", "" if state["starting"] else waiting_text(state))
+        self.text("pending", state["pending"])
+        self.visible("pending", state["pending"])
         self.text("new", new_text(state))
         self.visible("new", state["new"])
-        self.visible(f"info-{len(INFO)}", not state["new"])  # it says the same
+        for number, line in enumerate(INFO_MENU if state["running"] else INFO):
+            self.text(f"info-{number}-text", line)
+        # The other texts say the same.
+        self.visible(f"info-{len(INFO)}", not state["new"] and not state["running"])
         self.text("hint", hint(state))
 
 

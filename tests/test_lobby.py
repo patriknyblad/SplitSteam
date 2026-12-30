@@ -308,13 +308,13 @@ class LobbyTests(unittest.TestCase):
         room.set_screens(1)
         self.assertIsNone(room.click("start"))
         self.assertIn("Bo", room.page.dialog()["title"])
-        self.assertIsNone(room.page.press("ok"))  # "Back" is chosen first
+        self.assertIsNone(room.page.press("ok"))  # "Cancel" is chosen first
         self.assertIsNone(room.page)
         room.click("start")
-        room.page.press("left")
+        room.page.press("right")
         self.assertEqual(room.page.press("ok"), "start")
         self.assertIsNone(room.click("exit"))
-        self.assertEqual(room.page.press("button 0"), "exit")
+        self.assertEqual(room.page.press("button 1"), "exit")
         room.click("exit")
         room.page.press("escape")
         self.assertIsNone(room.page)
@@ -323,12 +323,15 @@ class LobbyTests(unittest.TestCase):
         room = self.menu()
         room.click("player 0")
         rows = {row["text"]: row["detail"] for row in room.page.dialog()["rows"]}
-        self.assertEqual(rows, {"Bo": "Swap with screen 2", "Cy": "Starts when you resume",
-                                "New player (p3)": "Starts when you resume",
-                                "Remove this screen": ""})
+        self.assertEqual(rows, {"Bo": "Now on screen 2. The two swap places",
+                                "Cy": "Starts their own Steam here",
+                                "New player (p3)": "Starts a new Steam here, and has to log in",
+                                "Remove this screen": "Closes the Steam and games of Ann"})
+        self.assertEqual(room.page.dialog()["buttons"], ["Cancel"])
         room.page.press("row 0")  # their controllers go with them
         self.assertEqual(room.choices.playing, ["p2", "p1"])
         self.assertEqual((room.on(0), room.on(1), room.closing), ([2], [1], []))
+        self.assertEqual(room.state()["pending"], "")
         room.click("player 1")
         room.page.press("down")
         room.page.press("down")
@@ -339,8 +342,10 @@ class LobbyTests(unittest.TestCase):
         room.page.press("down")
         room.page.press("ok")
         self.assertEqual((room.choices.playing, room.closing), (["p2", "p3"], ["p1"]))
+        self.assertEqual(room.state()["pending"], "When you resume: Ann closes, "
+                         "New player (p3) starts and has to log in to Steam.")
         room.click("player 1")
-        self.assertIn(("Ann", "Goes on"), [(row["text"], row["detail"])
+        self.assertIn(("Ann", "Still running, and continues here"), [(row["text"], row["detail"])
                                            for row in room.page.dialog()["rows"]])
         room.page.press("back")
         room.take_away(0)

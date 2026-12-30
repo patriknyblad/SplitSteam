@@ -270,7 +270,7 @@ pipes for controllers. Not with a real controller, Steam or Gamescope.
 | 119 | While two play a game: press Guide three times quickly, and hold it the last time for a second | The join screen is over the games, which are faintly visible. Write down if the games pause | |
 | 120 | Move the stick and press buttons on both controllers | Only the join screen reacts | |
 | 121 | Choose Resume. If Steam's menu is open, close it with B | Both play on where they were, and both controllers work in the game. Write down the game if one doesn't | |
-| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Starting…", and then shows Steam | |
+| 122 | Open the menu with a third controller that nobody uses, press a button to join, choose 3 screens and Resume | The two games go on, smaller. The third screen says "Steam is starting…", and then shows Steam | |
 | 123 | In the menu, choose a screen, and swap it with another player. Resume | The games change places, and each controller stays with its player | |
 | 124 | In the menu, take a controller to another screen with R1, and Resume | It works only on that screen | |
 | 125 | In the menu, choose a screen and "Remove this screen". Resume | It asks first. Then only that screen closes, and the others get larger | |
