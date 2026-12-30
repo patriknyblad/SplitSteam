@@ -110,7 +110,8 @@ are in `docs/TESTING.md`.
 - The join screen is `container/join-screen.py`, in the player image. It only draws:
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable
-  with only a controller.
+  with only a controller. Each controller has a cursor (`Cursor`), and its colour is only used for
+  that controller. P1 is a controller there, and p1 a player.
 - During a session the join screen is also the menu (`session.Table.menu`). Containers go on
   behind it. Only a player who is removed is stopped, after a question.
 - Gamescope gives Steam the window's new size only if it has two X servers. We hide the second

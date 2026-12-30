@@ -69,8 +69,9 @@ at any time to update, repair, go back to the previous version, or uninstall.
    long as there are free ones.
 4. L1 and R1 take your controller to another screen, so several people can play a local
    multiplayer game on one. B leaves, or ○ on a PlayStation controller.
-5. The first controller, marked ★, chooses the number of screens, their layout and who
-   plays on each, and then Start. The D-pad, the left stick, a mouse and a keyboard all work.
+5. Every controller has its own colour, and can choose who plays on each screen, the number of
+   screens, their layout, and then Start. The D-pad, the left stick, a mouse and a keyboard
+   all work.
 
 To start it from Steam instead, let the installer add it to your library, or run
 `splitsteam add-to-steam` while Steam is open. In its properties in Steam, disable

@@ -264,7 +264,7 @@ exit 3
                 self.assertTrue(first["backdrop"])
                 self.assertEqual({title for title, _ in first["texts"]}, {"Starting Steam…"})
                 self.assertEqual(first["places"], tiling.arrange(grid, count, larger=False).places)
-                self.assertEqual(last["texts"][0][0], "New player (p1) has closed Steam")
+                self.assertEqual(last["texts"][0][0], "New player 1 has closed Steam")
                 tiler.reveal.assert_called_once_with()
                 window.close.assert_not_called()
 

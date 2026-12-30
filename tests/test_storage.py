@@ -449,7 +449,7 @@ class CommandTests(Files):
         return output.getvalue()
 
     def test_overview(self):
-        self.assertIn("New player (p2)", self.run_it())
+        self.assertIn("New player 2", self.run_it())
         text = self.run_it("p1")
         for line in ("220  Half-Life 2", "'game 620'  Portal 2", "'folder %2Fhome%2Fme'  /home/me"):
             self.assertIn(line, text)
