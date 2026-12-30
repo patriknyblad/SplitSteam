@@ -107,6 +107,8 @@ are in `docs/TESTING.md`.
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable
   with only a controller.
+- `force_quit.py` lets any controller end a session: Guide five times, and hold. Don't use
+  other buttons for that, because games and emulators have combinations with all of them.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
   session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,

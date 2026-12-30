@@ -10,7 +10,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import cleaner, drives, games, layers, lobby, paths, shortcuts, tiling, update
+from . import cleaner, drives, force_quit, games, layers, lobby, paths, shortcuts, tiling, update
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -198,6 +198,17 @@ def collect_pc_games(players, say):
             say(f"   ⚠️  {player}'s list of games couldn't be put back in order: {error}")
 
 
+def has_pc_games(settings):
+    """If there is something that a new player won't see yet."""
+    if settings["share_games"] != "yes":
+        return False
+    try:
+        return bool(games.on_this_pc(paths.HOME / games.STEAM)
+                    or shortcuts.on_this_pc(paths.HOME)[0])
+    except (OSError, ValueError):
+        return False
+
+
 def share_pc_games(players, say):
     """Give the players the PC's Steam games. Returns Podman's options per player."""
     try:
@@ -348,7 +359,7 @@ def interrupt(number, _frame):
     raise SystemExit(128 + number)
 
 
-def choose(broker, image, choices, screen, updater, say):
+def choose(broker, image, settings, choices, screen, updater, say):
     """Let everyone join and choose. Return the join screen, or None.
 
     None means that they left it, or updated. Changes choices.
@@ -357,7 +368,8 @@ def choose(broker, image, choices, screen, updater, say):
     window = lobby.Window(lobby.podman_args(image, wayland, screen), paths.STATE / "join.log")
     try:
         window.wait_until_ready()
-        room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available())
+        room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available(),
+                           shares=has_pc_games(settings))
         action = lobby.run(broker, window, room, updater,
                            cleaner.Cleaner(room.player_name), say)
     except BaseException:
@@ -423,7 +435,7 @@ def play(say, layout=None):
             window = None
             updater = update.Updater(lock, notice)
             try:
-                window = choose(broker, image, choices, screen, updater, say)
+                window = choose(broker, image, settings, choices, screen, updater, say)
                 if updater.restart is not None:
                     say("   Starting again after the update")
                 elif not window:
@@ -457,22 +469,29 @@ def become_current(notice, layout):
 
 def run_players(broker, image, settings, choices, screen, say, window):
     players, tiles = choices.playing, choices.tiles
-    say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
-        "The first start takes a few minutes.")
-    collect_pc_games(players, say)  # if the last session crashed
-    extra = {player: [] for player in players}
-    if settings["share_games"] == "yes":
-        steam, other = share_pc_games(players, say), share_pc_programs(players, say)
-        extra = {player: steam[player] + other[player] for player in players}
-    tiler = tiling.Tiler(screen, tiles, players)
-    shape = tiling.SHAPES[choices.shape]
-    sizes = {player: picture(settings, screen, tiles, index, shape)
-             for index, player in enumerate(players)}
-    running = start_players(image, sizes, extra)
+    running = {}
+    tiler = None
+    way_out = force_quit.watch(say)
     try:
+        say(f"🚀 Starting {len(players)} screen{'s' * (len(players) > 1)}. "
+            "The first start takes a few minutes.")
+        collect_pc_games(players, say)  # if the last session crashed
+        extra = {player: [] for player in players}
+        if settings["share_games"] == "yes":
+            steam, other = share_pc_games(players, say), share_pc_programs(players, say)
+            extra = {player: steam[player] + other[player] for player in players}
+        tiler = tiling.Tiler(screen, tiles, players)
+        shape = tiling.SHAPES[choices.shape]
+        sizes = {player: picture(settings, screen, tiles, index, shape)
+                 for index, player in enumerate(players)}
+        running = start_players(image, sizes, extra)
         return watch(broker, running, tiler, say, window)
     finally:
-        say("   Cleaning up")
-        stop_players(running)
-        collect_pc_games(players, say)
-        tiler.close()
+        try:  # first, because it must not interrupt the cleanup
+            way_out.close()
+        finally:
+            say("   Cleaning up")
+            stop_players(running)
+            collect_pc_games(players, say)
+            if tiler:
+                tiler.close()

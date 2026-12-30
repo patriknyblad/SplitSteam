@@ -241,3 +241,16 @@ the fix makes it go away.
 | 107 | With a game of the Deck's own Steam on the card, start a session with a player who has logged in before | The game is in the player's library, and starts | |
 | 108 | After the session, run `podman unshare grep -c splitsteam-drives /proc/self/mountinfo` | 0 | |
 | 109 | Uninstall | The `splitsteam` folder on the card is gone, and your own games there are still there | |
+
+## Way out with a controller, and new players
+
+Tested here with pipes for controllers and with pictures of the join screen, not with a real
+controller, game or session.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 110 | On the join screen, put a player on a screen who has never started | "New on screen …", and it goes away with a player who has | |
+| 111 | While both play a game: press Guide five times quickly, and hold it the last time for 2 seconds | Both screens close within half a minute, and Steam on the PC can use the controllers again | |
+| 112 | The same in Game Mode | You are back in Game Mode | |
+| 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | |
+| 114 | In RetroArch, use its menu and quit combinations | They work as before, and the session goes on | |

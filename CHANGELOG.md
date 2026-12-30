@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- Stuck? Press the Guide or PS button five times quickly, and hold it the last time for two seconds. That closes everyone's screen
+- The join screen says who is new, and that they get this PC's games from their second start
+
 ## 0.5.3
 
 - Installing on an SD card or another drive works

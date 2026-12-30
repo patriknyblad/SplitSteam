@@ -1,0 +1,120 @@
+"""The way out with only a controller, if a game or a screen is stuck.
+
+Press Guide five times quickly, and hold it the fifth time. Guide, because games don't use
+it: L + R + Start + Select is a soft reset in many games and a hotkey in RetroArch, and
+L + R + A + Start leaves a match in Smash Bros. The hold, because an impatient player also
+presses Guide a few times, and this ends the session for everyone. It has to be shorter than
+the 6 to 10 seconds that turn a controller off.
+
+This reads the controllers itself, so it doesn't matter what the containers do.
+"""
+import os
+import select
+import signal
+import threading
+import time
+
+from . import inputs
+
+GUIDE = 0x13c  # Guide, PS and Home are all BTN_MODE
+PRESSES = 5
+WITHIN_SECONDS = 4  # from the first press to the last
+HOLD_SECONDS = 2
+
+
+class Pattern:
+    """Follows the buttons of one controller. The times are in seconds, from any clock."""
+
+    def __init__(self):
+        self.presses = []
+        self.held = False
+
+    def feed(self, now, code, value):
+        """value: 1 down, 0 up, 2 repeated."""
+        if code == GUIDE and value == 1:
+            self.presses = [*self.presses, now][-PRESSES:]
+            self.held = True
+        elif code == GUIDE and value == 0:
+            self.held = False
+        elif value == 1:  # Steam has shortcuts with Guide and another button
+            self.presses = []
+
+    def done(self, now):
+        return (self.held and len(self.presses) == PRESSES
+                and self.presses[-1] - self.presses[0] <= WITHIN_SECONDS
+                and now - self.presses[-1] >= HOLD_SECONDS)
+
+
+class Watcher:
+    """Listens in the background to all controllers, and then calls found(name) once.
+
+    Also to those that no player has: maybe the player's own didn't come back.
+    """
+
+    def __init__(self, found):
+        self.found = found
+        self.pads = {}  # Device -> (fd, Pattern)
+        self.lock = threading.Lock()
+        self.closed = False
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def scan(self):
+        devices = {device for device in inputs.find_devices() if device.kind == "physical"}
+        for device in self.pads.keys() - devices:
+            os.close(self.pads.pop(device)[0])
+        for device in devices - self.pads.keys():
+            try:
+                self.pads[device] = os.open(device.path, os.O_RDONLY | os.O_NONBLOCK), Pattern()
+            except OSError:
+                pass  # gone, or still being handed over
+
+    def read(self, timeout):
+        devices = {fd: device for device, (fd, _) in self.pads.items()}
+        for fd in select.select(list(devices), [], [], timeout)[0]:
+            device = devices[fd]
+            try:
+                data = os.read(fd, inputs.EVENT.size * 256)
+            except BlockingIOError:
+                continue
+            except OSError:  # unplugged
+                os.close(self.pads.pop(device)[0])
+                continue
+            for _, _, kind, code, value in inputs.EVENT.iter_unpack(data):
+                if kind == inputs.EV_KEY:
+                    self.pads[device][1].feed(time.monotonic(), code, value)
+
+    def run(self):
+        next_scan = 0
+        try:
+            while not self.closed:
+                now = time.monotonic()
+                if now >= next_scan:
+                    self.scan()
+                    next_scan = now + inputs.SCAN_SECONDS
+                self.read(0.1)
+                now = time.monotonic()
+                name = next((device.name for device, (_, pattern) in self.pads.items()
+                             if pattern.done(now)), None)
+                if name:
+                    with self.lock:
+                        if not self.closed:
+                            self.found(name)
+                    return
+        finally:
+            for fd, _ in self.pads.values():
+                os.close(fd)
+
+    def close(self):
+        """After this, it calls nothing any more."""
+        with self.lock:
+            self.closed = True
+        self.thread.join()
+
+
+def watch(say):
+    """End this session the same way as "splitsteam stop"."""
+    def found(name):
+        say(f"🛑 {name}: Guide was pressed {PRESSES} times and held, so everything stops")
+        os.kill(os.getpid(), signal.SIGTERM)
+    return Watcher(found)
