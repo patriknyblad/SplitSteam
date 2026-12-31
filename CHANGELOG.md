@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.8.0
+
 - Every controller can use the join screen, with its own colour and a small P1, P2 and so on at what it has selected
 - The screens come first when you go through the join screen, and left and right go around all of them. Choosing one shows a list of who can play there
 - Storage: remove all games of a player at once, undo all changes, or delete all data of Windows games. The lists can be sorted by size or by name
