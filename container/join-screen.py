@@ -18,6 +18,9 @@ SCREENS = 8
 GRIDS = 5  # the most layouts to choose from
 WIDEST = 1.9  # the preview's width / height, on a wide screen
 SHAPES = ("Fill", "4:3", "16:9", "21:9")
+# One for each controller, and again from the ninth. Yellow is for one that is gone.
+COLORS = ("#4db5ff", "#ff9a52", "#5fd68a", "#e47bff", "#ff6f7d", "#5fe0dc", "#b3a4ff", "#c5d94a")
+CHOICES = ("screens", "grid", "size", "shape", "start", "exit", "storage", "update")
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
 # While a password is typed, every other key is a character.
@@ -46,6 +49,10 @@ INFO_MENU = (  # as many
 )
 FIRST_TIME = "The first time on a new screen, log in to Steam. That takes a few minutes."
 
+def color(number):
+    return COLORS[(number - 1) % len(COLORS)] if number else "#ffffff"
+
+
 CSS = """
 * { font-family: "Noto Sans", sans-serif; }
 window { color: #f2f4f8; font-size: %(size)dpx; }
@@ -61,22 +68,7 @@ window.over { background: rgba(16, 21, 29, 0.8); }
 .preview { background: #05070b; border-radius: 0.8em; padding: 0.5em; }
 .tile { background: #1b222d; border-radius: 0.5em; margin: 0.2em; padding: 0.2em 0.5em;
         border: 0.16em dashed #5b6473; }
-.tile-0.taken { border: 0.16em solid #4db5ff; }
-.tile-0 .number { color: #4db5ff; }
-.tile-1.taken { border: 0.16em solid #ff9a52; }
-.tile-1 .number { color: #ff9a52; }
-.tile-2.taken { border: 0.16em solid #5fd68a; }
-.tile-2 .number { color: #5fd68a; }
-.tile-3.taken { border: 0.16em solid #e47bff; }
-.tile-3 .number { color: #e47bff; }
-.tile-4.taken { border: 0.16em solid #ffd34d; }
-.tile-4 .number { color: #ffd34d; }
-.tile-5.taken { border: 0.16em solid #ff6f7d; }
-.tile-5 .number { color: #ff6f7d; }
-.tile-6.taken { border: 0.16em solid #5fe0dc; }
-.tile-6 .number { color: #5fe0dc; }
-.tile-7.taken { border: 0.16em solid #b3a4ff; }
-.tile-7 .number { color: #b3a4ff; }
+.tile.taken { border: 0.16em solid #a9b2c0; }
 .tile.lost { border: 0.16em solid #ffd34d; }
 .tile.focused { outline: 0.22em solid #ffffff; outline-offset: 0.05em; }
 .number { font-size: 1.7em; font-weight: 800; }
@@ -102,11 +94,17 @@ button.start.blocked { background: #29323f; color: #8b94a3; }
 .field { font-size: 1.8em; font-weight: 700; background: #05070b; border-radius: 0.4em;
          border: 0.08em solid #5b6473; padding: 0.2em 0.6em; }
 button.row { padding: 0.4em 1em; }
+button.row.focused { outline-offset: 0; }  /* the next row would cover it */
 button.row.plain { background: none; border: 0.08em solid #29323f; }
 button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }
+.cursor { font-size: 0.85em; font-weight: 800; margin: -0.75em -0.5em 0 0; }
+.tile .cursor { margin: 0; }
 .new { background: #22364a; border-radius: 0.6em; padding: 0.5em 1.2em; }
 """
+
+CSS += "".join(f".focused.by-{number} {{ outline-color: {color(number)}; }}\n"
+               for number in range(1, len(COLORS) + 1))
 
 gtk = gobject = glib = None
 
@@ -185,6 +183,14 @@ def button(name, classes, children, size, more=""):
             '</object></child></object></child>')
 
 
+def spot(name, child):
+    """Something to choose, with room for the names of those who are there."""
+    return (f'<child><object class="GtkOverlay" id="spot-{name}">{child}<child type="overlay">'
+            f'<object class="GtkLabel" id="cursor-{name}"><property name="halign">end</property>'
+            '<property name="valign">start</property><property name="can-target">0</property>'
+            f'{style("cursor")}</object></child></object></child>')
+
+
 def tile(number, size):
     """One screen in the preview."""
     # One line, as wide as the tile, and cut off with dots.
@@ -201,7 +207,7 @@ def tile(number, size):
                  line("pads", f"pads-{number}")],
                 vertical=True, more='<property name="valign">center</property>'
                                     '<property name="vexpand">1</property>')
-    whole = box([words], vertical=True, classes=f"tile tile-{number}")
+    whole = box([spot(f"tile-{number}", words)], vertical=True, classes="tile")
     return whole.replace('class="GtkBox"', f'class="GtkBox" id="tile-{number}"', 1)
 
 
@@ -221,7 +227,7 @@ def interface(size, shape):
         row = box([label("heading", text=title,
                          more=f'<property name="width-request">{5 * size}</property>'),
                    *children], spacing=size // 2, classes="choice")
-        return row.replace('class="GtkBox"', f'class="GtkBox" id="{name}"', 1)
+        return spot(name, row.replace('class="GtkBox"', f'class="GtkBox" id="{name}"', 1))
 
     middle = '<property name="valign">center</property>'
     controls = box([
@@ -237,15 +243,16 @@ def interface(size, shape):
             button("same", "", [label("", text="Same as the others")], size)]),
         choice("shape", "Picture", [
             button(f"shape-{name}", "", [label("", text=name)], size) for name in SHAPES]),
-        box([button("start", "start", [label("", "start-text", "Start")], size),
-             button("exit", "", [label("", "exit-text", "Exit")], size)], spacing=size),
+        box([spot("start", button("start", "start", [label("", "start-text", "Start")], size)),
+             spot("exit", button("exit", "", [label("", "exit-text", "Exit")], size))],
+            spacing=size),
         label("waiting", "note"),
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
         box([label("title", text="SplitSteam", more='<property name="hexpand">1</property>'),
-             button("storage", "", [label("", text="Storage")], size, middle),
-             button("update", "", [label("", "update-text")], size, middle)],
-            spacing=size // 2),
+             spot("storage", button("storage", "", [label("", text="Storage")], size, middle)),
+             spot("update", button("update", "", [label("", "update-text")], size, middle))],
+            spacing=size),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
         label("new", "pending"),
@@ -321,17 +328,28 @@ def dialog(size):
     return page.replace('class="GtkBox"', 'class="GtkBox" id="dialog"', 1)
 
 
-def markup(pads, leader):
-    """The numbers of the controllers. One that was just pressed lights up."""
+def chip(number):
+    return f'<span background="{color(number)}" foreground="#10151d"> P{number} </span>'
+
+
+def cursor_text(numbers):
+    """Who has selected this. The keyboard has no name."""
+    numbers = [number for number in numbers if number]
+    more = f" +{len(numbers) - 4}" if len(numbers) > 4 else ""
+    return " ".join(map(chip, numbers[:4])) + more
+
+
+def markup(pads):
+    """The controllers of a screen. One that was just pressed lights up."""
     parts = []
     for pad in pads:
-        text = f" {pad['number']}{'★' if pad['number'] == leader else ''} "
+        text = f" P{pad['number']} "
         if pad["lost"]:
             text = f'<span foreground="#ffd34d" strikethrough="true">{text}</span>'
         elif pad["flash"]:
             text = f'<span background="#f2f4f8" foreground="#10151d">{text}</span>'
         else:
-            text = f'<span background="#3a4657">{text}</span>'
+            text = chip(pad["number"])
         parts.append(text)
     if len(pads) == 1:
         name = "disconnected" if pads[0]["lost"] else pads[0]["name"]
@@ -347,13 +365,12 @@ def grid_text(grid):
 
 
 def waiting_text(state):
-    numbers = [str(pad["number"]) for pad in state["waiting"]]
+    numbers = [f"P{pad['number']}" for pad in state["waiting"]]
     if not numbers:
         if state["running"]:
             return "Does someone want to join? Press any button on another controller"
-        return "Press any button on a controller to join" if state["leader"] is None else ""
-    who = f"Controllers {', '.join(numbers)}" if len(numbers) > 1 else f"Controller {numbers[0]}"
-    return f"{who}: press L1 or R1 to choose a screen"
+        return "" if state["joined"] else "Press any button on a controller to join"
+    return f"{', '.join(numbers)}: press L1 or R1 to choose a screen"
 
 
 def note(state):
@@ -384,6 +401,13 @@ def new_text(state):
 
 
 def hint(state):
+    text = keys(state)
+    if text and state["dialog"] and state["chooser"]:
+        return f"P{state['chooser']} chooses here   ·   {text}"
+    return text
+
+
+def keys(state):
     if state["dialog"] and state["dialog"]["keys"]:
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
     if state["dialog"]:
@@ -395,12 +419,11 @@ def hint(state):
                 if len(buttons) > 1 else "")
     if state["starting"]:
         return "The first start takes a few minutes. This screen closes by itself."
-    if state["leader"] is None:
+    if not state["joined"]:
         return ("Mouse and keyboard work too: arrow keys, Enter, and Escape to "
                 f"{'resume' if state['running'] else 'exit'}")
-    action = "change player" if state["focus"] == "players" else "confirm"
-    return (f"Everyone: L1 / R1 changes screen, {state['back']} removes your controller   ·   "
-            f"Controller {state['leader']} ★: D-pad chooses, {state['confirm']} to {action}")
+    return (f"D-pad or left stick: choose   ·   {state['confirm']}: select   ·   "
+            f"L1 / R1: change your screen   ·   {state['back']}: remove your controller")
 
 
 # --- The window -------------------------------------------------------------
@@ -500,8 +523,9 @@ class Window:
     def visible(self, name, shown):
         gtk.gtk_widget_set_visible(self.get(name), bool(shown))
 
-    def show_dialog(self, dialog):
-        """Show what lib/splitsteam/update.py describes."""
+    def show_dialog(self, dialog, chooser):
+        """Show what lib/splitsteam/update.py describes. chooser: whose colour it gets."""
+        focused = ("focused", self.by(chooser))
         self.text("dialog-title", dialog["title"])
         self.text("dialog-text", dialog["text"])
         self.text("field", dialog["field"] or " ")
@@ -523,12 +547,29 @@ class Window:
                 for name in ("text", "detail", "size"):
                     self.text(f"row-{number}-{name}", row[name])
                 self.style(f"row-{number}", not row["active"] and "plain",
-                           row["focused"] and "focused")
+                           *(focused if row["focused"] else ()))
         for number in range(BUTTONS):
             shown = number < len(dialog["buttons"])
             self.visible(f"button-{number}", shown)
             self.text(f"button-{number}-text", dialog["buttons"][number] if shown else "")
-            self.style(f"button-{number}", number == dialog["focus"] and "focused")
+            self.style(f"button-{number}", *(focused if number == dialog["focus"] else ()))
+
+    @staticmethod
+    def by(number):
+        return number and f"by-{(number - 1) % len(COLORS) + 1}"
+
+    def show_cursors(self, state):
+        """Return the classes for each thing that somebody has selected."""
+        found = {}
+        for cursor in [] if state["starting"] else state["cursors"]:
+            found.setdefault(cursor["at"], []).append(cursor["number"])
+        for name in (*CHOICES, *(f"tile-{number}" for number in range(SCREENS))):
+            text = cursor_text(found.get(name, ()))
+            self.visible(f"cursor-{name}", text)
+            gtk.gtk_label_set_markup(self.get(f"cursor-{name}"), text.encode())
+        # White if several are there.
+        return {name: ("focused", len(numbers) == 1 and self.by(numbers[0]))
+                for name, numbers in found.items()}
 
     def arrange(self, state):
         """Put the tiles where the screens will be."""
@@ -594,42 +635,37 @@ class Window:
         self.visible("page", not state["dialog"])
         self.typing = bool(state["dialog"] and state["dialog"]["keys"])
         if state["dialog"]:
-            self.show_dialog(state["dialog"])
+            self.show_dialog(state["dialog"], state["chooser"])
         self.text("dialog-hint", hint(state))
         self.text("update-text", state["update"])
         self.arrange(state)
+        cursors = self.show_cursors(state)
         for number, screen in enumerate(state["screens"]):
             self.text(f"player-{number}-text", screen["player"])
             gtk.gtk_label_set_markup(self.get(f"pads-{number}"),
-                                     (markup(screen["pads"], state["leader"]) or " ").encode())
+                                     (markup(screen["pads"]) or " ").encode())
             lost = any(pad["lost"] for pad in screen["pads"])
             self.style(f"tile-{number}", screen["pads"] and "taken", lost and "lost",
-                       screen["focused"] and "focused")
-        focus = None if state["starting"] else state["focus"]
+                       *cursors.get(f"tile-{number}", ()))
+        for name in CHOICES:
+            self.style(name, *cursors.get(name, ()),
+                       name == "start" and not state["ready"] and "blocked")
         self.text("count", str(len(state["screens"])))
-        self.style("screens", focus == "screens" and "focused")
-        self.style("grid", focus == "grid" and "focused")
-        self.visible("grid", len(state["grids"]) > 1)
+        self.visible("spot-grid", len(state["grids"]) > 1)
         for number in range(GRIDS):
             shown = number < len(state["grids"])
             self.visible(f"grid-{number}", shown)
             self.text(f"grid-{number}-text", grid_text(state["grids"][number]) if shown else "")
             self.style(f"grid-{number}", number == state["grid"] and "chosen")
-        self.visible("size", state["spare"])
-        self.style("size", focus == "size" and "focused")
+        self.visible("spot-size", state["spare"])
         self.style("larger", state["larger"] and "chosen")
         self.style("same", not state["larger"] and "chosen")
-        self.style("shape", focus == "shape" and "focused")
         for name in SHAPES:
             self.style(f"shape-{name}", name == state["shape"] and "chosen")
-        self.style("start", not state["ready"] and "blocked", focus == "start" and "focused")
-        self.style("exit", focus == "exit" and "focused")
-        self.style("update", focus == "update" and "focused")
-        self.style("storage", focus == "storage" and "focused")
-        self.visible("exit", not state["starting"])
-        self.visible("shape", not state["running"])
-        self.visible("update", not (state["starting"] or state["running"]))
-        self.visible("storage", not (state["starting"] or state["running"]))
+        self.visible("spot-exit", not state["starting"])
+        self.visible("spot-shape", not state["running"])
+        self.visible("spot-update", not (state["starting"] or state["running"]))
+        self.visible("spot-storage", not (state["starting"] or state["running"]))
         self.text("start-text", "Starting…" if state["starting"]
                   else "Resume" if state["running"] else "Start")
         self.text("exit-text", "End for everyone" if state["running"] else "Exit")

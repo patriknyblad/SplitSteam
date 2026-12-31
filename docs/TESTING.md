@@ -154,7 +154,6 @@ From 0.2.0. Three or more controllers are best, but 67 to 70 need only two.
 | 72a | Set Screens to 5, choose "Same as the others" for Screen 1, and start | Three tiles above two, and black next to them | |
 | 72c | Choose 16:9 for Picture, and start Left 4 Dead without any launch options | It starts, without "No D3D device" | |
 | 73 | Set Screens to 2, and join with three controllers | The third waits, and Start is grey until it presses L1 or R1 | |
-| 74 | Press the D-pad on the second controller | Only its number lights up. The first one, with ★, makes the choices | |
 | 75 | While two controllers share a screen: turn one of them off and on. On the Deck too | It works on the same screen again. If not: `splitsteam logs broker` | |
 
 ## Storage
@@ -188,6 +187,8 @@ the player doesn't have a copy of. If they do, remove it under Storage first.
 | 89 | Change a setting that one of the PC's games keeps in its own folder. Then, under Storage, undo the changes to that game | The setting is back to what the PC has | |
 | 90 | After test 85, undo the changes to the game that the player uninstalled | The player has it again the next time | |
 | 91 | Delete the data of a small Windows game with Steam Cloud, and start it | It starts as if it's new, and gets its saves from the cloud | |
+| 150 | After 0.7.1: open the games of a player under Storage, and choose "Sorted by size" | The list is sorted by name, and by size again if you choose it once more | |
+| 151 | There, choose "Remove all games", and confirm. Start that player | Their downloads are gone, and the free space grows. The PC's games are still in their library | |
 
 ## Uninstalling
 
@@ -273,7 +274,7 @@ the fix makes it go away.
 |---|---|---|---|
 | 130 | Start a session with two players | "Starting Steam…" on each screen, until its Steam appears. Write down how long a screen is black without a text | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0. No long black screen |
 | 133 | Choose "Shut down" in one player's Steam menu | "Closing Steam…", then "… has closed Steam", and how to play again | Pass, 2026-12-30, Bazzite Game Mode, 0.7.0 |
-| 134 | After that, open the menu. With the controller that has the ★, set Screens one higher, and Resume | That player's Steam starts again | |
+| 134 | After that, open the menu. Set Screens one higher, and Resume | That player's Steam starts again | |
 
 ## A new resolution while you play
 
@@ -286,3 +287,16 @@ the fix makes it go away.
 | 139 | Start with 16:9 for Picture, and change the layout while you play | The picture is 16:9, as large as the screen allows, and centred, before and after. A game's settings offer that resolution | |
 | 140 | Start a game, open Steam's menu over it, and use the on-screen keyboard | They work as before | |
 | 141 | Play a demanding game. If it isn't smooth, put `gamescope_args=--xwayland-count 1` in the settings and compare | No difference | |
+
+## Everyone on the join screen
+
+From the version after 0.7.1. Tested here with a real KWin, and pictures of up to eight controllers.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 144 | Join with two controllers, and move with both at the same time | Each has its own colour, and P1 or P2 at what it has selected. If both select the same, it's white, with both names | |
+| 145 | Go up with the D-pad, from Start to the top | Picture, Layout, Screens, then the screens on the left, then Storage | |
+| 146 | On the screens, press right a few times, with 2 × 2 too | It goes around all screens. Up and down go to the one above or below | |
+| 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | |
+| 148 | Press L1 and R1 on both controllers | Each still goes to another screen | |
+| 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | |

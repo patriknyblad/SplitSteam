@@ -13,7 +13,7 @@ are in `docs/TESTING.md`.
 
 1. Steam on the host starts `splitsteam play` as a non-Steam game.
 2. The CLI asks the broker, a small root service, for a session.
-3. On the join screen, any button joins. The first controller chooses the screens.
+3. On the join screen, any button joins, and every controller can choose the screens.
 4. KWin gives every screen a tile.
 5. Each tile is the window of a rootless Podman container running Gamescope and Steam.
 6. When all players quit, or the host exits the game, everything is cleaned up.
@@ -110,7 +110,8 @@ are in `docs/TESTING.md`.
 - The join screen is `container/join-screen.py`, in the player image. It only draws:
   `lib/splitsteam/lobby.py` reads the controllers and sends it the whole state. It
   calls GTK through ctypes, so it needs no extra package. It must always be usable
-  with only a controller.
+  with only a controller. Each controller has a cursor (`Cursor`), and its colour is only used for
+  that controller. P1 is a controller there, and p1 a player.
 - During a session the join screen is also the menu (`session.Table.menu`). Containers go on
   behind it. Only a player who is removed is stopped, after a question.
 - Gamescope gives Steam the window's new size only if it has two X servers. We hide the second

@@ -19,8 +19,10 @@ Everything that SplitSteam can do, in detail. The [README](../README.md) has the
 - "Picture" sets the shape for everyone: 4:3, 16:9 or 21:9, with black around it, or Fill
   for the whole tile.
 - A player is a Steam login with its saves and games. The join screen shows its name in
-  Steam, with a number if several use the same account. Choose a screen and press A to put
-  another player on it.
+  Steam, with a number if several use the same account. Choose a screen and press A for a list of who
+  can play there. If they are already on another screen, the two swap places.
+- Every controller can change everything. P1, P2 and so on, each with its own colour, show who
+  has selected what. If one opens a list or a question, only that one can answer it.
 - You can start when every controller has a screen. A screen without a controller is
   fine, but nobody can control it.
 - To add somebody later, open the menu.
@@ -44,7 +46,7 @@ join screen appears over the games. Then:
 - A new controller joins with any button, also one that nobody used before.
 - L1 and R1 take your controller to another screen. B removes only your controller: your game
   keeps running, and any button brings the controller back.
-- The controller with the ★ changes the number of screens, their layout, and who plays on each.
+- Every controller can change the number of screens, their layout, and who plays on each.
   Choose a screen to swap two players, start another one, or remove it.
 - Nothing happens to the players before you choose **Resume**. A line above the tips says what will.
   Those who stay continue where they were, and new ones start.
@@ -167,6 +169,8 @@ these does one thing, for one player, and asks first:
   saves that aren't in Steam Cloud. The game stays.
 - **Reinstall Steam** deletes the Steam program, which is downloaded again at the next
   start. Games, saves and the login stay.
+- At the top of a list of games, changes or data, you can choose all of them at once, and sort
+  the list by size or by name.
 - **Delete player** deletes everything of that player, with the login and all saves that
   aren't in Steam Cloud.
 

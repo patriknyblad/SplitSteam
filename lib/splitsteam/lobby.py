@@ -118,20 +118,19 @@ class Choices:
         """The players, in the order of the screens."""
         return self.players[:self.screens]
 
-    def next_player(self, screen):
-        """Put someone on this screen who isn't on any other."""
-        now = PLAYERS.index(self.players[screen])
-        for step in range(1, len(PLAYERS)):
-            player = PLAYERS[(now + step) % len(PLAYERS)]
-            place = self.players.index(player)
-            if place >= self.screens:
-                self.players[place], self.players[screen] = self.players[screen], player
-                return
+
+class Cursor:
+    """What somebody is about to change. Each controller has one, and the keyboard."""
+
+    def __init__(self):
+        self.focus = None  # a row, or None until they press something: see Lobby.where
+        self.slot = 0      # the screen in the preview
 
 
 class Controller:
     def __init__(self, name, screen):
         self.name, self.screen = name, screen  # None: waiting
+        self.cursor = Cursor()
         self.lost = False   # it's off
         self.flash_until = 0
 
@@ -182,8 +181,9 @@ class Lobby:
         self.choices = choices or Choices()
         self.names = names or {}  # player -> the name in Steam
         self.pads = {}            # number -> Controller, in the order they joined
-        self.focus = "screens"
-        self.slot = 0             # the screen whose player can be changed
+        self.keyboard = Cursor()
+        self.typing = False       # if the keyboard was used after the controllers
+        self.owner = None         # the controller that opened a page. Only that one uses it
         self.starting = False
         self.calm_until = 0
         self.memory = memory      # in bytes, before we start
@@ -202,7 +202,9 @@ class Lobby:
                 self.gone(player)
         self.memory, self.page, self.starting = memory, None, False
         self.new = new_players() if self.programs else set()
-        self.focus, self.slot = "start", 0
+        self.keyboard, self.typing, self.owner = Cursor(), False, None
+        for pad in self.pads.values():
+            pad.cursor = Cursor()
         self.calm_until = time.monotonic() + CALM_SECONDS
 
     def gone(self, player):
@@ -222,7 +224,6 @@ class Lobby:
             elif pad.screen is not None and pad.screen > screen:
                 pad.screen -= 1
         self.choices.screens -= 1
-        self.slot = min(self.slot, self.choices.screens - 1)
 
     def put(self, screen, player):
         """Let this player have the screen. Two who play swap, and keep their controllers."""
@@ -240,18 +241,19 @@ class Lobby:
         return sorted((self.running or set()) - set(self.choices.playing))
 
     def choose_player(self, screen):
-        """A list, and not just the next one, because that could stop somebody's game."""
+        """A list of everybody who can have this screen."""
         now, playing = self.choices.players[screen], self.choices.playing
+        running = self.running or set()
         new = next((player for player in PLAYERS
                     if player not in self.names and player not in playing), None)
-        name, stops = self.player_name(now), now in self.running
+        name, stops = self.player_name(now), now in running
         rows = []
         for player in PLAYERS:
-            if player == now or player not in (*playing, *self.names, *self.running, new):
+            if player == now or player not in (*playing, *self.names, *running, new):
                 continue
             if player in playing:
                 detail = f"Now on screen {playing.index(player) + 1}. The two swap places"
-            elif player in self.running:
+            elif player in running:
                 detail = "Still running, and continues here"
             elif player in self.names:
                 detail = "Starts their own Steam here"
@@ -263,7 +265,9 @@ class Lobby:
             rows.append(("Remove this screen",
                          f"Closes the Steam and games of {name}" if stops else "",
                          lambda: self.take_away(screen)))
-        text = f"Now: {name}. Nothing changes until you choose Resume."
+        text = f"Now: {name}."
+        if self.running is not None:
+            text += " Nothing changes until you choose Resume."
         if stops:
             text += (f"\nOnly swapping keeps the games of {name} open. If you choose someone "
                      "else, they close.")
@@ -313,9 +317,9 @@ class Lobby:
                                            for pad in self.pads.values())
 
     @property
-    def leader(self):
-        """The controller that makes the choices: the first one that is still here."""
-        return next((number for number, pad in self.pads.items() if not pad.lost), None)
+    def chooser(self):
+        """Who uses the page in front, or None if everyone can."""
+        return self.owner if self.owner in self.pads and not self.pads[self.owner].lost else None
 
     def on(self, screen):
         return [number for number, pad in self.pads.items() if pad.screen == screen]
@@ -329,16 +333,12 @@ class Lobby:
             pad.screen = screen
 
     def joined(self, number, name, now):
-        self.pads[number] = Controller(name, None)
+        self.pads[number], self.typing = Controller(name, None), False
         self.fill()
         self.calm_until = now + CALM_SECONDS
-        if self.ready and all(self.on(screen) for screen in range(self.choices.screens)):
-            self.focus = "start"
 
     def left(self, number):
         self.pads.pop(number, None)
-        if self.focus == "start" and not self.ready:
-            self.focus = "screens"
 
     def connection(self, number, connected):
         if number in self.pads:
@@ -348,7 +348,6 @@ class Lobby:
         if count not in tiling.GRIDS:
             return
         self.choices.screens = count
-        self.slot = min(self.slot, count - 1)
         for pad in self.pads.values():
             if pad.screen is not None and pad.screen >= count:
                 pad.screen = None
@@ -363,75 +362,116 @@ class Lobby:
             pad.screen = (pad.screen + step) % count
 
     def rows(self):
-        """From top to bottom. The last one is Start and Exit."""
+        """From top to bottom. "players" is the preview, and the last one is Start and Exit."""
         grid = ["grid"] if len(self.choices.options) > 1 else []
         size = ["size"] if self.choices.spare else []
         if self.running is not None:  # the picture's shape can't change any more
-            return ["screens", "players", *grid, *size, "start"]
-        return ["storage", "screens", "players", *grid, *size, "shape",
+            return ["players", "screens", *grid, *size, "start"]
+        return ["storage", "players", "screens", *grid, *size, "shape",
                 "start" if self.ready else "exit"]
 
-    def move(self, direction):
-        rows = self.rows()
-        if self.focus in ("storage", "update"):  # next to each other
+    def cursor(self, number):
+        return self.keyboard if number is None else self.pads[number].cursor
+
+    def where(self, number):
+        """The row and the screen that this controller's cursor is on. None: the keyboard."""
+        cursor, pad = self.cursor(number), self.pads.get(number)
+        if cursor.focus is None:
+            if pad and pad.screen is None:
+                return "screens", 0  # so that they can make room
+            if self.running is not None or all(self.on(screen)
+                                               for screen in range(self.choices.screens)):
+                return "start", 0
+            return "players", pad.screen if pad else 0
+        focus = cursor.focus
+        # Somebody else can have made it go away.
+        if focus not in (*self.rows(), "start", "exit", "update"):
+            focus = "screens"
+        return focus, min(cursor.slot, self.choices.screens - 1)
+
+    def beside(self, screen, direction):
+        """The screen above or below this one in the preview, or None."""
+        places = self.choices.tiles.places
+        left, top, width, height = places[screen]
+        found = [(abs(y - top), x, number) for number, (x, y, across, down) in enumerate(places)
+                 if x < left + width and left < x + across
+                 and (y >= top + height if direction == "down" else y + down <= top)]
+        return min(found)[2] if found else None
+
+    def move(self, direction, number=None):
+        cursor, rows = self.cursor(number), self.rows()
+        if cursor.focus in ("storage", "update"):  # next to each other
             if direction in ("left", "right"):
-                self.focus = "update" if direction == "right" else "storage"
+                cursor.focus = "update" if direction == "right" else "storage"
                 return
-            self.focus = "storage"
+            cursor.focus = "storage"
         if direction in ("up", "down"):
-            row = rows.index(self.focus) if self.focus in rows else len(rows) - 1
-            row += 1 if direction == "down" else -1
-            if not (self.focus in ("start", "exit") and direction == "down"):
-                self.focus = rows[max(0, min(row, len(rows) - 1))]
+            if cursor.focus == "players":
+                screen = self.beside(cursor.slot, direction)
+                if screen is not None:
+                    cursor.slot = screen
+                    return
+            row = rows.index(cursor.focus) if cursor.focus in rows else len(rows) - 1
+            row = max(0, min(row + (1 if direction == "down" else -1), len(rows) - 1))
+            if cursor.focus in ("start", "exit") and direction == "down" or \
+                    rows[row] == cursor.focus:
+                return
+            cursor.focus = rows[row]
+            if cursor.focus == "players":  # begin at their own screen
+                own = self.pads[number].screen if number is not None else None
+                cursor.slot = own or 0
             return
         step = 1 if direction == "right" else -1
-        if self.focus == "screens":
+        if cursor.focus == "screens":
             self.set_screens(self.choices.screens + step)
-        elif self.focus == "players":
-            self.slot = max(0, min(self.slot + step, self.choices.screens - 1))
-        elif self.focus == "grid":
+        elif cursor.focus == "players":  # around and around
+            cursor.slot = (cursor.slot + step) % self.choices.screens
+        elif cursor.focus == "grid":
             options = self.choices.options
             place = options.index(self.choices.grid) + step
             self.choices.grid = options[max(0, min(place, len(options) - 1))]
-        elif self.focus == "size":
+        elif cursor.focus == "size":
             self.choices.larger = step < 0
-        elif self.focus == "shape":
+        elif cursor.focus == "shape":
             shapes = list(tiling.SHAPES)
             place = shapes.index(self.choices.shape) + step
             self.choices.shape = shapes[max(0, min(place, len(shapes) - 1))]
-        elif self.focus in ("start", "exit"):
-            self.focus = "start" if direction == "left" and self.ready else "exit"
+        elif cursor.focus in ("start", "exit"):
+            cursor.focus = "start" if direction == "left" and self.ready else "exit"
 
     def press(self, button, now, number=None):
         """Handle a button, or a key without a controller.
 
         Returns "start", "exit", "update", "storage" or "leave" if that has to happen now.
         """
+        cursor, place = self.cursor(number), self.where(number)
+        self.typing = number is None
         if number is not None:
-            self.pads[number].flash_until = now + FLASH_SECONDS
+            pad = self.pads[number]
+            pad.flash_until = now + FLASH_SECONDS
             if button in ("previous", "next"):
+                follows = place == ("players", pad.screen)
                 self.switch(number, 1 if button == "next" else -1)
+                if follows:
+                    cursor.slot = pad.screen
                 return None
             if button not in MOVES and now < self.calm_until:
                 return None
             if button == "back":
                 return "leave"
-            if number != self.leader:
-                return None
+        cursor.focus, cursor.slot = place
         if button in MOVES:
-            self.move(button)
+            self.move(button, number)
         elif button == "back":  # only on a keyboard
             return "exit" if self.running is None else self.confirm("start")
         elif button == "ok":
-            if self.focus == "players" and self.running is not None:
-                self.choose_player(self.slot)
-            elif self.focus == "players":
-                self.choices.next_player(self.slot)
-            elif self.focus in ("screens", "grid", "size", "shape"):
+            if cursor.focus == "players":
+                self.choose_player(cursor.slot)
+            elif cursor.focus in ("screens", "grid", "size", "shape"):
                 if self.ready:
-                    self.focus = "start"
-            elif self.focus != "start" or self.ready:
-                return self.confirm(self.focus)
+                    cursor.focus = "start"
+            elif cursor.focus != "start" or self.ready:
+                return self.confirm(cursor.focus)
         return None
 
     def click(self, word):
@@ -450,21 +490,26 @@ class Lobby:
             if name == "grid" and number < len(self.choices.options):
                 self.choices.grid = self.choices.options[number]
             elif name == "player" and number < self.choices.screens:
-                self.slot = number
-                if self.running is None:
-                    self.choices.next_player(number)
-                else:
-                    self.choose_player(number)
+                self.choose_player(number)
         return None
 
     def player_name(self, player):
         """Their name in Steam, with a number if others have the same."""
         name = self.names.get(player)
         if not name:
-            return f"New player ({player})"
+            return f"New player {player[1:]}"  # P3 is a controller
         same = [other for other in PLAYERS if self.names.get(other) == name]
         place = same.index(player)
         return f"{name} ({place + 1})" if place else name
+
+    def cursors(self):
+        """Where everyone is. The keyboard only counts if somebody uses it."""
+        numbers = [number for number, pad in self.pads.items() if not pad.lost]
+        if self.typing or not numbers:
+            numbers.append(None)
+        found = [(number, *self.where(number)) for number in numbers]
+        return [{"number": number, "at": f"tile-{slot}" if focus == "players" else focus}
+                for number, focus, slot in found]
 
     def state(self, now=0):
         def describe(numbers):
@@ -474,13 +519,11 @@ class Lobby:
 
         choices, tiles = self.choices, self.choices.tiles
         starting = len(set(choices.playing) - (self.running or set()))
-        leader = self.pads.get(self.leader)
-        names = {"○" if sony(pad.name) else "B" for pad in self.pads.values()}
+        pads = [sony(pad.name) for pad in self.pads.values() if not pad.lost]
         return {
             "units": tiles.units,
             "screens": [{"place": place, "player": self.player_name(player),
-                         "pads": describe(self.on(index)),
-                         "focused": self.focus == "players" and index == self.slot}
+                         "pads": describe(self.on(index))}
                         for index, (place, player) in enumerate(zip(tiles.places,
                                                                     choices.playing))],
             "waiting": describe(self.on(None)),
@@ -488,14 +531,14 @@ class Lobby:
             "grid": choices.options.index(choices.grid),
             "spare": bool(choices.spare), "larger": choices.larger,
             "shape": choices.shape, "ratio": tiling.SHAPES[choices.shape],
-            "focus": self.focus, "ready": self.ready, "starting": self.starting,
+            "cursors": self.cursors(), "ready": self.ready, "starting": self.starting,
             "tight": self.memory is not None and self.memory < starting * MEMORY_PER_SCREEN,
             "new": [index + 1 for index, player in enumerate(choices.playing)
                     if player in self.new and player not in (self.running or ())],
             "running": self.running is not None, "pending": self.pending(),
-            "leader": self.leader,
-            "confirm": "✕" if leader and sony(leader.name) else "A",
-            "back": " / ".join(sorted(names)) or "B"}
+            "joined": bool(pads), "chooser": self.chooser,
+            "confirm": " / ".join(sorted({"✕" if each else "A" for each in pads})) or "A",
+            "back": " / ".join(sorted({"○" if each else "B" for each in pads})) or "B"}
 
 
 class Stick:
@@ -695,11 +738,13 @@ def run(broker, window, lobby, updater, cleaner, say, step=None):
         """Do what a press asks for. Return how to continue, or None to stay here."""
         now = time.monotonic()
         if front := page():
-            if number is None or (number == lobby.leader and now >= lobby.calm_until):
+            if number is None or (lobby.chooser in (None, number) and now >= lobby.calm_until):
                 return front.press(word)
             return None
         action = (lobby.press(word, now, number) if number or word in MOVES | {"ok", "back"}
                   else lobby.click(word))
+        if lobby.page or action in ("update", "storage"):
+            lobby.owner = number
         if action == "leave":
             lobby.left(number)
             show()  # the next step takes a second

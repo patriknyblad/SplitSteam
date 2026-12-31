@@ -220,11 +220,10 @@ def cmd_storage(args):
         question = cleaner.reinstall_steam
     elif args.delete:
         question = cleaner.delete_player
-    for kind, name, ask in (("games", args.remove_game, cleaner.remove_game),
-                            ("changes", args.undo_changes, cleaner.undo_changes),
-                            ("data", args.delete_data, cleaner.delete_data)):
+    for kind, name in (("games", args.remove_game), ("changes", args.undo_changes),
+                       ("data", args.delete_data)):
         if name:
-            question, item = ask, (kind, name)
+            question, item = cleaner.ASK[kind][1], (kind, name)
     if question and not args.player:
         raise Problem("say which player, such as: splitsteam storage p1 --clear-caches")
     if args.player and not (paths.PLAYER_DATA / args.player).is_dir():
@@ -251,10 +250,16 @@ def cmd_storage(args):
             kind, name = item
             found = {each["id"]: each
                      for each in ask_storage("scan", args.player)[args.player][kind]}
-            if name not in found:
+            if name == "all" and len(found) > 1:
+                question, item = cleaner.ASK[kind][2], list(found.values())
+            elif name == "all" and found:
+                item = next(iter(found.values()))
+            elif name in found:
+                item = found[name]
+            else:
                 raise Problem(f"{args.player} doesn't have {name}. See the list in: "
                               f"splitsteam storage {args.player}")
-        question = question(found[name] if item else None)
+        question = question(item)
         say(f"{question.title}  Player: {names(args.player)} ({args.player})")
         say(question.text)
         if not args.yes:
@@ -316,11 +321,11 @@ def parser():
     actions.add_argument("--clear-caches", action="store_true",
                          help="delete what Steam makes again by itself")
     actions.add_argument("--remove-game", metavar="NUMBER",
-                         help="delete a game from this player")
+                         help="delete a game from this player, or all")
     actions.add_argument("--undo-changes", metavar="ID",
-                         help="undo what this player changed in the PC's files")
+                         help="undo what this player changed in the PC's files, for one or all")
     actions.add_argument("--delete-data", metavar="NUMBER",
-                         help="delete what Proton keeps for a game, with its saves")
+                         help="delete what Proton keeps for a game or all, with its saves")
     actions.add_argument("--reinstall-steam", action="store_true",
                          help="delete the Steam program, but not games, saves and the login")
     actions.add_argument("--delete", action="store_true",
