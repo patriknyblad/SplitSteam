@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.8.1
+
 - The Select button (View, Share or −) now opens the menu and closes everything like Guide and PS, on every controller. So it works on controllers without a Guide button too
 
 ## 0.8.0
