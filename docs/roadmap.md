@@ -49,10 +49,10 @@ time, and neither the PC nor the other player reacts to the wrong one. The
 ### 4. Nvidia graphics
 
 The driver comes from the PC, and not from the player image. See
-[graphics cards](specs/graphics-cards.md). We need somebody with an RTX card, or a friend's PC and the
-drive from the next step.
+[graphics cards](specs/graphics-cards.md). First on our RTX 3080, and then on a GTX 1080 or 1080 Ti.
 
-**Done when** two screens run on an RTX card, in Desktop Mode, and still do after an update of Bazzite.
+**Done when** two screens run on the RTX 3080, in Desktop Mode, and still do after an update of Bazzite, and
+we know whether the older cards work too.
 
 ### 5. A portable drive, by hand
 

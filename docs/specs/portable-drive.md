@@ -32,7 +32,7 @@ it was.
 |---|---|---|
 | **Processor** | 64-bit Intel and AMD | ARM, and so Macs with Apple Silicon |
 | **Start** | UEFI, which PCs have had for about ten years | Older BIOS |
-| **Graphics** | AMD, Intel, and Nvidia from GTX 16 and RTX | Older Nvidia cards |
+| **Graphics** | AMD, Intel, and Nvidia from GTX 16 and RTX. GTX 9 and 10 with a third system | Older Nvidia cards |
 | **Laptops with two cards** | On the fast one, if it can reach the screen | |
 | **Network, sound, Bluetooth** | What Bazzite supports | |
 
@@ -61,6 +61,8 @@ Nvidia one. So the drive has both, and you choose when it starts:
 - **The wrong one was chosen:** if there is a picture, SplitSteam says to restart and choose the other.
   If there isn't, the guide says so. Nothing is damaged.
 - Each system can be replaced or repaired without touching the shared part. Another one can be added later.
+- GTX 9 and 10 cards need a third version of Bazzite. If SplitSteam works well on them, the menu gets
+  "This PC has an older Nvidia card (GTX 9 or 10)".
 
 ## Making the image
 

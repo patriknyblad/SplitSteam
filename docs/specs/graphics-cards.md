@@ -15,7 +15,7 @@
 | | AMD | Intel | Nvidia |
 |---|---|---|---|
 | **Driver** | In the player image | In the player image | From the PC |
-| **Cards** | Those that Bazzite supports | Arc first | GTX 16, RTX and newer |
+| **Cards** | Those that Bazzite supports | Arc first | GTX 16, RTX and newer first. GTX 9 and 10 if it works |
 | **Game Mode** | Yes | Bazzite has it for Arc, with caveats | Bazzite has it, with more caveats |
 | **How hard for us** | | Small | Large |
 
@@ -52,8 +52,16 @@ it can't be in the image: each system update could break it. It has to come from
 - Gamescope in a window has an
   [open problem with Nvidia](https://github.com/ValveSoftware/gamescope/issues/2643). Every screen
   of ours is such a window.
-- Bazzite's [own list](https://docs.bazzite.gg/General/FAQ/) has older cards on another driver.
-  Those are out of scope.
+
+### GTX 9 and 10
+
+Bazzite has a [version of its own](https://docs.bazzite.gg/General/FAQ/) for these, with driver 580, the last
+one that supports them. Because the driver comes from the PC, SplitSteam should need nothing special for it.
+
+- That version has no Game Mode, so only Desktop Mode.
+- Some DirectX 12 games are [reported](https://github.com/picxsou/vkd3d-proton-pascal-nvdgc) to miss parts of
+  the picture with newer versions of Proton. That's between the card and Proton, and we don't work around it.
+- They get no promise: if they need a lot of extra work, they are out again.
 
 ## Out of scope
 
@@ -71,7 +79,7 @@ it can't be in the image: each system update could break it. It has to come from
 
 ## Open questions
 
-- Who can test? We only have AMD.
+- Who can test Intel? We have AMD, and for Nvidia an RTX 3080, a GTX 1080 and a GTX 1080 Ti.
 - Does Nvidia's free driver, NVK, play well enough? It's in Mesa, so it could be in the image, but the
   PC would need the matching kernel driver too.
 - How much memory on the card does each screen need?
