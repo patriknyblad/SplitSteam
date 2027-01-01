@@ -57,7 +57,7 @@ Nvidia one. So the drive has both, and you choose when it starts:
 
 - You always go on where you left off, whichever system you started the last time.
 - Both have the same user, with the same number, so that the files belong to the same person.
-- The menu begins on what you chose last. It doesn't go on by itself the first time on a PC.
+- The menu begins on what you chose last, and waits for you, because the PC can be another one.
 - **The wrong one was chosen:** if there is a picture, SplitSteam says to restart and choose the other.
   If there isn't, the guide says so. Nothing is damaged.
 - Each system can be replaced or repaired without touching the shared part. Another one can be added later.
