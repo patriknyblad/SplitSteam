@@ -1,0 +1,86 @@
+# SplitSteam
+
+Split screen anything. SplitSteam divides the screen of one gaming PC among one to eight
+players, and gives each of them a Steam of their own.
+
+## Who it's for
+
+Friends and families with one good PC, one big TV and a couch. They want to play together, but
+most PC games have no split screen, and Steam lets only one person play at a time.
+
+They hold controllers. Nobody should need a keyboard or a terminal once it's installed, and
+somebody who has never seen it must be able to join.
+
+## What it's like
+
+1. Start SplitSteam from Steam, like any other game.
+2. Everyone presses a button to join, and picks a screen.
+3. Each screen is a complete Steam in Big Picture: that player's account, games and saves.
+4. Play the same game over a virtual LAN, different games, or share one screen in a local
+   multiplayer game.
+5. Shut down Steam on each screen, and the PC is a normal PC again.
+
+## Principles
+
+When two goals conflict, these decide:
+
+- **A controller is enough.** Everything that you need while playing works from the couch.
+- **Your controller only does your things.** It never reaches another player's game or the
+  PC's own Steam.
+- **The PC stays as it was.** Players can't change its games and files. Uninstalling removes
+  everything that we added.
+- **Nothing is lost by surprise.** Before something is deleted or closed, we say what, whose, and
+  what can't be undone. The safe answer is the one that's already chosen.
+- **Generic, never per game.** No handlers or exceptions for single games or emulators. If a
+  solution needs a list of them, it's the wrong solution.
+- **Small on the host.** Dependencies go in the player image. Only what must be root is root.
+- **Light on the drive.** What can be shared is there once. What a player adds or changes is theirs.
+- **Say what is going on.** No unexplained black screens, and no words that only we understand.
+
+## Where it runs
+
+- Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
+- SteamOS on a Steam Deck is experimental, with external controllers.
+
+## What it won't do
+
+- Get around Steam's licences. Everyone uses their own account, and to play the same game on
+  several screens, each account needs it.
+- Get around anti-cheat.
+- Be a security boundary. Containers keep players apart, as roommates and not as strangers.
+- Change games, or add split screen to them.
+- Stream to other devices. Others do that well.
+
+Other graphics cards, desktops and Linux systems aren't ruled out, but not planned. Each needs
+somebody who can test it.
+
+## Features
+
+[roadmap.md](roadmap.md) says what is built. A spec describes what we want, built or not.
+[glossary.md](glossary.md) explains the words.
+
+**Getting it**
+
+- [Installer](specs/installer.md): one line to install, update, repair and remove
+- [Terminal output](specs/terminal-output.md): how everything in a terminal looks
+- [Updates](specs/updates.md): from the join screen, and back to the previous version
+- [In your Steam library](specs/steam-library.md): start it like a game, also in Game Mode
+
+**Playing**
+
+- [Join screen](specs/join-screen.md): who plays where
+- [Screens](specs/screens.md): layouts and the shape of the picture
+- [Controllers](specs/controllers.md): each one reaches only its own player
+- [Players](specs/players.md): a Steam of their own, and a virtual LAN
+- [Menu](specs/menu.md): change something while you play, and get out if it's stuck
+
+**Games and files**
+
+- [The PC's games](specs/pc-games.md): shared without copies, also emulators
+- [Storage](specs/storage.md): what takes space, and how to delete it
+
+**More devices**
+
+- [Sound](specs/sound.md): headphones for each player
+- [Microphones](specs/microphones.md): voice chat for each player
+- [Keyboard and mouse](specs/keyboard-and-mouse.md): a player doesn't need a controller

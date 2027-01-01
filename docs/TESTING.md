@@ -22,7 +22,7 @@ describe an older version.
 | 10 | After the next release, run the one-liner | It shows the notes and updates. Both players are still logged in | Pass, 2026-12-28, 0.1.1 |
 | 11 | `splitsteam rollback` | `splitsteam version` shows the old version | Pass, 2026-12-28, 0.1.3 |
 | 12 | `splitsteam doctor` | It names your main screen, with the right resolution and refresh rate | Pass, 2026-12-28, 0.1.2 |
-| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV) |
+| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV). Only in the intro video of Steam, so it's probably the video |
 | 14 | Open another window with Meta or Alt+Tab, then click a player | The players go behind it, and both come back | Pass, 2026-12-28, 0.1.2 |
 | 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | Pass, 2026-12-28, 0.1.2 |
 | 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | Pass, 2026-12-28, 0.1.2 |
@@ -222,6 +222,7 @@ Tested here with the real lock screen of KWin 6, but not with a whole desktop, a
 | 102 | In Desktop Mode, set the screen to lock and turn off after 1 minute, in the system settings. Start a session, and touch nothing for 3 minutes | The picture stays on | |
 | 103 | End the session, move the mouse, and then touch nothing for 2 minutes | The screen locks and turns off, as before | |
 | 104 | On the Deck in Game Mode, set the shortest time to sleep. Start a session, and play with a controller for longer than that | Write down if the screen gets dark, or the Deck sleeps | |
+| 152 | While a game runs on two screens, put the PC to sleep with its power button or from the desktop. Wake it, and wait 10 seconds | Both games are still there, with picture and sound, and each controller works in its own game. Write down what doesn't | |
 
 ## SD card, after the fix
 

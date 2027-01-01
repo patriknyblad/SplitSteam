@@ -1,0 +1,70 @@
+# Roadmap
+
+What is done and what is next. The specs in [specs/](specs/) say how each feature should behave,
+[TESTING.md](TESTING.md) has the results on real hardware, and the
+[changelog](../CHANGELOG.md) what changed in each version.
+
+## Done
+
+| Milestone | Version |
+|---|---|
+| Install, update, repair and go back with one line | 0.1.0 |
+| Each controller reaches only its own player, with virtual pads and a LAN between players | 0.1.3 |
+| Game Mode, from start to end with only controllers | 0.1.4 |
+| The entry in the Steam library | 0.1.6 |
+| The join screen, and updates from it | 0.1.7, 0.1.8 |
+| SteamOS on a Steam Deck, experimental | 0.1.9 |
+| The big files on another drive, and the PC's non-Steam games and emulators | 0.1.10 |
+| Up to eight screens and sixteen controllers, and the shape of the picture | 0.2.0 |
+| The PC's games without copies, and Storage | 0.3.0 |
+| Uninstalling leaves nothing behind | 0.4.0 |
+| An icon, and pictures in the Steam library | 0.5.0 |
+| Force quit with a controller, and restarting one player | 0.6.0 |
+| The menu while you play, and a live resolution | 0.7.0, 0.7.1 |
+| Every controller uses the join screen, and deleting whole lists under Storage | 0.8.0 |
+
+## Next
+
+### 1. Headphones and microphones
+
+[Sound](specs/sound.md) and [microphones](specs/microphones.md).
+
+**Done when** two players each hear only their own game in their own headset, one of them
+Bluetooth, and can change that from the menu while they play. Voice chat hears only the right person.
+
+### 2. A test for keyboard and mouse
+
+A small test, before we build the rest: does a mouse that we pass to a player's Gamescope feel
+right in a fast game? See [keyboard and mouse](specs/keyboard-and-mouse.md).
+
+**Done when** we know whether aiming is as good as without SplitSteam, and whether two mice can
+be used at once. If not, we stop here and write down why.
+
+### 3. Keyboards and mice
+
+**Done when** one player with a keyboard and mouse and another with a controller play at the same
+time, and neither the PC nor the other player reacts to the wrong one.
+
+## Before version 1.0
+
+- No open tests in [TESTING.md](TESTING.md) for deleting, uninstalling and emulator saves, because
+  mistakes there can't be undone.
+- Sleep and wake during a session works, or we prevent it.
+- A controller that loses its connection comes back, also on the Steam Deck, where one didn't.
+- Three or more screens with as many controllers, tried on real hardware.
+- Somebody else has installed it on their own PC.
+
+## Later, maybe
+
+- **HDR.** Nobody has looked into it.
+- **Remember controllers.** The player on each screen is remembered, but not who holds which
+  controller. Joining takes one press, so this only helps if people always use the same one.
+- **Turn off Steam Input by ourselves** for the entry in the PC's Steam. Now the user has to.
+- **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
+- **The Steam Deck's own controls** as one of the controllers.
+
+## Open questions
+
+- How much delay do the extra layers of windows add? Never measured.
+- Can Steam Input be turned off for one entry from a script?
+- Does a Steam Deck in Game Mode go to sleep while people play with external controllers?
