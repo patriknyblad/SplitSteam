@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.9.2
+
 - Opening the menu no longer disconnects the controllers, so games such as Megabonk keep working after it. Games don't pause by themselves any more when it opens
 - `splitsteam logs play` no longer loses lines in Game Mode
 
