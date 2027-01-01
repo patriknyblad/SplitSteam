@@ -89,6 +89,7 @@ If your terminal says that it doesn't know `splitsteam`, which is normal on Stea
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
 | `splitsteam storage` | show what takes space, and delete it |
+| `splitsteam settings` | open the [settings](SETTINGS.md) in an editor |
 | `splitsteam add-to-steam` | add it to your Steam library |
 | `splitsteam remove-from-steam` | take it out again, while Steam is closed |
 | `splitsteam update` | install the newest version |
@@ -129,7 +130,8 @@ Good to know:
   shared.
 - Until version 0.2, players got copies of the games. Those stay, and count as the player's
   own. To use the PC's files instead, remove them under Storage.
-- To turn sharing off, set `share_games=no`.
+- Your games are in another folder? Add it to [`folders`](SETTINGS.md#folders).
+- To turn sharing off, set [`share_games=no`](SETTINGS.md#share_games).
 
 ## Your non-Steam games and emulators
 
@@ -220,15 +222,9 @@ the join screen. Games then see a normal screen of that shape.
 
 ## Settings
 
-Settings go in `~/.config/splitsteam/config`. All are optional:
+You don't need any. To change something, such as which folders the players can see, or how large the picture is:
 
-    # Or top-bottom, or columns and rows such as 2x2. Only used until you choose one
-    layout=side-by-side
-    # What each player's games run at. Without these, their part of the screen
-    # at its full resolution and refresh rate. Lower is faster. If you chose a shape
-    # for the picture, only height and refresh count.
-    width=1280
-    height=1440
-    refresh=60
-    # Give the players the games installed on this PC
-    share_games=yes
+    splitsteam settings
+
+It opens `~/.config/splitsteam/config`, which explains itself. [Settings](SETTINGS.md) has everything about
+each one, with examples.

@@ -15,8 +15,13 @@ import shutil
 from pathlib import Path
 from typing import NamedTuple
 
+from . import paths
+
 PLAYER_HOME = "/home/player"
-STEAM = ".local/share/Steam"  # below a home folder, on Bazzite and in the image
+STEAM = ".local/share/Steam"  # below a home folder, in the image and on most PCs
+# Where the PC's own Steam can be too: from Debian's package, Flatpak, and Snap.
+OTHER_STEAMS = (".steam/debian-installation", ".var/app/com.valvesoftware.Steam/" + STEAM,
+                "snap/steam/common/" + STEAM)
 FULLY_INSTALLED = "4"
 TOKEN = re.compile(r'"((?:\\.|[^"\\])*)"|([{}])|//[^\n]*', re.DOTALL)
 
@@ -64,9 +69,20 @@ def read_vdf(path, name):
     return block if isinstance(block, dict) else {}
 
 
+def pc_steam(home):
+    """The folder of the PC's own Steam. It doesn't have to exist."""
+    for folder in paths.folders():
+        if (folder / "userdata").is_dir() and (folder / "steamapps").is_dir():
+            return folder
+    for name in (STEAM, *OTHER_STEAMS):
+        if (home / name / "steamapps").is_dir():
+            return home / name
+    return home / STEAM
+
+
 def libraries(steam):
-    """Return the steamapps folders of all Steam libraries, on all drives."""
-    folders = [steam]
+    """Return the steamapps folders of all the PC's Steam libraries, on all drives."""
+    folders = [steam, *paths.folders()]
     for entry in read_vdf(steam / "steamapps/libraryfolders.vdf", "libraryfolders").values():
         if isinstance(entry, dict) and entry.get("path"):
             folders.append(Path(entry["path"]))

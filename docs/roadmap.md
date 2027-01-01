@@ -25,39 +25,27 @@ What is done and what is next. The specs in [specs/](specs/) say how each featur
 
 ## Next
 
-### 1. Headphones and microphones
+Now it's about running on as many PCs as possible, so whatever keeps somebody from using SplitSteam
+comes first. The graphics card does that for more people than their Linux.
 
-[Sound](specs/sound.md) and [microphones](specs/microphones.md).
+### 1. Any Linux PC
 
-**Done when** two players each hear only their own game in their own headset, one of them
-Bluetooth, and can change that from the menu while they play. Voice chat hears only the right person.
+Steps 1 to 3 of [run anywhere](specs/run-anywhere.md): a KWin of our own, no Steam needed on the PC, and an
+installer that checks what a PC can do instead of its name. All of that is built. What is left is trying it on
+other systems, which the portable drive makes easy.
 
-### 2. A KWin of our own
+**Done when** two screens run on a PC with GNOME, without Steam and without KDE, and on Ubuntu, Fedora and Arch.
 
-Step 1 of [run anywhere](specs/run-anywhere.md): KWin comes from our image, and no longer from the PC. It's
-before keyboards, mice and Nvidia, because all of them depend on how windows are shown.
+### 2. A portable drive, by hand
 
-It works on a Steam Deck and on Bazzite in both modes, and nothing of the PC's KDE is used any more. What is
-left: the mouse in games that capture it, and a desktop without KDE.
+Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
+a shared home folder. It starts with only the AMD version. Then we can also test
+other PCs and graphics cards without touching what is on them.
 
-**Done when** the same session works in Desktop Mode and in Game Mode with only our KWin, and nobody
-notices a difference in speed or delay.
+**Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
+PCs started as before afterwards.
 
-### 3. A test for keyboard and mouse
-
-A small test, before we build the rest: does a mouse that we pass to a player's Gamescope feel
-right in a fast game? See [keyboard and mouse](specs/keyboard-and-mouse.md).
-
-**Done when** we know whether aiming is as good as without SplitSteam, and whether two mice can
-be used at once. If not, we stop here and write down why.
-
-### 4. Keyboards and mice
-
-**Done when** one player with a keyboard and mouse and another with a controller play at the same
-time, and neither the PC nor the other player reacts to the wrong one. The
-[button combinations](specs/button-combinations.md) work on the keyboard.
-
-### 5. Nvidia graphics
+### 3. Nvidia graphics
 
 The driver comes from the PC, and not from the player image. See
 [graphics cards](specs/graphics-cards.md). First on our RTX 3080, and then on a GTX 1080 or 1080 Ti.
@@ -65,23 +53,14 @@ The driver comes from the PC, and not from the player image. See
 **Done when** two screens run on the RTX 3080, in Desktop Mode, and still do after an update of Bazzite, and
 we know whether the older cards work too.
 
-### 6. A portable drive, by hand
-
-Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
-a shared home folder. It can start at any time with only the AMD version, because it needs nothing of the
-above.
-
-**Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
-PCs started as before afterwards.
-
-### 7. Intel graphics
+### 4. Intel graphics
 
 Two packages in the player image, and a check in the installer. See
 [graphics cards](specs/graphics-cards.md).
 
 **Done when** somebody with an Intel Arc card has played with two screens.
 
-### 8. The image for a portable drive
+### 5. The image for a portable drive
 
 One [image](specs/portable-drive.md) with both systems and SplitSteam in it, for as much hardware as
 possible.
@@ -89,12 +68,39 @@ possible.
 **Done when** somebody else has written it to a drive, and it has started on PCs with AMD, Intel and
 Nvidia graphics.
 
-### 9. Any Linux PC
+### 6. Without a desktop
 
-Steps 2 and 3 of [run anywhere](specs/run-anywhere.md): no Steam needed on the PC, and the installer checks what
-a PC can do instead of its name.
+Step 4 of [run anywhere](specs/run-anywhere.md): SplitSteam opens the screen itself, and the controller service
+starts without systemd. Then small systems can run it too.
 
-**Done when** two screens run on a PC with GNOME, without Steam and without KDE.
+**Done when** two screens run on a PC that starts only SplitSteam.
+
+### 7. ARM
+
+[ARM computers](specs/arm.md): another player image, with what Steam needs to run games made for x86.
+
+**Done when** two screens run on a Linux PC or handheld with an ARM processor.
+
+### 8. A test for keyboard and mouse
+
+A small test, before we build the rest: does a mouse that we pass to a player's Gamescope feel
+right in a fast game? See [keyboard and mouse](specs/keyboard-and-mouse.md).
+
+**Done when** we know whether aiming is as good as without SplitSteam, and whether two mice can
+be used at once. If not, we stop here and write down why.
+
+### 9. Keyboards and mice
+
+**Done when** one player with a keyboard and mouse and another with a controller play at the same
+time, and neither the PC nor the other player reacts to the wrong one. The
+[button combinations](specs/button-combinations.md) work on the keyboard.
+
+### 10. Headphones and microphones
+
+[Sound](specs/sound.md) and [microphones](specs/microphones.md).
+
+**Done when** two players each hear only their own game in their own headset, one of them
+Bluetooth, and can change that from the menu while they play. Voice chat hears only the right person.
 
 ### To explore: Batocera
 

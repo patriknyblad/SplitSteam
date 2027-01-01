@@ -1,7 +1,7 @@
 """install.sh against a fake home, a fake system and a local release server.
 
 Real: bash, curl, tar, checksums, locking, the terminal. Fake (in `stubs`):
-sudo, podman, systemctl, rpm-ostree, restorecon, lspci, kwin_wayland and id.
+sudo, podman, systemctl, udevadm, all package managers, restorecon, lspci and id.
 """
 import fcntl
 import os
@@ -32,7 +32,7 @@ if [ "$1" = --root ]; then  # another drive has its own images
     [ "$1" != pull ] || echo "TMPDIR=$TMPDIR" >> "$CALLS"
 fi
 case "$1 $2" in
-    "--version ") echo "podman version 5.6.0" ;;
+    "--version ") echo "podman version ${PODMAN_VERSION:-5.6.0}" ;;
     "images --format") cat "$IMAGES"; echo "docker.io/library/other@sha256:$(printf 0%.0s $(seq 64))" ;;
     "image exists") grep -qxF "$3" "$IMAGES" ;;
     "pull --quiet")
@@ -42,10 +42,13 @@ case "$1 $2" in
             [ ! -e "/proc/$$/fd/$fd" ] || echo "$fd" >> "$LEFTOVER"
         done
         echo "$3" >> "$IMAGES" ;;
-    "run --rm") [ -z "$FAIL_RUN" ] || { echo "$FAIL_RUN"; exit 125; } ;;
+    "run --rm")
+        case "$*" in *unshare*) [ -z "$FAIL_SANDBOX" ] || exit 1 ;; esac
+        [ -z "$FAIL_RUN" ] || { echo "$FAIL_RUN"; exit 125; } ;;
     "rmi --ignore")
         shift 2
         for image; do sed -i "\\\\|^$image\\$|d" "$IMAGES"; done ;;
+    "unshare awk") echo "${ID_RANGES-2}" ;;
     "unshare "*) shift; exec "$@" ;;
 esac''',
     "systemctl": '''
@@ -62,7 +65,13 @@ esac''',
     "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
-    "kwin_wayland": "",
+    "newuidmap": "",
+    "modprobe": 'echo "modprobe $*" >> "$CALLS"',
+    "udevadm": '''
+echo "udevadm $*" >> "$CALLS"
+[ "$1" != trigger ] || [ -n "$NO_UINPUT" ] || touch "$SPLITSTEAM_TEST_ROOT/dev/uinput"''',
+    # Not Bazzite's, so a test has to choose one.
+    **dict.fromkeys(("dnf", "apt-get", "pacman", "zypper"), None),
     "id": 'echo "${FAKE_UID:-1000}"',
 }
 
@@ -129,8 +138,10 @@ class InstallerTest(unittest.TestCase):
         self.stubs = top / "stubs"
         self.stubs.mkdir()
         for name, script in STUBS.items():
-            (self.stubs / name).write_text("#!/bin/sh\n" + script + "\n")
-            (self.stubs / name).chmod(0o755)
+            if script is not None:
+                self.stub(name, script)
+        (self.root / "dev").mkdir()
+        (self.root / "dev/uinput").touch()
         self.env = {
             "HOME": str(self.home), "PATH": f"{self.stubs}:{self.bin}",
             "TERM": "xterm-256color", "LANG": "C.UTF-8", "TMPDIR": str(top),
@@ -142,8 +153,12 @@ class InstallerTest(unittest.TestCase):
 
     # --- Helpers
 
+    def stub(self, name, script):
+        (self.stubs / name).write_text("#!/bin/sh\n" + script + "\n")
+        (self.stubs / name).chmod(0o755)
+
     def os_release(self, name):
-        (self.root / "etc/os-release").write_text(f'NAME="X"\nID={name}\nVERSION_ID="43"\n')
+        (self.root / "etc/os-release").write_text(f'NAME="{name.title().replace("os", "OS")}"\nID={name}\nVERSION_ID="43"\n')
 
     def gpu(self, vendor):
         path = self.root / "sys/class/drm/card1/device/vendor"
@@ -176,7 +191,8 @@ class InstallerTest(unittest.TestCase):
                        {**self.env, **env})
         output, seen, waiting = "", 0, list(answers)
         # Those that a test doesn't answer get the default.
-        defaults = [text for text in ("What would you like to do?", "Which one?")
+        defaults = [text for text in ("What would you like to do?", "Which one?",
+                                     "Open the settings now?")
                     if not any(text in wanted for wanted, _ in answers)]
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -243,7 +259,6 @@ class InstallerTest(unittest.TestCase):
         output = self.run_script("--yes")
         self.assertIn("AMD Radeon RX 7800 XT", output)
         self.assertIn("Bazzite 43", output)
-        self.assertNotIn("without KDE", output)
         self.assertIn("Done!", output)
         self.assertNotIn("\x1b", output)
         self.assertEqual(self.installed(), "0.3.0")
@@ -454,17 +469,75 @@ class InstallerTest(unittest.TestCase):
             self.assertFalse(self.data.exists())
 
         refused("root", FAKE_UID="0")
-        self.os_release("fedora")
-        refused("isn't Bazzite or SteamOS")
-        self.os_release("bazzite")
+        refused("Podman 4.2.1 is too old", PODMAN_VERSION="4.2.1")
+        refused("Podman 3.4.4 is too old", PODMAN_VERSION="3.4.4")
+        refused("no user IDs for containers", ID_RANGES="1")
+        refused("Podman can't start containers", ID_RANGES="")
         self.gpu("0x10de")
         refused("No AMD")
         self.gpu("0x1002")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
 
-    def test_without_kde(self):
-        (self.stubs / "kwin_wayland").unlink()
-        self.assertIn("hasn't been tested without KDE", self.run_script("--yes"))
+    def test_another_system_without_kde(self):
+        self.os_release("fedora")
+        output = self.run_script("--yes")
+        self.assertIn("✓ Fedora 43", output)
+        self.assertEqual(self.installed(), "0.3.0")
+
+    def test_other_package_managers(self):
+        (self.stubs / "rpm-ostree").unlink()
+        (self.stubs / "newuidmap").unlink()
+        for manager, command in (("apt-get", "apt-get install uidmap"),
+                                 ("pacman", "pacman -S --needed shadow"),
+                                 ("zypper", "zypper install shadow-pw-mgmt"),
+                                 ("dnf", "dnf install shadow-utils")):
+            self.stub(manager, f'echo "{manager} $*" >> "$CALLS"\n'
+                               f'echo "#!/bin/sh" > {self.stubs}/newuidmap\n'
+                               f'chmod +x {self.stubs}/newuidmap')
+            with self.subTest(manager):
+                self.clear_calls()
+                output = self.run_terminal(answers=[("Install it now?", "y"),
+                                                    ("Install now?", "n")])
+                self.assertIn(f"sudo {command}", output)
+                self.assertIn(f"Found     {manager}", output)
+                self.assertRegex(re.sub("\x1b\\[\\d+m", "", output), "Reboot +No")
+                self.assertIn(command, self.calls.read_text())
+            (self.stubs / manager).unlink()
+            (self.stubs / "newuidmap").unlink()
+        output = self.run_script("--yes", status=1)
+        self.assertIn("Package   newuidmap", output)
+        self.assertIn("In your system's own way", output)
+        self.assertIn("run this installer again", output)
+
+    def test_without_systemd(self):
+        (self.stubs / "systemctl").unlink()
+        self.assertIn("doesn't use systemd", self.run_script("--yes", status=1))
+
+    def test_virtual_controllers_without_steam_on_the_pc(self):
+        rule = self.root / "etc/udev/rules.d/70-splitsteam.rules"
+        self.run_script("--yes")
+        self.assertFalse(rule.exists())  # Steam's package has one
+        (self.root / "dev/uinput").unlink()
+        output = self.run_script("--yes")
+        self.assertIn('KERNEL=="uinput"', rule.read_text())
+        self.assertIn(str(rule), output)
+        self.assertIn("can make controllers", output)
+        (self.root / "dev/uinput").unlink()
+        self.assertIn("Restart the PC", self.run_script("--yes", NO_UINPUT="1"))
+        self.uninstall()
+        self.assertFalse(rule.exists())
+
+    def test_it_is_in_the_menu(self):
+        entry = self.home / ".local/share/applications/splitsteam.desktop"
+        self.run_script("--yes")
+        self.assertIn(f"Exec={self.home}/.local/bin/splitsteam play", entry.read_text())
+        self.uninstall()
+        self.assertFalse(entry.exists())
+
+    def test_sandboxes_are_forbidden(self):
+        output = self.run_script("--yes", FAIL_SANDBOX="1")
+        self.assertIn("may not let Steam start games", output)
+        self.assertEqual(self.installed(), "0.3.0")
 
     def test_the_image_is_prepared_before_switching(self):
         """Otherwise the first start is so slow that the join screen gives up."""
@@ -543,7 +616,7 @@ class InstallerTest(unittest.TestCase):
         self.assertIn(f"TMPDIR={ours}/containers/tmp", self.calls.read_text())
         # Podman's normal storage comes first, for the user's own containers.
         podman = [line for line in self.calls.read_text().splitlines() if "podman" in line
-                  and "--version" not in line]
+                  and "--version" not in line and "unshare awk" not in line]
         self.assertEqual(podman[0], "podman ps --quiet")
 
         # Updates remember it, and rolling back does too.
@@ -651,7 +724,7 @@ class InstallerTest(unittest.TestCase):
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()
         output = self.run_terminal("--yes", answers=[("Install it now?", "")])
-        self.assertIn("NEEDS TO INSTALL SOMETHING", output)
+        self.assertIn("NEEDS SOMETHING THAT YOUR SYSTEM DOESN'T HAVE", output)
         self.assertIn("sudo rpm-ostree install podman", output)
         self.assertNotIn("rpm-ostree", self.calls.read_text())
         # No terminal means no.
@@ -805,6 +878,17 @@ class InstallerTest(unittest.TestCase):
         self.run_terminal(answers=[("What would you like to do?", "1"), ("Type", "uninstall")])
         self.assertFalse(self.data.exists())
 
+    def test_opening_the_settings(self):
+        self.stub("xdg-open", 'echo "xdg-open $*" >> "$CALLS"')
+        output = self.run_terminal(answers=[("Install now?", "y"), ("Open the settings now?", "")])
+        self.assertIn("splitsteam settings", output)
+        self.assertNotIn("xdg-open", self.calls.read_text())
+        self.publish("0.4.0")
+        output = self.run_terminal(answers=[("Open the settings now?", "y")], DISPLAY=":1")
+        self.assertIn(f"xdg-open {self.home}/.config/splitsteam/config", self.calls.read_text())
+        self.assertIn("Done!", output)
+        self.assertNotIn("Open the settings", self.run_script("--yes"))
+
     def test_uninstall_leaves_nothing(self):
         before = sorted(self.home.rglob("*"))
         self.run_script("--yes")
@@ -812,8 +896,10 @@ class InstallerTest(unittest.TestCase):
         self.run_script("--yes")
         self.save()
         config = self.home / ".config/splitsteam/config"
-        config.parent.mkdir(parents=True)
+        self.assertIn("#folders=~:/run/media", config.read_text())
         config.write_text("share_games=no\n")
+        self.run_script("--yes")
+        self.assertEqual(config.read_text(), "share_games=no\n")
         runtime = self.top / "runtime"
         (runtime / "splitsteam-containers/x").mkdir(parents=True)
         output = self.run_terminal("--uninstall", answers=[("Type", "uninstall")],

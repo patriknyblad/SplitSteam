@@ -26,7 +26,21 @@ and nobody can break it.
 - A player begins with the PC's saves and settings. Once they change a file, they keep theirs.
 - Browsers, passwords, keys, documents and pictures are covered.
 
-`share_games=no` turns all of this off.
+`share_games=no` turns all of this off. SplitSteam works as well then. The players only have to download
+their games.
+
+## Which folders
+
+The setting `folders` lists what the players may see, so that it works however somebody arranges their PC:
+
+    folders=~:/mnt:/data/roms
+
+- They are at the same place for the players, each in a layer. So paths in games and emulators still fit.
+- A folder that is a Steam library, or Steam's own folder, is recognised. Its games go to everyone's library.
+- The default has the home folder, the places for drives on all systems that we know, and Flatpak. What a PC
+  doesn't have is skipped. Without non-Steam games on the PC, the default shows nothing.
+- What is normally covered can be chosen by naming it, such as `~/Documents/ROMs`. The rest stays covered.
+- The system's own folders and the players' are never shared.
 
 ## When it goes wrong
 
@@ -44,6 +58,7 @@ and nobody can break it.
 
 ## Decisions
 
+- **One default list for all systems,** and not one for each. Otherwise it would be wrong on all that we don't know.
 - **Layers, not copies.** They work on any Linux file system and between drives, and take no space.
 - **Two Steams never write to one library.** That would damage it. So we lend each player the game's
   manifest for one session, and take it back.

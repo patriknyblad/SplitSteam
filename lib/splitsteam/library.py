@@ -14,6 +14,7 @@ TOOL = "steamos-add-to-steam"
 ENTRY = b".local/bin/splitsteam"  # in Steam's list of non-Steam games
 FIRST_ACCOUNT = 76561197960265728  # a Steam ID minus this is its userdata folder
 WAIT_SECONDS = 15
+MENU_ENTRY = ".local/share/applications/splitsteam.desktop"  # install.sh removes it
 
 
 def running(home):
@@ -49,15 +50,22 @@ def desktop_file(home):
     if " " in command:
         command = f'"{command}"'
     return ("[Desktop Entry]\nType=Application\nName=SplitSteam\n"
-            "Comment=Many players. One screen.\n"
+            "Comment=Split screen anything.\n"
             f"Exec={command} play\n"
             f"Icon={paths.DATA}/current/art/steam/icon.png\n"
             "Terminal=false\nCategories=Game;\n")
 
 
+def add_to_menu():
+    """So that it also starts without Steam, and Steam can find it under "Add a Non-Steam Game"."""
+    file = paths.HOME / MENU_ENTRY
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(desktop_file(paths.HOME))
+
+
 def add(say):
     """Ask Steam to add SplitSteam, and wait until it has."""
-    steam = paths.HOME / games.STEAM
+    steam = games.pc_steam(paths.HOME)
     if added(steam):
         say("✅ SplitSteam is already in your Steam library.")
         return
@@ -82,7 +90,8 @@ def add(say):
                               f"{paths.HOME}/.local/bin/splitsteam   with launch option: play")
             time.sleep(0.5)
     except FileNotFoundError:
-        raise Problem(f"{TOOL} is missing. Is this Bazzite or SteamOS?") from None
+        raise Problem("I can't do that on this system. In Steam, choose Games, Add a Non-Steam "
+                      "Game to My Library, and select SplitSteam there") from None
     except subprocess.TimeoutExpired:
         raise Problem("Steam doesn't answer. Look in your library before you try "
                       "again") from None

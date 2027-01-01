@@ -40,8 +40,8 @@ When two goals conflict, these decide:
 
 ## Where it runs
 
-- Now: Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
-- Experimental: SteamOS on a Steam Deck, with external controllers.
+- Built for Bazzite and SteamOS, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
+- Should run on other Linux systems with systemd too.
 - Wanted: [Nvidia and Intel graphics](specs/graphics-cards.md), an
   [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
   [Macs](specs/apple-silicon.md) and [other ARM computers](specs/arm.md).

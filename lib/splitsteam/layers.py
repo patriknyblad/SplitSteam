@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from . import games, paths
 
-DRIVES = ("/run/media", "/var/mnt", "/mnt")
+DRIVES = ("/run/media", "/media", "/var/mnt", "/mnt")  # with a folder for each drive
 FLATPAK = "/var/lib/flatpak"
 UNSUPPORTED = re.compile(r'[:,"\\\x00-\x1f]')  # by Podman's or the kernel's options
 
@@ -28,7 +28,7 @@ HIDDEN = """
 .var/app/org.mozilla.firefox .var/app/org.mozilla.Thunderbird .var/app/com.google.Chrome
 .var/app/org.chromium.Chromium .var/app/com.brave.Browser .var/app/com.microsoft.Edge
 .var/app/com.vivaldi.Vivaldi .var/app/com.bitwarden.desktop .var/app/com.discordapp.Discord
-.var/app/org.signal.Signal .var/app/com.valvesoftware.Steam
+.var/app/org.signal.Signal .var/app/com.valvesoftware.Steam snap/steam
 """.split()
 PERSONAL = ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS")
 
@@ -121,20 +121,32 @@ class Plan:
         self.visit(child, inside(self.store, child) or child == self.home)
 
 
-def make_plan(home, store, wanted, mounts=None, drives=DRIVES):
-    """wanted: the commands of the PC's non-Steam games, as one text."""
+def make_plan(home, store, wanted, folders, mounts=None):
+    """folders: what the players may see. wanted: the commands of the PC's non-Steam games."""
     home, store = home.resolve(), store.resolve()
-    steam = home / games.STEAM
+    roots = sorted({folder.resolve() for folder in folders
+                    if folder.is_dir() and str(folder) != FLATPAK})
+    steam = games.pc_steam(home)
     hidden = [home / name for name in HIDDEN] + personal_folders(home, wanted)
+    hidden = [folder for folder in hidden if folder.resolve() not in roots]  # chosen on purpose
     # Also what is next to the store: Podman's images, and the other player's files.
-    hidden += [steam, paths.DATA, paths.STATE, paths.PLAYER_DATA.parent, store]
+    never = [home / games.STEAM, steam, paths.DATA, paths.STATE, paths.PLAYER_DATA.parent, store]
     # Steam's own games have their own way to the players.
-    hidden += games.libraries(steam)
+    never += games.libraries(steam)
+    never = [folder.resolve() for folder in never]
+    hidden += never
     plan = Plan(home, store, hidden, mount_points() if mounts is None else mounts)
-    plan.add(home, frame=True)
-    for drive in map(Path, drives):
-        if drive.is_dir() and not drive.is_symlink():
-            plan.add(drive, frame=True)
+    if home not in roots:
+        plan.frames.append(home)  # programs write there
+    for root in roots:
+        if UNSUPPORTED.search(str(root)) or any(inside(root, folder) for folder in never):
+            continue
+        above = [other for other in roots if other != root and inside(root, other)]
+        # Its parent shows it already, unless it's in something that is hidden.
+        if above and not any(inside(root, folder) and any(inside(folder, other) for other in above)
+                             for folder in hidden):
+            continue
+        plan.add(root, frame=str(root) in DRIVES or inside(store, root) or inside(home, root))
     return plan
 
 
@@ -169,7 +181,7 @@ def usable(folders, store):
     return [folder for folder in folders if str(folder) in worked]
 
 
-def podman_args(plan, layers, folder, flatpak=FLATPAK):
+def podman_args(plan, layers, folder, flatpak=None):
     """Prepare one player's layers in folder, and return Podman's options for them."""
     args = []
     for root in plan.frames:
@@ -204,6 +216,6 @@ def podman_args(plan, layers, folder, flatpak=FLATPAK):
             # Without notmpcopyup, Podman would copy the private files into the cover.
             args += ["--mount",
                      f"type=tmpfs,destination={target(cover)},tmpfs-mode=1777,notmpcopyup"]
-    if Path(flatpak).is_dir():
+    if flatpak and Path(flatpak).is_dir():
         args += ["-v", f"{flatpak}:{FLATPAK}:ro"]
     return args + ["-e", f"SPLITSTEAM_PC_HOME={target(plan.home)}"]

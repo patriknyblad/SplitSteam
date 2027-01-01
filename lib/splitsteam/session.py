@@ -146,7 +146,7 @@ def check_ready(image):
         raise Problem("no Wayland session here. Run this from Desktop Mode")
     if not os.access("/dev/uinput", os.W_OK):
         raise Problem("/dev/uinput is not writable, so Steam Input can't work.\n"
-                      "Run: splitsteam doctor")
+                      "Restart the PC. If that doesn't help, run the installer again")
     paths.check_storage()
     if subprocess.run([*paths.podman_command(), "image", "exists", image], check=False).returncode:
         raise Problem("the player image is missing. Run the installer again to repair it")
@@ -219,7 +219,7 @@ def has_pc_programs(settings):
 def share_pc_games(players, say):
     """Give the players the PC's Steam games. Returns Podman's options per player."""
     try:
-        found = games.on_this_pc(paths.HOME / games.STEAM)
+        found = games.on_this_pc(games.pc_steam(paths.HOME))
         folders = sorted({game.folder.parent for game in found.values()})
         usable = layers.usable(folders, paths.PLAYER_DATA.resolve() / "layers") if folders else []
         for folder in folders:
@@ -237,10 +237,11 @@ def places_on_drives(settings):
     places = [paths.PLAYER_DATA.parent]
     if settings["share_games"] == "yes":
         with contextlib.suppress(OSError, ValueError):
-            places += games.libraries(paths.HOME / games.STEAM)
-        places += [point for point in layers.mount_points()
-                   if any(Path(drive) in point.parents for drive in layers.DRIVES)
-                   and os.access(point, os.R_OK | os.X_OK)]
+            places += games.libraries(games.pc_steam(paths.HOME))
+        folders = paths.folders(settings)
+        places += [place for place in sorted({*folders, *layers.mount_points()})
+                   if any(layers.inside(place, folder) for folder in folders)
+                   and os.access(place, os.R_OK | os.X_OK)]
     return places
 
 
@@ -256,32 +257,39 @@ def open_drives(settings, say):
         yield settings
 
 
-def share_pc_programs(players, say):
-    """Give the players the PC's non-Steam games. Returns Podman's options per player.
+def share_pc_programs(settings, players, say):
+    """Give the players the PC's non-Steam games and folders. Returns Podman's options per player.
 
-    Without such games, the containers see nothing of the PC's files. Whatever goes
-    wrong here, the players can still play their Steam games.
+    Without such games, and if nobody chose folders, the containers see nothing of the PC's
+    files. Whatever goes wrong here, the players can still play their Steam games.
     """
     none = {player: [] for player in players}
     try:
         entries, source = shortcuts.on_this_pc(paths.HOME)
         for player in players:
             shortcuts.share(entries, source, paths.PLAYER_DATA / player, say)
-        if not entries:
+        if not entries and not settings["folders"]:
             return none
         home = paths.HOME.resolve()
         if layers.target(home) == games.PLAYER_HOME:
             say("   ⚠️  Non-Steam games don't work if your user is called \"player\"")
             return none
         store = paths.PLAYER_DATA.resolve() / "layers"
-        plan = layers.make_plan(home, store, shortcuts.commands(entries))
+        folders = paths.folders(settings)
+        if settings["folders"]:
+            for folder in folders:
+                if not folder.is_dir():
+                    say(f"   ⚠️  The players can't see {folder}: it isn't there")
+        plan = layers.make_plan(home, store, shortcuts.commands(entries), folders)
+        flatpak = layers.FLATPAK if Path(layers.FLATPAK) in folders else None
         found = layers.usable(plan.layers, store)
         for folder in plan.layers:
             if folder not in found:
                 say(f"   ⚠️  The players can't see {folder}: its drive can't have layers")
-        return {player: layers.podman_args(plan, found, store / player) for player in players}
+        return {player: layers.podman_args(plan, found, store / player, flatpak)
+                for player in players}
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        say(f"   ⚠️  The PC's non-Steam games don't work this time: {error}")
+        say(f"   ⚠️  The PC's non-Steam games and folders don't work this time: {error}")
         return none
 
 
@@ -291,7 +299,7 @@ def share_pc(settings, players, say):
         return {player: [] for player in players}
     for player in players:
         prepare_player(paths.PLAYER_DATA / player)
-    steam, other = share_pc_games(players, say), share_pc_programs(players, say)
+    steam, other = share_pc_games(players, say), share_pc_programs(settings, players, say)
     return {player: steam[player] + other[player] for player in players}
 
 

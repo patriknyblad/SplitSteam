@@ -10,6 +10,7 @@ over a virtual LAN.
 - `docs/roadmap.md`: what is done and what is next. Only there, because it goes out of date
 - `docs/specs/`: how each feature should behave, built or not. Read the spec before you change a
   feature, and update it if the behaviour ends up different
+- `docs/SETTINGS.md`: every setting. A new one goes there, and with an example into `paths.SETTINGS`
 - `docs/glossary.md`: what our words mean. Use the same ones everywhere
 - `docs/TESTING.md`: results on real hardware
 
@@ -24,10 +25,12 @@ over a virtual LAN.
 
 ## Rules
 
-- Target: Bazzite KDE, Wayland, x86_64, AMD GPU. SteamOS on a Steam Deck is being
-  added, with two external controllers first.
+- Target: any Linux PC with systemd, Podman 4.3, Wayland, x86_64 and an AMD GPU. It's built for Bazzite
+  and SteamOS. Check what a PC can do, and not what it's called.
 - On SteamOS, `/usr` is read-only and is never unlocked. The broker is in
   `/etc/splitsteam`, and `/etc/atomic-update.conf.d` makes system updates keep it.
+- The players' Steam needs to write to `/dev/uinput`. Steam's package allows that, and where it's missing, the
+  installer adds a udev rule.
 - Host code is Bash and Python 3 standard library only. No pip packages.
 - Prefer putting a dependency in the container image over the host.
 - Never install a host package without explicit consent. Never run
@@ -49,6 +52,8 @@ over a virtual LAN.
 - `/run/media/USER` is private to the user, which keeps our containers out of drives there.
   `drives.py` opens it in Podman's mount namespace only, while we hold the lock. The
   installer runs that file alone, so it must not import anything of ours.
+- Which folders, is up to the setting `folders`. Its default has the usual places of all systems, and what isn't
+  there is skipped.
 - `shortcuts.py` changes a player's list of non-Steam games, but only our own entries.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.

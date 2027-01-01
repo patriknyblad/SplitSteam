@@ -9,10 +9,20 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
 
-from splitsteam import library, paths  # noqa: E402
+from splitsteam import games, library, paths  # noqa: E402
 from splitsteam.paths import Problem  # noqa: E402
 
 OURS = b"\x00shortcuts\x00\x000\x00\x01Exe\x00/home/me/.local/bin/splitsteam\x00\x08\x08"
+
+
+class PlaceTests(unittest.TestCase):
+    def test_where_the_pc_has_its_steam(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            self.assertEqual(games.pc_steam(home), home / games.STEAM)
+            for name in (games.OTHER_STEAMS[1], games.OTHER_STEAMS[0], games.STEAM):
+                (home / name / "steamapps").mkdir(parents=True)
+                self.assertEqual(games.pc_steam(home), home / name)
 
 
 class LibraryTests(unittest.TestCase):

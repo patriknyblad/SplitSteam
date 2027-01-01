@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -38,8 +39,68 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings["height"], "")
         self.assertEqual(settings["gamescope_args"], "-F fsr")
 
+    def test_folders(self):
+        self.assertEqual(paths.folders(paths.DEFAULTS)[:2], [paths.HOME, Path("/run/media")])
+        settings = self.config("folders=~/Games : /data/my roms:\n")
+        self.assertEqual(paths.folders(settings), [paths.HOME / "Games", Path("/data/my roms")])
+
+    def test_a_link_to_a_folder_of_the_system(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "link").symlink_to("/etc")
+            self.assertFalse(paths.can_share(Path(folder, "link")))
+            self.assertTrue(paths.can_share(Path(folder)))
+        self.assertTrue(paths.can_share(Path("/run/media/me/disk")))
+
+    def test_mistakes_do_not_keep_anybody_from_uninstalling(self):
+        with mock.patch.object(paths, "config", side_effect=paths.Problem("wrong")):
+            self.assertEqual(paths.folders(), paths.folders(paths.DEFAULTS))
+
+    def test_the_settings_file_to_begin_with(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(paths, "CONFIG", Path(folder, "new/config")):
+            paths.write_settings()
+            self.assertEqual(paths.config(paths.CONFIG), paths.DEFAULTS)
+            examples = re.findall("(?m)^#([a-z_]+=.*)", paths.CONFIG.read_text())
+            self.assertEqual({line.split("=")[0] for line in examples}, set(paths.DEFAULTS))
+            self.assertIn(f"folders={paths.FOLDERS}", examples)
+            guide = Path(paths.__file__).resolve().parents[2].joinpath("docs/SETTINGS.md").read_text()
+            examples += re.findall("(?m)^    ([a-z_]+=.*)", guide)
+            for line in examples:
+                with self.subTest(line):
+                    paths.CONFIG.write_text(line)
+                    settings = paths.config(paths.CONFIG)
+                    tiling.parse_grid(settings["layout"])
+            paths.write_settings()
+            self.assertEqual(paths.CONFIG.read_text(), examples[-1])
+
+    def test_opening_the_settings(self):
+        def opened(*programs, **environ):
+            """Which program showed the file, if these are there."""
+            with tempfile.TemporaryDirectory() as folder, \
+                    mock.patch.object(paths, "CONFIG", Path(folder, "config")), \
+                    mock.patch.dict(os.environ, {"PATH": folder, **environ}, clear=True), \
+                    mock.patch.object(cli.sys, "stdin", mock.Mock(isatty=lambda: True)), \
+                    mock.patch.object(cli, "say") as said, \
+                    mock.patch.object(cli.subprocess, "run", side_effect=lambda command, check: (
+                        subprocess.Popen(command).wait(), mock.Mock(returncode=0))[1]):
+                for name, status in programs:
+                    Path(folder, name).write_text(f'#!/bin/sh\n[ -s "$1" ] && echo {name} > {folder}/out\n'
+                                                  f"exit {status}\n")
+                    Path(folder, name).chmod(0o755)
+                cli.cmd_settings(None)
+                out = Path(folder, "out")
+                return out.read_text().strip() if out.exists() else said.call_args[0][0][:14]
+
+        desktop = {"WAYLAND_DISPLAY": "w"}
+        self.assertEqual(opened(("xdg-open", 0), ("nano", 0), **desktop), "xdg-open")
+        self.assertEqual(opened(("xdg-open", 3), ("nano", 0), **desktop), "nano")
+        self.assertEqual(opened(("xdg-open", 0), ("nano", 0)), "nano")
+        self.assertEqual(opened(("vim", 0), ("nano", 0), EDITOR="vim"), "vim")
+        self.assertEqual(opened(), "Open this file")
+
     def test_mistakes(self):
-        for text in ("width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
+        for text in ("folders=/", "folders=~:/home", "folders=Games", "folders=/usr/share",
+                     "folders=/data/../etc", "folders=/run/user/1000", "folders=/var/lib", "width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
             with self.subTest(text), self.assertRaises(paths.Problem):
                 self.config(text)
 
@@ -203,7 +264,7 @@ exit 3
                                      podman_command=lambda: [str(podman)]), \
                     mock.patch.object(session.layers, "usable", lambda folders, store: folders), \
                     mock.patch.object(session, "share_pc_programs",
-                                      lambda players, say: {each: [] for each in players}), \
+                                      lambda settings, players, say: {each: [] for each in players}), \
                     mock.patch.object(session.force_quit, "watch"), \
                     mock.patch.object(tiling, "Tiler", return_value=tiler), \
                     mock.patch.dict(os.environ, XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY="w"):

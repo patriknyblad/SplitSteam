@@ -1,5 +1,6 @@
 """The SplitSteam command."""
 import argparse
+import contextlib
 import os
 import shlex
 import shutil
@@ -90,7 +91,7 @@ def checks():
            "check that PipeWire is running")
     yield "/dev/dri", Path("/dev/dri").is_dir(), "no graphics driver is loaded"
     yield ("/dev/uinput is writable", os.access("/dev/uinput", os.W_OK),
-           "log out and in; if that doesn't help, Steam's udev rules are missing")
+           "restart the PC; if that doesn't help, run the installer again")
 
 
 def cmd_doctor(args):
@@ -127,7 +128,7 @@ def cmd_logs(args):
 
 def cmd_add_to_steam(args):
     if args.check:  # for the installer
-        if library.added(paths.HOME / library.games.STEAM):
+        if library.added(library.games.pc_steam(paths.HOME)):
             return 0
         if not shutil.which(library.TOOL):
             return 5
@@ -135,11 +136,42 @@ def cmd_add_to_steam(args):
     if not args.pictures:
         library.add(say)
     try:
-        if artwork.add(paths.HOME / library.games.STEAM):
+        if artwork.add(library.games.pc_steam(paths.HOME)):
             say("🖼️  Added SplitSteam's pictures to Steam. You may have to restart Steam to "
                 "see them.")
     except OSError as error:
         say(f"⚠️  The pictures couldn't be added to Steam: {error}")
+    return 0
+
+
+def cmd_add_to_menu(_args):
+    """For the installer. Also the settings, for whoever wants to look."""
+    library.add_to_menu()
+    paths.write_settings()
+    return 0
+
+
+def cmd_settings(_args):
+    """Open the settings in the desktop's editor, or else in the terminal's."""
+    paths.write_settings()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        try:
+            opener = subprocess.Popen(
+                ["xdg-open", paths.CONFIG], start_new_session=True, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if opener.wait(timeout=5) == 0:
+                say(f"Opened {paths.CONFIG}")
+                return 0
+        except subprocess.TimeoutExpired:  # some wait until the editor is closed
+            return 0
+        except OSError:
+            pass
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "nano"
+    if sys.stdin.isatty():
+        with contextlib.suppress(OSError, ValueError):
+            if subprocess.run([*shlex.split(editor), paths.CONFIG], check=False).returncode == 0:
+                return 0
+    say(f"Open this file in a text editor: {paths.CONFIG}")
     return 0
 
 
@@ -149,7 +181,7 @@ def cmd_remove_from_steam(_args):
     if library.running(paths.HOME):
         say("Steam is running")
         return 4
-    shortcuts.remove_ours(paths.HOME / library.games.STEAM)
+    shortcuts.remove_ours(library.games.pc_steam(paths.HOME))
     return 0
 
 
@@ -307,6 +339,10 @@ def parser():
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     add.add_argument("--pictures", action="store_true", help="only add the pictures")
     add.set_defaults(run=cmd_add_to_steam)
+    commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu, and its settings file"
+                        ).set_defaults(run=cmd_add_to_menu)
+    commands.add_parser("settings", help="open the settings in an editor"
+                        ).set_defaults(run=cmd_settings)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)
     updating = commands.add_parser("update", help="install the newest version")

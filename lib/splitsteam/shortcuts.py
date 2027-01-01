@@ -108,7 +108,7 @@ def app_id(entry):
 
 def on_this_pc(home):
     """The PC's non-Steam games, without SplitSteam. Returns them and the folder they're in."""
-    for folder in library.account_folders(home / games.STEAM):
+    for folder in library.account_folders(games.pc_steam(home)):
         found = [entry for entry in read(folder / FILE)
                  if get(entry, "exe") and library.ENTRY.decode() not in get(entry, "exe")]
         if found:

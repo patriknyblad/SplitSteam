@@ -37,8 +37,10 @@ class LayersTest(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.store = storage / "players/layers"
 
-    def plan(self, wanted="", mounts=(), drives=()):
-        return layers.make_plan(self.home, self.store, wanted, set(mounts), drives)
+    def plan(self, wanted="", mounts=(), drives=(), folders=None):
+        with mock.patch.object(layers, "DRIVES", tuple(map(str, drives))):
+            return layers.make_plan(self.home, self.store, wanted,
+                                    folders or [self.home, *drives], set(mounts))
 
     def names(self, folders, base=None):
         return {str(folder.relative_to(base or self.home)) for folder in folders}
@@ -80,6 +82,35 @@ class LayersTest(unittest.TestCase):
         found = self.names([f for f in plan.layers if media in f.parents], media)
         self.assertEqual(found, {"deck/card/Emulation", "deck/My Disk"})
         self.assertEqual(plan.links, [media / "mmcblk0p1"])
+
+    def test_only_chosen_folders(self):
+        other, library = self.top / "srv/roms", self.top / "srv/library"
+        for folder in (other / "snes", library / "steamapps", self.home / "Documents/ROMs"):
+            folder.mkdir(parents=True)
+        chosen = [self.home / "Emulation", self.home / "Documents/ROMs", other, library,
+                  self.top / "gone", self.data]
+        with mock.patch.object(paths, "folders", return_value=chosen):
+            plan = self.plan(folders=chosen)
+        # Nothing else of the home folder, and never the players themselves.
+        self.assertEqual(set(plan.layers), {self.home / "Emulation", self.home / "Documents/ROMs",
+                                            other, library})
+        self.assertEqual(plan.covers, [library / "steamapps"])  # its games come another way
+        self.assertEqual(plan.frames, [self.home])  # programs still have a home to write to
+        args = layers.podman_args(plan, plan.layers, self.store / "p1")
+        frame = next((self.store / "p1/frames").iterdir())
+        self.assertTrue((frame / "Documents/ROMs").is_dir())
+        self.assertIn(f"{other}:{other}:O,", "\n".join(args))
+        self.assertNotIn("/var/lib/flatpak", "\n".join(args))
+
+    def test_choosing_what_is_normally_hidden(self):
+        (self.home / "Documents/ROMs").mkdir()
+        names = self.names(self.plan(folders=[self.home, self.home / "Documents/ROMs",
+                                              self.home / "Pictures",
+                                              self.home / "Emulation/roms"]).layers)
+        self.assertIn("Documents/ROMs", names)
+        self.assertNotIn("Documents", names)
+        self.assertIn("Pictures", names)
+        self.assertNotIn("Emulation/roms", names)  # in a layer already
 
     def test_mount_inside_a_layer(self):
         inner = self.home / "Emulation/roms"

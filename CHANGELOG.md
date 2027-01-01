@@ -5,6 +5,11 @@ about what the player notices.
 
 ## Unreleased
 
+- SplitSteam is built for Bazzite and SteamOS, and now also installs on other Linux systems that have what it needs. If something is missing, the installer says what, and can add it with rpm-ostree, dnf, apt, pacman or zypper
+- New setting `folders`: which of your PC's folders the players can see, wherever you keep your games. `splitsteam settings` opens the settings file, which now explains everything that you can change
+- SplitSteam is also in your PC's menu, so it starts without Steam on the PC
+- Your PC's games are also found if your Steam comes from Debian, Ubuntu, Flatpak or Snap
+
 ## 0.10.0
 
 - SplitSteam always uses its own KWin now, and needs nothing of the PC's KDE. The launch options in Steam can be just `play` again
