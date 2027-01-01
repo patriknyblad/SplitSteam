@@ -55,8 +55,8 @@ Two packages in the player image, and a check in the installer. See
 
 ### 5. A portable drive, by hand
 
-The guide and the check from [portable drive](specs/portable-drive.md), on AMD first. It can start
-at any time, because it needs little of the above.
+Step 1 of [portable drive](specs/portable-drive.md): a normal Bazzite on an external drive, on AMD first. It
+can start at any time, because it needs nothing of the above.
 
 **Done when** the same drive has started on two different PCs, two people played on each, and both PCs
 started as before afterwards.
@@ -67,10 +67,18 @@ The drive helps here: a friend's PC can be the test.
 
 **Done when** two screens run on an RTX card, in Desktop Mode, and still do after an update of Bazzite.
 
-### To explore: ARM
+### 7. The image for a portable drive
 
-The first two steps in [ARM](specs/arm.md), with a Mac. They tell if it's worth building. Nothing else
-waits for it.
+One [image](specs/portable-drive.md) with SplitSteam in it, for as much hardware as possible. AMD and Intel
+first, and Nvidia when that works.
+
+**Done when** somebody else has written it to a drive, and it has started on PCs with AMD, Intel and
+Nvidia graphics.
+
+### To explore: a Mac
+
+The first two steps in [Macs with Apple Silicon](specs/apple-silicon.md). We have a Mac to try it on.
+They tell if it's worth building. Nothing else waits for it.
 
 ## Before version 1.0
 
@@ -92,7 +100,7 @@ waits for it.
 - **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
 - **The Steam Deck's own controls** as one of the controllers.
 
-- **Our own image for the portable drive,** and a friend's installed games.
+- **A friend's installed games** on the portable drive, only to read.
 
 ## Open questions
 

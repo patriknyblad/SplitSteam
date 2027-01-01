@@ -43,8 +43,9 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
 - **Non-Steam game**: a program that somebody added to their Steam library, such as an emulator.
   Steam also calls it a shortcut.
 - **Proton**: what Steam uses to run Windows games on Linux. It keeps a Windows folder for each game.
+- **Steamac**: a program by others that runs SteamOS in a virtual machine on a Mac.
 - **FEX**: what Valve uses to run x86 programs on ARM processors.
 - **Mesa**: the free graphics drivers for AMD and Intel. They are in the player image.
-- **Portable drive**: an external drive with a complete system and SplitSteam. It starts on any PC
-  that we support, and keeps everything on it.
+- **Portable drive**: an external drive with our image: a complete system with SplitSteam in it. It starts on
+  any PC that we support, and keeps everything on it.
 - **Lock**: a file that makes sure that there is one session, or one installer, and never both.

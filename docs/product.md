@@ -41,9 +41,9 @@ When two goals conflict, these decide:
 
 - Now: Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
 - Experimental: SteamOS on a Steam Deck, with external controllers.
-- Wanted: [Intel and Nvidia graphics](specs/graphics-cards.md), a
-  [drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
-  [Macs and other ARM computers](specs/arm.md).
+- Wanted: [Intel and Nvidia graphics](specs/graphics-cards.md), an
+  [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
+  [Macs](specs/apple-silicon.md).
 
 ## What it won't do
 
@@ -85,8 +85,8 @@ test it.
 **More places**
 
 - [Graphics cards](specs/graphics-cards.md): AMD, Intel and Nvidia
-- [Portable drive](specs/portable-drive.md): start a friend's PC from it, and play
-- [ARM](specs/arm.md): Macs with Apple Silicon, and the Steam Frame
+- [Portable drive](specs/portable-drive.md): an image that starts on a friend's PC, with SplitSteam in it
+- [Macs with Apple Silicon](specs/apple-silicon.md): in Valve's SteamOS for ARM
 
 **More devices**
 

@@ -1,58 +1,79 @@
 # Portable drive
 
-**Goal:** bring SplitSteam to a friend on a drive, start their PC from it, and play within ten minutes.
-Afterwards their PC is as it was.
+**Goal:** an image that you write to a fast drive, and that starts on as many PCs as possible, with
+SplitSteam already in it. Bring it to a friend, start their PC from it, and play. Afterwards their PC is as
+it was.
 
 ## The evening
 
-1. At home, you prepare a fast external drive: a system, SplitSteam, the players and the games.
+1. At home, you write the image to an external NVMe drive, start it once, and let everyone log in and
+   download their games.
 2. At your friend's place, you connect it, and choose it in the PC's start menu.
-3. SplitSteam starts by itself. Everyone connects a controller and joins.
+3. You start SplitSteam, as on any other PC. Everyone connects a controller and joins.
 4. You shut down, and take the drive with you. Your friend's PC starts as always.
 
 ## Behaviour
 
-- It starts on any PC that SplitSteam supports, also after another one with a different screen, card
-  or number of controllers. Nothing has to be installed again.
-- It goes straight to the join screen. "Exit" there offers the desktop, or to turn off the PC.
-- The players' logins, saves and games stay on the drive, and are there on the next PC.
+- It starts on any PC in the table below, also after another one with a different processor, card, screen
+  or number of controllers. Nothing has to be installed or chosen again.
+- It starts to a normal desktop. SplitSteam is installed, and is on the desktop, in the menu and in Steam.
+  It doesn't start by itself, because the drive is also good for other things.
+- Everything stays on the drive: logins, saves, games and settings.
+- It uses the whole drive, however large it is, from the first start.
 - **The friend's own drives are never changed.** They aren't even opened, unless somebody asks for it.
-- Pulling out the drive while playing stops everything. We say so on the join screen.
-- The drive asks for its own password when it starts, because it has Steam logins. You can choose
-  not to have one.
+- SplitSteam and the system get their updates as on any other PC.
+- The drive can have a password of its own, because it has Steam logins. It asks for that at the first start.
 
-### Preparing it
+## Which hardware
 
-We recommend one setup, and have a guide for it:
+| | Should work | Won't |
+|---|---|---|
+| **Processor** | 64-bit Intel and AMD | ARM, and so Macs with Apple Silicon |
+| **Start** | UEFI, which PCs have had for about ten years | Older BIOS |
+| **Graphics** | AMD, Intel, and Nvidia from GTX 16 and RTX | Older Nvidia cards |
+| **Laptops with two cards** | On the fast one, if it can reach the screen | |
+| **Network, sound, Bluetooth** | What Bazzite supports | |
 
-- **A complete Bazzite with KDE, installed on the drive,** and not a live system that forgets everything.
-- **The desktop version, with SplitSteam starting after the login.** Game Mode has caveats on Intel and
-  Nvidia, and we don't need it: the join screen works with a controller anyway.
-- **An NVMe drive in a USB case with 10 Gbit/s or more.** A USB stick is too slow for a system and
-  several games.
-- **Download at home.** Start each player once, log in, and start each game once.
+What [graphics cards](graphics-cards.md) SplitSteam itself supports decides the rest. The image can only
+be as good as that.
 
-`splitsteam portable` checks such a drive: the speed, the room, that it can start on other PCs, and
-that each player has logged in. It changes only what it asks about.
+### One image for all cards
 
-### At the friend's place
+This is the hard part. Bazzite has one image for AMD and Intel, and another for Nvidia. Somebody
+[reported](https://github.com/ublue-os/bazzite/issues/6124) that their AMD card had no picture with the
+Nvidia one. In this order:
 
-A short card to print or keep on a phone:
+1. **One image that decides at each start.** It has all drivers, and only loads Nvidia's if there is such a
+   card.
+2. **Two systems on one drive,** with a choice at the start. They share the players and games.
+3. **Two images to choose from.** The last resort: then you have to know your friend's card.
 
-- How to open the start menu of the PC, often with F12, F11, F8 or Esc
-- What to do with Secure Boot, see below
-- Bring cables. Bluetooth controllers have to be paired again on each PC
+## Making the image
+
+- Made from Bazzite, with the few changes that we need, and built by itself when Bazzite changes.
+  Universal Blue has a [template](https://github.com/ublue-os/image-template) for that.
+- You write it to the drive with a normal program for that. There is no installer that could choose the
+  wrong drive on somebody's PC.
+- The first start makes the partition as large as the drive, asks for a name and passwords, and gets Steam.
+- It has nothing of Steam's in it, no password that we know, and no keys that two drives share.
+- The release says on which PCs somebody has tried it.
+
+### The drive
+
+NVMe in a USB case with 10 Gbit/s or more. A USB stick is too slow for a system and several games.
 
 ## When something is special
 
-- **The PC isn't supported:** the join screen says why, such as an old Nvidia card.
-- **A slow USB port:** it says so, and to try another one.
-- **No internet:** what was started before with Steam's offline mode works. New logins don't.
+- **A card that we don't support:** the desktop still appears, and SplitSteam says why it can't start.
+- **A slow USB port:** SplitSteam says so, and to try another one.
+- **No internet:** what Steam can play offline works. New logins don't.
 - **Little memory:** it suggests fewer screens, as always.
+- **The drive is pulled out:** everything stops, and what wasn't saved is lost.
 
 ## What can go wrong on somebody else's PC
 
-This matters more than anything above, because it isn't our PC.
+It isn't our PC, so this matters more than anything above. The guide has it on one page, to read before
+you go.
 
 - **Secure Boot.** Bazzite needs its [key added to each PC](https://docs.bazzite.gg/General/Installation_Guide/secure_boot/)
   once, or Secure Boot turned off. Both change a setting of the friend's PC. Ask them first, and
@@ -60,38 +81,35 @@ This matters more than anything above, because it isn't our PC.
 - **BitLocker.** Changing such settings can make Windows ask for its recovery key at the next start.
   Without that key, the friend loses their files. So: find the key *before* changing anything, or don't.
 - **The clock.** Windows and Linux read the PC's clock differently, so Windows can show the wrong time
-  afterwards. Our setup must prevent that.
-- **Installing on the wrong drive.** Preparing the drive can erase a PC. The guide says to prepare it with
-  the other drives disconnected, or in a virtual machine.
+  afterwards. The image must prevent that.
+- **Writing to the wrong drive** at home erases it. The guide says how to be sure.
+- **Bluetooth** controllers have to be paired again on each PC. Bring cables.
 
-## Later
+## Steps
 
-1. **The guide and the check** for a normal Bazzite. That's enough to try the whole evening.
-2. **Our own image,** made from Bazzite, with SplitSteam in it and these settings. You write it to
-   a drive, and it's ready.
-3. **The friend's installed games,** if they want, read-only. Steam for Windows on another drive is
-   the usual case. It would save the largest downloads.
+1. **By hand:** a normal Bazzite on a drive, with SplitSteam installed as always. Start it on several PCs,
+   and write down what doesn't work.
+2. **Our image** for AMD and Intel, with what we learned.
+3. **Nvidia in the same image,** once SplitSteam supports it.
 
 ## Out of scope
 
-- A live system that saves nothing
-- Installing SplitSteam on the friend's PC
-- Starting a Mac from it
+- A live system that forgets everything
+- Installing something on the friend's PC
 - Getting around Secure Boot, BitLocker or a password of the PC
-- One Steam account for everybody
+- The friend's installed games. Maybe later, and only to read
 
 ## Decisions
 
-- **Bazzite, and not SteamOS,** because it supports more hardware, and we test there. Another system would
-  double the work.
-- **A normal installation,** so that updates, saves and repairs work as on any other PC.
-- **Nothing of Steam's is in an image of ours.** Each player downloads it, as now.
+- **Bazzite as the base.** It supports the most hardware of the systems that we know, and we test there.
+  SteamOS supports less, and another system would double the work.
+- **The desktop version,** and not the one that starts in Game Mode, which has caveats on Intel and Nvidia.
+- **The same SplitSteam as everywhere,** with the same updates. The image has no special version.
 
 ## Open questions
 
-- **One drive for all graphics cards?** Bazzite has different images for AMD and Intel and for Nvidia. Does
-  the Nvidia one also run well on AMD? If not, it takes two drives, or an image of our own. This
-  depends on [graphics cards](graphics-cards.md) too.
-- Bazzite's documentation doesn't say if installing on an external drive is supported. We have to try.
-- Does a drive that was prepared on one PC start on all others, without an entry in their start menu?
+- Which of the three ways works for all cards?
+- Where can people download it? It's probably too large for GitHub's releases.
+- How much work is it to keep up with Bazzite, and who tests each new image?
+- Can an image that is written to a drive have encryption with a key of its own?
 - Does Steam ask for a code again on another PC?
