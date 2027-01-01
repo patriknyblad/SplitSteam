@@ -13,7 +13,7 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import cli, nested, own_kwin, paths, session, tiling  # noqa: E402
+from splitsteam import cli, lobby, nested, own_kwin, paths, session, tiling  # noqa: E402
 from splitsteam.paths import Problem  # noqa: E402
 
 SCREEN = tiling.Screen("DP-1", 3840, 2160, 120)
@@ -117,7 +117,9 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(tiling.main_screen()[1:], SCREEN[1:])
                 self.assertEqual(tiling.Tiler(SCREEN, None, []).own, own_kwin.CONTAINER)
                 self.assertFalse(nested.needed(os.environ))
+                self.assertEqual(lobby.Lobby(lobby.Choices(2)).state()["kwin"], "own")
             self.assertEqual(dict(os.environ), self.environ)
+            self.assertEqual(lobby.Lobby(lobby.Choices(2)).state()["kwin"], "pc")
 
     def test_it_ends_or_never_answers(self):
         for code in (1, None):
@@ -159,11 +161,19 @@ class SessionTests(unittest.TestCase):
                 mock.patch.object(nested, "play", return_value=0) as other, \
                 mock.patch.object(cli, "say"), \
                 mock.patch.object(session, "session_pid", return_value=None):
-            self.assertEqual(cli.cmd_play(mock.Mock(layout=None)), 0)
+            self.assertEqual(cli.cmd_play(mock.Mock(layout=None, kwin=None)), 0)
             other.assert_called_once()
 
     def test_the_setting(self):
         file = self.top / "config"
+        file.write_text("kwin=pc\n")
+        for words, kwin in (([], "pc"), (["--kwin", "own"], "own")):
+            args = cli.parser().parse_args(["play", *words])
+            with mock.patch.object(session, "play", return_value=0) as play:
+                cli.cmd_play(args)
+            play.assert_called_once()
+            self.assertEqual(paths.config(file)["kwin"], kwin)  # also after starting again
+        del os.environ[paths.KWIN_CHOICE]
         file.write_text("kwin=mine\n")
         with self.assertRaises(Problem):
             paths.config(file)

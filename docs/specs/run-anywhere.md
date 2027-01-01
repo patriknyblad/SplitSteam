@@ -54,6 +54,8 @@ What's left is the installer's wording, the entry in the menu, and trying it.
 It's one way to show the players instead of two, and the same version of KWin for everyone. `kwin=own` in the
 settings turns it on. The PC's KWin is the default until the hardware tests are done.
 
+- For one entry in Steam: `--kwin own` after `play`, in the launch options.
+- The join screen says at the top right which one is used, until ours is the default.
 - If ours doesn't start, SplitSteam says so, and uses the PC's.
 - It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
 - On the desktop it fills the screen, and takes the size and the scale from there.

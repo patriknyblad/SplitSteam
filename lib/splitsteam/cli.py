@@ -26,6 +26,8 @@ def say(text):
 
 def cmd_play(args):
     """Everything is also logged, because nobody sees our output in Steam."""
+    if args.kwin:
+        os.environ[paths.KWIN_CHOICE] = args.kwin
     paths.STATE.mkdir(parents=True, exist_ok=True)
     outer = nested.needed(os.environ)
     keep = tiling.SCREEN_VARIABLE in os.environ or session.session_pid()
@@ -296,6 +298,9 @@ def parser():
     play.add_argument("--layout", type=layout_name, metavar="LAYOUT",
                       help="how to split the screen: side-by-side, top-bottom, or columns "
                            "and rows such as 3x2 (default: what you chose last)")
+    play.add_argument("--kwin", choices=["pc", "own"],
+                      help="which KWin shows the players: the PC's, or the one that comes with "
+                           "SplitSteam (default: what the settings say, or pc)")
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")

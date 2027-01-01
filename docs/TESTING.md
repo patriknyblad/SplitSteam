@@ -319,12 +319,13 @@ From the version after 0.8.0. An 8BitDo Lite 2 could open neither Steam's menu n
 From the version after 0.8.1. Tested here with real containers, two windows, the join screen and a desktop at 150%, but
 without a graphics card, Gamescope or Steam, and with a slightly older KWin than the image has.
 
-Before: put `kwin=own` in `~/.config/splitsteam/config`. Play the same game before and after that, with the same
+Before: open SplitSteam's Properties in Steam, and change the launch options from `play` to `play --kwin own`. The
+join screen says `kwin=own` at the top right. `kwin=pc` there means that the PC's is used. Play the same game before and after that, with the same
 layout, so that you can compare.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel. `splitsteam logs play` has "Our own KWin" with the right size | |
+| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | |
 | 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | |
 | 159 | Compare speed, stutter and delay with `kwin=pc` | No difference that you notice. Write down the frame rate for both | |
 | 160 | Open the menu, change the layout, swap the players, and Resume | As before | |
@@ -332,4 +333,4 @@ layout, so that you can compare.
 | 162 | End the session | The desktop is as before, and no window is left | |
 | 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | |
 | 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | |
-| 165 | Put `kwin=pc` back | As in 0.8.1 | |
+| 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | |

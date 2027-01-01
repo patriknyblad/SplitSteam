@@ -22,6 +22,9 @@ PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
             "gamescope_args": "", "share_games": "yes", "kwin": "pc"}
 
+# What "play --kwin" chose. In the environment, because SplitSteam can start itself again.
+KWIN_CHOICE = "SPLITSTEAM_USE_KWIN"
+
 
 class Problem(Exception):
     """Something the user should read, without a traceback."""
@@ -74,6 +77,7 @@ def config(path=CONFIG):
     if unknown:
         raise Problem(f"unknown setting in {path}: {', '.join(sorted(unknown))}")
     settings = {**DEFAULTS, **pairs}
+    settings["kwin"] = os.environ.get(KWIN_CHOICE) or settings["kwin"]
     for key in ("width", "height", "refresh"):
         value = settings[key]
         if value and not (value.isascii() and value.isdigit() and int(value)):
