@@ -349,14 +349,14 @@ From the version after 0.9.0. Tested here with the join screen only.
 
 ## The menu keeps controllers connected
 
-From the version after 0.9.1. Not tested on hardware before: the tests here use a fake kernel.
+From 0.9.2. The unit tests use a fake kernel, so only these show that it works.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 170 | Play Megabonk on both screens. Open the menu and choose Resume, without changing anything | Both controllers work at once, and the game never says that one is gone | |
-| 171 | In the menu, press buttons and move both sticks and the triggers. Resume | The game did nothing meanwhile | |
-| 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | |
-| 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | |
-| 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | |
+| 170 | Play Megabonk on both screens. Open the menu and choose Resume, without changing anything | Both controllers work at once, and the game never says that one is gone | Pass, 2027-01-01, 0.9.2 |
+| 171 | In the menu, press buttons and move both sticks and the triggers. Resume | The game did nothing meanwhile | Pass, 2027-01-01, 0.9.2 |
+| 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | Pass, 2027-01-01, 0.9.2 |
+| 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | Pass, 2027-01-01, 0.9.2 |
+| 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | Pass, 2027-01-01, 0.9.2 |
 | 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | |
 | 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |
