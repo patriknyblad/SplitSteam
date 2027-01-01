@@ -97,7 +97,7 @@ Add SplitSteam to Steam with the launch option `play`, and turn Steam Input off 
 | 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | Pass, 2026-12-30 |
 | 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | Pass, 2026-12-30 |
 | 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | Pass, 2026-12-30 |
-| 52 | When an update says that it asks for your PC password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
+| 52 | When an update says that it asks for your PC password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | Pass, 2027-01-01. Also with a controller on the on-screen keyboard: the wrong one and the right one |
 | 53 | The same with only a controller, in Game Mode | The same | Pass, 2026-12-30 |
 
 ## SteamOS on a Steam Deck
