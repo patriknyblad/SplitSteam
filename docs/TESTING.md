@@ -246,8 +246,8 @@ the fix makes it go away.
 | 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | Fail, 2026-12-30: everything closed. A hold within four seconds of the first press counts as the last press, so the step was unclear. 113a and 113b replace it |
 | 113a | Press Guide five times quickly, don't hold it, and leave it alone for 10 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
 | 113b | Then hold Guide once for 3 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
-| 142 | After 0.7.1: press Guide five times quickly, wait two seconds, and hold it for 3 seconds. The same with three presses | Neither closes the session or opens the menu | |
-| 143 | Then do both without the wait | Three presses and a hold open the menu, and five end the session | |
+| 142 | After 0.7.1: press Guide five times quickly, wait two seconds, and hold it for 3 seconds. The same with three presses | Neither closes the session or opens the menu | Pass, 2027-01-01, 0.8.0 |
+| 143 | Then do both without the wait | Three presses and a hold open the menu, and five end the session | Pass, 2027-01-01, 0.8.0 |
 | 110 | With non-Steam games on the PC, start two screens. One has "New player" | "New on screen …" before the start. That screen says that the first time takes a few minutes | |
 | 115 | Log in to Steam there | The PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
 | 115b | Choose "Restart" in that player's Steam menu. Not "Restart Steam", if there is one | "Restarting Steam…", then Steam, at the same place. The other player keeps playing. The PC's non-Steam games are there, and the controller works on that screen only | |
@@ -294,9 +294,9 @@ From the version after 0.7.1. Tested here with a real KWin, and pictures of up t
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 144 | Join with two controllers, and move with both at the same time | Each has its own colour, and P1 or P2 at what it has selected. If both select the same, it's white, with both names | |
-| 145 | Go up with the D-pad, from Start to the top | Picture, Layout, Screens, then the screens on the left, then Storage | |
-| 146 | On the screens, press right a few times, with 2 × 2 too | It goes around all screens. Up and down go to the one above or below | |
-| 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | |
-| 148 | Press L1 and R1 on both controllers | Each still goes to another screen | |
-| 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | |
+| 144 | Join with two controllers, and move with both at the same time | Each has its own colour, and P1 or P2 at what it has selected. If both select the same, it's white, with both names | Pass, 2027-01-01, 0.8.0 |
+| 145 | Go up with the D-pad, from Start to the top | Picture, Layout, Screens, then the screens on the left, then Storage | Pass, 2027-01-01, 0.8.0 |
+| 146 | On the screens, press right a few times, with 2 × 2 too | It goes around all screens. Up and down go to the one above or below | Pass, 2027-01-01, 0.8.0 |
+| 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | Pass, 2027-01-01, 0.8.0 |
+| 148 | Press L1 and R1 on both controllers | Each still goes to another screen | Pass, 2027-01-01, 0.8.0 |
+| 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | Pass, 2027-01-01, 0.8.0 |
