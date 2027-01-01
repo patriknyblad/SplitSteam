@@ -398,3 +398,12 @@ system, with AMD graphics. Write down its name and version.
 | 192 | Change nothing, and start | The PC's games and emulators are there as before | |
 | 193 | Put a file in a new folder `/data/test` or `/srv/test`, set `folders=~:` and that folder, and add a non-Steam game that opens something in it | It works for the players. What they change isn't on the PC | |
 | 194 | Set `folders=~/Emulation`, or another folder in your home, and start | Only that is visible. Your Steam games are still there | |
+
+## A portable drive
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 195 | Part 1 of [the guide](PORTABLE.md), on an AMD PC | SplitSteam runs from the external drive. `/boot/efi` is on it. The PC's own system starts as before | |
+| 196 | Part 2, on another AMD PC | The same logins and games. Controllers work | |
+| 197 | Part 3, and start the PC with the RTX 3080 | The desktop appears. Send what part 4 asks for | |
+| 198 | Start the AMD PC again, and choose the version for AMD | The desktop appears, and SplitSteam still works | |

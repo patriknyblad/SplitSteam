@@ -39,7 +39,7 @@ other systems, which the portable drive makes easy.
 ### 2. A portable drive, by hand
 
 Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
-a shared home folder. It starts with only the AMD version. Then we can also test
+a shared home folder. The [guide](PORTABLE.md) for it is written, and has to be tried. It starts with only the AMD version. Then we can also test
 other PCs and graphics cards without touching what is on them.
 
 **Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
