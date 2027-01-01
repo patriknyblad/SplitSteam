@@ -405,8 +405,8 @@ class Table:
                  else f"{name} has closed Steam")
         text = "SplitSteam exits when all players have closed Steam."
         if self.room and self.way_out:
-            text += ("\nTo play again or change screens, press Guide or PS three times quickly, "
-                     "and hold the last press.")
+            text += ("\nTo play again or change screens, press Guide, PS or Select three times "
+                     "quickly, and hold the last press.")
         return title, text
 
     def backdrop(self):

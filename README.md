@@ -89,11 +89,11 @@ To stop, choose "Shut down" in your Steam menu. It only closes that player, neve
 "Restart" starts only that player again.
 When all have shut down, SplitSteam exits.
 
-To change something while you play, press the Guide or PS button three times quickly, and hold it
+To change something while you play, press the Guide, PS or Select button three times quickly, and hold it
 the last time for a second. The join screen comes back over the games. Let someone join or leave,
 swap screens or controllers, and choose Resume. Everyone else continues where they were.
 
-Stuck, and no keyboard nearby? On any controller, press the Guide or PS button five times quickly,
+Stuck, and no keyboard nearby? On any controller, press the Guide, PS or Select button five times quickly,
 and hold it the last time for two seconds. That closes everyone's screen.
 
 The [guide](docs/GUIDE.md) explains the rest: layouts, commands, sharing the PC's installed games,

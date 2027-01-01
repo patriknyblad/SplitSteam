@@ -1,9 +1,10 @@
 """What any controller can do at any time: open the menu, or end the session if it's stuck.
 
-Press Guide three times quickly for the menu, or five times to end, and hold it the last
-time. Guide, because games don't use it: L + R + Start + Select is a soft reset in many games
-and a hotkey in RetroArch, and L + R + A + Start leaves a match in Smash Bros. The hold, because
-an impatient player also presses Guide a few times, and five times ends the session for everyone.
+Press Guide or Select three times quickly for the menu, or five times to end, and hold it the
+last time. Select too, because some controllers have no Guide button, or keep it to themselves.
+Only one button alone: L + R + Start + Select is a soft reset in many games and a hotkey in
+RetroArch, and L + R + A + Start leaves a match in Smash Bros. The hold, because players also
+press these a few times in a game, and five times ends the session for everyone.
 It has to be shorter than the 6 to 10 seconds that turn a controller off. A pause starts the
 count again, so that a hold some time after those presses does nothing.
 
@@ -18,6 +19,8 @@ import time
 from . import inputs
 
 GUIDE = 0x13c  # Guide, PS and Home are all BTN_MODE
+SELECT = 0x13a  # Select, View, Share, Create and Minus are all BTN_SELECT
+BUTTONS = (GUIDE, SELECT)
 PRESSES = 5
 MENU_PRESSES = 3  # four is fine too
 APART_SECONDS = 1  # at most, from one press to the next
@@ -30,18 +33,20 @@ class Pattern:
 
     def __init__(self):
         self.presses = []
+        self.button = None  # the one of BUTTONS that they were
         self.held = False
 
     def feed(self, now, code, value):
         """value: 1 down, 0 up, 2 repeated."""
-        if code == GUIDE and value == 1:
-            if self.presses and now - self.presses[-1] > APART_SECONDS:
+        if code in BUTTONS and value == 1:
+            if code != self.button or self.presses and now - self.presses[-1] > APART_SECONDS:
                 self.presses = []
+            self.button = code
             self.presses.append(now)
             self.held = True
-        elif code == GUIDE and value == 0:
+        elif code == self.button and value == 0:
             self.held = False
-        elif value == 1:  # Steam has shortcuts with Guide and another button
+        elif value == 1:  # Steam and emulators have shortcuts with these and another button
             self.presses = []
 
     def wish(self, now):
@@ -132,6 +137,6 @@ class Watcher:
 def watch(say):
     """To end the session, do the same as "splitsteam stop"."""
     def quit_all(name):
-        say(f"🛑 {name}: Guide was pressed {PRESSES} times and held, so everything stops")
+        say(f"🛑 {name}: Guide or Select was pressed {PRESSES} times and held, so everything stops")
         os.kill(os.getpid(), signal.SIGTERM)
     return Watcher(quit_all)

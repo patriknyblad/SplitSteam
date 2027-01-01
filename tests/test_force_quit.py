@@ -15,19 +15,17 @@ sys.path.insert(0, str(REPO / "lib"))
 
 from splitsteam import force_quit, inputs, lobby, session, tiling  # noqa: E402
 
-GUIDE, SOUTH = force_quit.GUIDE, inputs.BTN_SOUTH
+GUIDE, SELECT, SOUTH = force_quit.GUIDE, force_quit.SELECT, inputs.BTN_SOUTH
 
 
 class PatternTests(unittest.TestCase):
     def setUp(self):
         self.pattern = force_quit.Pattern()
 
-    def press(self, *times, hold=False):
+    def press(self, *times, button=GUIDE):
         for when in times:
-            self.pattern.feed(when, GUIDE, 1)
-            self.pattern.feed(when + 0.1, GUIDE, 0)
-        if hold:
-            self.pattern.feed(times[-1] + 0.1, GUIDE, 1)
+            self.pattern.feed(when, button, 1)
+            self.pattern.feed(when + 0.1, button, 0)
 
     def test_five_presses_and_hold(self):
         self.press(0, 0.5, 1, 1.5)
@@ -95,6 +93,41 @@ class PatternTests(unittest.TestCase):
         self.pattern.feed(1.4, SOUTH, 1)
         self.pattern.feed(1.6, GUIDE, 1)
         self.assertNotEqual(self.pattern.wish(9), "quit")
+
+    def test_select_does_the_same(self):
+        for before, wish in (((0, 0.4), "menu"), ((0, 0.4, 0.8, 1.2), "quit")):
+            self.setUp()
+            self.press(*before, button=SELECT)
+            self.pattern.feed(1.6 if wish == "quit" else 0.8, SELECT, 1)
+            self.assertEqual(self.pattern.wish(4), wish)
+
+    def test_guide_and_select_do_not_add_up(self):
+        self.press(0, 0.4)
+        self.press(0.8, 1.2, button=SELECT)
+        self.pattern.feed(1.6, GUIDE, 1)
+        self.assertIsNone(self.pattern.wish(9))
+
+    def test_the_other_button_does_not_end_the_hold(self):
+        """Nor does it go on counting for the first one."""
+        self.press(0, 0.4)
+        self.pattern.feed(0.8, SELECT, 1)
+        self.pattern.feed(0.9, GUIDE, 1)
+        self.pattern.feed(1, SELECT, 0)
+        self.assertIsNone(self.pattern.wish(9))
+
+    def test_select_in_a_game(self):
+        """A map that is opened and closed, and a scoreboard that is held."""
+        self.press(0, 0.3, 0.6, 0.9, 1.2, 1.5, button=SELECT)
+        self.assertIsNone(self.pattern.wish(5))
+        self.pattern.feed(6, SELECT, 1)
+        self.assertIsNone(self.pattern.wish(20))
+
+    def test_select_with_another_button(self):
+        """RetroArch's shortcuts hold Select."""
+        self.press(0, 0.4, button=SELECT)
+        self.pattern.feed(0.8, SELECT, 1)
+        self.pattern.feed(1, SOUTH, 1)
+        self.assertIsNone(self.pattern.wish(9))
 
     def test_not_what_games_and_emulators_use(self):
         for code in (0x136, 0x137, SOUTH, 0x13a, 0x13b):  # L, R, A, Select, Start

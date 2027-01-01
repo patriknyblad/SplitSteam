@@ -117,8 +117,6 @@ They tell if it's worth building. Nothing else waits for it.
 - **Remember controllers.** The player on each screen is remembered, but not who holds which
   controller. Joining takes one press, so this only helps if people always use the same one.
 - **Turn off Steam Input by ourselves** for the entry in the PC's Steam. Now the user has to.
-- **Button combinations for controllers without a Guide button.** There is a
-  [proposal](specs/button-combinations.md), to try with an 8BitDo Lite 2.
 - **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
 - **The Steam Deck's own controls** as one of the controllers.
 
