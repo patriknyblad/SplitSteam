@@ -15,14 +15,16 @@ it was.
 ## Behaviour
 
 - It starts on any PC in the table below, also after another one with a different processor, card, screen
-  or number of controllers. Nothing has to be installed or chosen again.
+  or number of controllers. Nothing has to be installed again.
+- The only choice is which graphics the PC has. See below.
 - It starts to a normal desktop. SplitSteam is installed, and is on the desktop, in the menu and in Steam.
   It doesn't start by itself, because the drive is also good for other things.
 - Everything stays on the drive: logins, saves, games and settings.
-- It uses the whole drive, however large it is, from the first start.
+- It uses the whole drive, however large it is.
 - **The friend's own drives are never changed.** They aren't even opened, unless somebody asks for it.
 - SplitSteam and the system get their updates as on any other PC.
-- The drive can have a password of its own, because it has Steam logins. It asks for that at the first start.
+- The shared part can have a password of its own, because it has the Steam logins. You choose one at the
+  first start.
 
 ## Which hardware
 
@@ -37,24 +39,37 @@ it was.
 What [graphics cards](graphics-cards.md) SplitSteam itself supports decides the rest. The image can only
 be as good as that.
 
-### One image for all cards
+### Two systems, one set of players
 
-This is the hard part. Bazzite has one image for AMD and Intel, and another for Nvidia. Somebody
+Bazzite has one version for AMD and Intel, and another for Nvidia. Somebody
 [reported](https://github.com/ublue-os/bazzite/issues/6124) that their AMD card had no picture with the
-Nvidia one. In this order:
+Nvidia one. So the drive has both, and you choose when it starts:
 
-1. **One image that decides at each start.** It has all drivers, and only loads Nvidia's if there is such a
-   card.
-2. **Two systems on one drive,** with a choice at the start. They share the players and games.
-3. **Two images to choose from.** The last resort: then you have to know your friend's card.
+    This PC has AMD or Intel graphics
+    This PC has Nvidia graphics
+
+| Part of the drive | What's on it |
+|---|---|
+| **Start** | The menu above |
+| **Bazzite for AMD and Intel** | Only the system |
+| **Bazzite for Nvidia** | Only the system |
+| **Shared,** all the rest of the drive | The home folder: Steam, SplitSteam, the players, saves, games and settings |
+
+- You always go on where you left off, whichever system you started the last time.
+- Both have the same user, with the same number, so that the files belong to the same person.
+- The menu begins on what you chose last. It doesn't go on by itself the first time on a PC.
+- **The wrong one was chosen:** if there is a picture, SplitSteam says to restart and choose the other.
+  If there isn't, the guide says so. Nothing is damaged.
+- Each system can be replaced or repaired without touching the shared part. Another one can be added later.
 
 ## Making the image
 
-- Made from Bazzite, with the few changes that we need, and built by itself when Bazzite changes.
+- Made from both versions of Bazzite, with the few changes that we need, and built by itself when Bazzite changes.
   Universal Blue has a [template](https://github.com/ublue-os/image-template) for that.
 - You write it to the drive with a normal program for that. There is no installer that could choose the
   wrong drive on somebody's PC.
-- The first start makes the partition as large as the drive, asks for a name and passwords, and gets Steam.
+- The first start makes the shared part in the rest of the drive, asks for a name and passwords, and gets
+  Steam. Because the shared part is made there and isn't in the image, each drive has a key of its own.
 - It has nothing of Steam's in it, no password that we know, and no keys that two drives share.
 - The release says on which PCs somebody has tried it.
 
@@ -87,10 +102,19 @@ you go.
 
 ## Steps
 
-1. **By hand:** a normal Bazzite on a drive, with SplitSteam installed as always. Start it on several PCs,
-   and write down what doesn't work.
-2. **Our image** for AMD and Intel, with what we learned.
-3. **Nvidia in the same image,** once SplitSteam supports it.
+1. **By hand:** both versions of Bazzite on one drive, with a shared home folder, and SplitSteam installed
+   as always. Start it on several PCs, and write down what doesn't work. One of them is enough to begin.
+2. **SplitSteam in two systems,** see below.
+3. **Our image,** with what we learned.
+
+### What SplitSteam needs for this
+
+Most of it's in the home folder, and so shared already. But the broker belongs to the system, so each of
+the two has its own.
+
+- After an update of SplitSteam in one system, the other still has the old broker. SplitSteam has to
+  notice that when it starts, and bring it up to date. That asks for the password once.
+- Podman's files are in the home folder too. Both systems must accept what the other one left there.
 
 ## Out of scope
 
@@ -101,6 +125,12 @@ you go.
 
 ## Decisions
 
+- **A choice at the start, and not one system for all cards.** One system that picks its drivers would be
+  nicer, but we'd have to make and maintain that ourselves. This uses both versions as Bazzite makes them.
+- **The whole home folder is shared,** and not only our files. Then the PC's Steam, its games and all
+  settings are the same too.
+- **No hibernation.** The other system would change files that the sleeping one still uses.
+
 - **Bazzite as the base.** It supports the most hardware of the systems that we know, and we test there.
   SteamOS supports less, and another system would double the work.
 - **The desktop version,** and not the one that starts in Game Mode, which has caveats on Intel and Nvidia.
@@ -108,8 +138,11 @@ you go.
 
 ## Open questions
 
-- Which of the three ways works for all cards?
+- Do both systems get along with one home folder if one has newer updates than the other? It may be
+  necessary to update them together.
+- How much room do two systems take?
+- Can both be in one Bazzite installation, which can keep several versions of itself? That would save room,
+  and share even more.
 - Where can people download it? It's probably too large for GitHub's releases.
 - How much work is it to keep up with Bazzite, and who tests each new image?
-- Can an image that is written to a drive have encryption with a key of its own?
 - Does Steam ask for a code again on another PC?

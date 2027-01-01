@@ -46,6 +46,6 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
 - **Steamac**: a program by others that runs SteamOS in a virtual machine on a Mac.
 - **FEX**: what Valve uses to run x86 programs on ARM processors.
 - **Mesa**: the free graphics drivers for AMD and Intel. They are in the player image.
-- **Portable drive**: an external drive with our image: a complete system with SplitSteam in it. It starts on
-  any PC that we support, and keeps everything on it.
+- **Portable drive**: an external drive with our image: Bazzite for AMD and Intel, Bazzite for Nvidia, and a
+  *shared part* with the players and games that both use.
 - **Lock**: a file that makes sure that there is one session, or one installer, and never both.

@@ -66,7 +66,8 @@ it can't be in the image: each system update could break it. It has to come from
 - **Mesa for AMD and Intel in one image,** so that nobody has to choose. It gets a little larger.
 - **Only a card that somebody has tried counts as supported.** Until then it's experimental, and
   the installer says so and asks.
-- **Intel before Nvidia.** It's little work, and prepares choosing between drivers.
+- **Nvidia before Intel,** although it's more work, because many more people have one. It also decides how
+  useful the [portable drive](portable-drive.md) is.
 
 ## Open questions
 

@@ -41,7 +41,7 @@ When two goals conflict, these decide:
 
 - Now: Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
 - Experimental: SteamOS on a Steam Deck, with external controllers.
-- Wanted: [Intel and Nvidia graphics](specs/graphics-cards.md), an
+- Wanted: [Nvidia and Intel graphics](specs/graphics-cards.md), an
   [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
   [Macs](specs/apple-silicon.md).
 
@@ -51,6 +51,11 @@ When two goals conflict, these decide:
   several screens, each account needs it.
 - Get around anti-cheat.
 - Be a security boundary. Containers keep players apart, as roommates and not as strangers.
+- Run on Windows. Everything that makes it work is Linux: containers, Gamescope, KWin, and how controllers
+  are kept apart. Linux inside Windows (WSL2) has no graphics that Steam and Proton can use, and a
+  version made for Windows would need several Steams at once, a driver to hide controllers, and fixes for
+  single games. [Nucleus Co-op](https://nucleus-coop.github.io/) does that already. Our answer for a Windows
+  PC is the [portable drive](specs/portable-drive.md), which doesn't change Windows.
 - Change games, or add split screen to them.
 - Stream to other devices. Others do that well.
 

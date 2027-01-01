@@ -46,31 +46,34 @@ be used at once. If not, we stop here and write down why.
 time, and neither the PC nor the other player reacts to the wrong one. The
 [button combinations](specs/button-combinations.md) work on the keyboard.
 
-### 4. Intel graphics
+### 4. Nvidia graphics
+
+The driver comes from the PC, and not from the player image. See
+[graphics cards](specs/graphics-cards.md). We need somebody with an RTX card, or a friend's PC and the
+drive from the next step.
+
+**Done when** two screens run on an RTX card, in Desktop Mode, and still do after an update of Bazzite.
+
+### 5. A portable drive, by hand
+
+Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
+a shared home folder. It can start at any time with only the AMD version, because it needs nothing of the
+above.
+
+**Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
+PCs started as before afterwards.
+
+### 6. Intel graphics
 
 Two packages in the player image, and a check in the installer. See
 [graphics cards](specs/graphics-cards.md).
 
 **Done when** somebody with an Intel Arc card has played with two screens.
 
-### 5. A portable drive, by hand
-
-Step 1 of [portable drive](specs/portable-drive.md): a normal Bazzite on an external drive, on AMD first. It
-can start at any time, because it needs nothing of the above.
-
-**Done when** the same drive has started on two different PCs, two people played on each, and both PCs
-started as before afterwards.
-
-### 6. Nvidia graphics
-
-The drive helps here: a friend's PC can be the test.
-
-**Done when** two screens run on an RTX card, in Desktop Mode, and still do after an update of Bazzite.
-
 ### 7. The image for a portable drive
 
-One [image](specs/portable-drive.md) with SplitSteam in it, for as much hardware as possible. AMD and Intel
-first, and Nvidia when that works.
+One [image](specs/portable-drive.md) with both systems and SplitSteam in it, for as much hardware as
+possible.
 
 **Done when** somebody else has written it to a drive, and it has started on PCs with AMD, Intel and
 Nvidia graphics.
