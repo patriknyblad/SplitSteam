@@ -334,3 +334,14 @@ layout, so that you can compare.
 | 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | |
 | 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | |
 | 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | |
+
+## Starting without a controller
+
+From the version after 0.9.0. Tested here with the join screen only.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 166 | Start SplitSteam in Desktop Mode, don't join with a controller, and click Start | Both players start. Their Steam can be used with the mouse and keyboard | |
+| 167 | Click the other screen, and type there | Only that one reacts | |
+| 168 | Press Guide or Select three times on a controller, and hold the last press. Join, and Resume | The controller works on its screen | |
+| 169 | The same as 166 on a Steam Deck in Game Mode, with its touchscreen or trackpad and without other controllers | Write down what works | |

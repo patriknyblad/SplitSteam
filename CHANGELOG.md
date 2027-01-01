@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- You can start without any controller, and use the mouse and keyboard on the screen that you click
+
 ## 0.9.0
 
 - SplitSteam comes with its own KWin, which shows the players' windows. To try it, change the launch options in Steam from `play` to `play --kwin own`. The join screen says which one is used. Later, this makes SplitSteam work on PCs without KDE

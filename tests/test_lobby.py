@@ -130,8 +130,18 @@ class LobbyTests(unittest.TestCase):
         return next(each["at"] for each in self.room.state()["cursors"]
                     if each["number"] == number)
 
+    def test_start_without_controllers(self):
+        """With mouse and keyboard, or to try something."""
+        self.assertTrue(self.room.ready)
+        self.assertEqual(self.at(None), "start")
+        self.assertEqual(self.press(None, "ok"), "start")
+        self.assertEqual(self.room.click("start"), "start")
+        self.join(3)
+        self.assertIsNone(self.room.click("start"), "the third one has no screen")
+        self.room.left(3)
+        self.assertEqual(self.room.click("start"), "start")
+
     def test_joining(self):
-        self.assertFalse(self.room.ready)
         self.join(3)
         self.assertEqual((self.screens(), self.waiting()), ([[1], [2]], [3]))
         self.assertFalse(self.room.ready)
@@ -301,7 +311,6 @@ class LobbyTests(unittest.TestCase):
         self.assertEqual(self.at(1), "start")
 
     def test_keyboard_and_mouse(self):
-        self.assertIsNone(self.room.click("start"))  # nobody is here
         self.assertEqual(self.room.press("back", 0), "exit")
         for word in ("more", "grid 1", "grid 9", "player 0", "player 9", "nonsense", "grid x",
                      "shape 4:3", "shape 9:9"):
@@ -677,10 +686,10 @@ class RunTests(unittest.TestCase):
         with mock.patch.object(lobby, "CALM_SECONDS", 0):
             finish = self.start()
             self.expect("listen", on=True)
-            os.write(self.window.writer, b"start\nmore\n")  # not ready, so only "more" works
+            os.write(self.window.writer, b"more\n")
             self.wait(lambda state: len(state["screens"]) == 3)
             self.join(1, DUALSENSE)
-            self.wait(lambda state: state["ready"])
+            self.wait(lambda state: state["joined"])
             self.press(1, B)
             self.expect("release", pad=1)
             self.wait(lambda state: not state["joined"])
