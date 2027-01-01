@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- The Select button (View, Share or −) now opens the menu and closes everything like Guide and PS, on every controller. So it works on controllers without a Guide button too
+
 ## 0.8.0
 
 - Every controller can use the join screen, with its own colour and a small P1, P2 and so on at what it has selected

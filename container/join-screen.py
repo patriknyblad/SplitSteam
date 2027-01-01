@@ -37,8 +37,8 @@ INFO = (
     "on this PC can't use them while you play.",
     "To stop, open the Steam menu and choose “Shut down”. That closes only your screen, "
     "never the PC.",
-    "While you play: press Guide or PS three times quickly, and hold the last press, to change "
-    "screens and players. Five times ends everything.",
+    "While you play: press Guide, PS or Select three times quickly, and hold the last one, to "
+    "change screens or players. Five times ends all.",
 )
 INFO_MENU = (  # as many
     "The games keep running behind this menu, also if you remove your controller. They don't see "

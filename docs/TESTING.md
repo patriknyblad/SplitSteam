@@ -301,3 +301,15 @@ From the version after 0.7.1. Tested here with a real KWin, and pictures of up t
 | 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | Pass, 2027-01-01, 0.8.0 |
 | 148 | Press L1 and R1 on both controllers | Each still goes to another screen | Pass, 2027-01-01, 0.8.0 |
 | 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | Pass, 2027-01-01, 0.8.0 |
+
+## The menu with Select
+
+From the version after 0.8.0. An 8BitDo Lite 2 could open neither Steam's menu nor ours with its Home button
+(2027-01-01, 0.8.0), so now Select does the same as Guide, on all controllers.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 153 | While you play with an 8BitDo Lite 2: press Select (the − button) three times quickly, and hold it the last time for a second | The join screen is over the games. If not, run `splitsteam doctor --input`, press Select, and write down which name appears | |
+| 154 | The same with a controller that has a Guide button, once with Select and once with Guide | The join screen, both times | |
+| 155 | In a game that uses Select, press it six times quickly without holding it. Wait two seconds, and hold it for 3 seconds | Only the game reacts | |
+| 156 | Press Select five times quickly, and hold it the last time for 2 seconds | Everything closes | |

@@ -122,9 +122,9 @@ over a virtual LAN.
   one from Steam (`start-steam.sh`). `picture-size.py` asks for a smaller or other shape.
 - In a question, "Cancel" comes first and is chosen, and the other button says what it does.
   "Back" is only for going up a page. Say what happens, to whom, and when.
-- `force_quit.py` lets any controller open the menu (Guide three times, and hold) or end a
-  session (five times). Don't use other buttons for that, because games and emulators have
-  combinations with all of them. `docs/specs/button-combinations.md` has the rules for new ones.
+- `force_quit.py` lets any controller open the menu (Guide or Select three times, and hold) or end a
+  session (five times). Only one button alone, because games and emulators have combinations
+  with all of them. `docs/specs/button-combinations.md` has the rules for new ones.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
   session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,

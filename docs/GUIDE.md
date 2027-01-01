@@ -40,7 +40,8 @@ also gives you what was installed on the PC in the meantime.
 ### The menu while you play
 
 On any controller, press the Guide, PS or Home button three times quickly, and hold it the last
-time for a second. If there is more than a second between two presses, the count starts again. The
+time for a second. Select does the same, which is also called View, Share, Create or −. Use it if
+your controller has no Guide button. If there is more than a second between two presses, the count starts again. The
 join screen appears over the games. Then:
 
 - A new controller joins with any button, also one that nobody used before.
@@ -56,6 +57,7 @@ join screen appears over the games. Then:
 
 The games don't stop while the menu is open, but they lose their controllers, and many games pause
 then. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.
+The game sees Select, and may open its map or a menu.
 If a screen gets another size or shape, Steam gets that resolution at once, and so do many games.
 Others keep their old one and are scaled, until you choose the new resolution in their settings or
 start them again. What you chose for Picture stays: 16:9 is still 16:9 on the new screen. Picture,
@@ -63,10 +65,10 @@ Storage and updates can only be changed before you start.
 
 ### If something is stuck
 
-If something is stuck, any controller can close everything: press the Guide, PS or Home button
+If something is stuck, any controller can close everything: press the Guide, PS, Home or Select button
 five times quickly, and hold it the last time for two seconds. All games close without saving,
-which takes up to half a minute. Games and emulators don't use this. Other buttons in between, or
-more than a second between two presses, start the count again. A controller without such a button can't do it.
+which takes up to half a minute. Other buttons in between, or more than a second
+between two presses, start the count again. So pressing Select a few times in a game does nothing.
 
 ## Commands
 

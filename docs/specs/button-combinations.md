@@ -25,22 +25,20 @@ They all have the same shape: press one button quickly several times, and hold i
 
 | Device | Button |
 |---|---|
-| Controller with a Guide, PS or Home button | That one |
-| Controller without one | Select, also called View, Share or Minus. *Proposal* |
+| Any controller | Guide, also called PS or Home, or Select, also called View, Share, Create or Minus. Both do the same |
 | [Keyboard](keyboard-and-mouse.md) | The Super key, also called the Windows key. *Proposal* |
 | Mouse | None. Use the keyboard or a controller |
 
-- A controller that has a Guide button only uses that one. Select does nothing special there.
-- The join screen shows the right button for the devices that have joined.
+- All presses must be the same button. Two of Guide and one of Select are not three.
+- The texts on the screen name both, so nobody has to know what their controller sends.
 
 ## When something is special
 
 - **Steam reacts too:** it also sees the Guide button, so its own menu can be open after ours. B
   closes it.
 - **The game reacts too:** it gets the presses of Select, and may open a map or a menu a few times.
-  That's better than keeping Select from games.
-- **A controller says that it has a Guide button, but hasn't:** the combination doesn't work there.
-  Another player has to do it.
+  That's better than keeping Select from games. With Guide, that doesn't happen.
+- **The Guide button never reaches the PC,** as on an 8BitDo Lite 2: Select works.
 
 ## Adding another one
 
@@ -62,19 +60,20 @@ controller is on.
 
 ## Decisions
 
-- **Guide, because games don't use it.** L + R + Start + Select is a reset in many games and a shortcut
-  in emulators, and other combinations have the same problem.
-- **A hold at the end.** Impatient people press Guide a few times too. The hold is shorter than what
+- **Select on all controllers,** and not only on those without a Guide button. We can't tell which those
+  are: a controller can say that it has one and never send it. And so there is one rule for everybody.
+- **One button alone.** L + R + Start + Select is a reset in many games and a shortcut in emulators, and
+  other combinations have the same problem. In emulators, Select is held *with* another button, and that
+  starts our count again.
+- **A hold at the end.** Impatient people press Guide a few times too, and games use Select for maps
+  and scores. Without the right number of quick presses before it, a hold does nothing. The hold is shorter than what
   turns a controller off.
 - **Closing doesn't ask.** It's for when nothing else works, so a question might not be visible.
 - **Super on a keyboard,** because games rarely use it. The PC's own start menu doesn't open, because
   the keyboard belongs to the player.
-- **Select alone, and not with Start,** because emulators use it together with other buttons, and
-  another button starts our count again.
 
 ## Open questions
 
-- Is Select pressed like this in any game or emulator by accident? To try with a controller that has
-  no Guide button.
+- Is Select pressed like this in any game or emulator by accident?
 - Does Steam or Gamescope do something with the Super key by itself?
 - What do controllers with neither button use, such as some arcade sticks?
