@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.9.1
+
 - You can start without any controller, and use the mouse and keyboard on the screen that you click
 
 ## 0.9.0
