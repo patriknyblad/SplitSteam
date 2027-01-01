@@ -358,5 +358,5 @@ From 0.9.2. The unit tests use a fake kernel, so only these show that it works.
 | 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | Pass, 2027-01-01, Bazzite, 0.9.2 |
 | 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | Pass, 2027-01-01, Bazzite, 0.9.2 |
 | 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | Pass, 2027-01-01, Bazzite, 0.9.2 |
-| 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | |
+| 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | Pass with an 8BitDo Lite 2, 2027-01-01, 0.9.2. Others not written down yet |
 | 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |
