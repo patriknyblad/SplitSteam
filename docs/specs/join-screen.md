@@ -16,7 +16,8 @@ It's there before a session starts. During a session, the same screen is the men
   screens. Choose one for a list of who can play there. If that player is on another screen,
   the two swap.
 - L1 and R1 take your controller to another screen, so several can share one. B leaves.
-- A screen without a controller is fine. A controller without a screen isn't, and Start says so.
+- A screen without a controller is fine, and so is starting without any. Mouse and keyboard work on the
+  screen that you clicked last. A controller without a screen isn't fine, and Start says so.
 - The number of screens, the layout, the picture and the players are remembered for the next time.
 - A mouse and a keyboard can do everything too.
 
@@ -43,7 +44,8 @@ with these differences:
 
 ## When something is special
 
-- **Nobody has joined:** it says to press any button.
+- **Nobody has joined:** it says to press any button, or to start and use mouse and keyboard. Controllers
+  can still join later, through the menu.
 - **A new player:** it says that they have to log in first, and then restart their Steam to see
   the PC's non-Steam games.
 - **Little memory:** it warns if there isn't enough for that many screens, but you can start.

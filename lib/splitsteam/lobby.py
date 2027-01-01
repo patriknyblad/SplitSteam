@@ -313,8 +313,8 @@ class Lobby:
     def ready(self):
         if self.running is not None:  # it must always be possible to go on
             return True
-        return bool(self.pads) and not any(pad.lost or pad.screen is None
-                                           for pad in self.pads.values())
+        # Nobody has to join: the mouse and keyboard work on the screen that has the focus.
+        return not any(pad.lost or pad.screen is None for pad in self.pads.values())
 
     @property
     def chooser(self):
@@ -379,8 +379,8 @@ class Lobby:
         if cursor.focus is None:
             if pad and pad.screen is None:
                 return "screens", 0  # so that they can make room
-            if self.running is not None or all(self.on(screen)
-                                               for screen in range(self.choices.screens)):
+            if self.running is not None or not self.pads or all(
+                    self.on(screen) for screen in range(self.choices.screens)):
                 return "start", 0
             return "players", pad.screen if pad else 0
         focus = cursor.focus

@@ -371,7 +371,8 @@ def waiting_text(state):
     if not numbers:
         if state["running"]:
             return "Does someone want to join? Press any button on another controller"
-        return "" if state["joined"] else "Press any button on a controller to join"
+        return "" if state["joined"] else ("Press any button on a controller to join, or start and "
+                                            "play with mouse and keyboard")
     return f"{', '.join(numbers)}: press L1 or R1 to choose a screen"
 
 
@@ -383,10 +384,10 @@ def note(state):
         return "A controller is disconnected. Turn it on again to continue."
     empty = [str(number + 1) for number, screen in enumerate(state["screens"])
              if not screen["pads"]]
-    if state["ready"] and empty:
+    if state["ready"] and empty and (state["joined"] or state["running"]):
         return (f"Screen{'s' * (len(empty) > 1)} {', '.join(empty)} "
-                f"{'have' if len(empty) > 1 else 'has'} no controller, so nobody can "
-                "play there yet")
+                f"{'have' if len(empty) > 1 else 'has'} no controller, so only mouse "
+                "and keyboard work there")
     if state["tight"]:
         return "This PC may not have enough free memory for so many screens."
     return ""

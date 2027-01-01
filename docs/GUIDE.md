@@ -37,6 +37,12 @@ the empty screen says who has closed Steam, and how to play again.
 "Restart" in the same menu starts only your screen again, while the others keep playing. It
 also gives you what was installed on the PC in the meantime.
 
+### Without a controller
+
+You can start without any, and play with the mouse and keyboard of the PC. They work on one screen at a
+time: click the one that you want. To add controllers later, press Guide or Select three times on
+one, hold the last press, and join.
+
 ### The menu while you play
 
 On any controller, press the Guide, PS or Home button three times quickly, and hold it the last
