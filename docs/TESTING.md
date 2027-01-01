@@ -333,7 +333,7 @@ layout, so that you can compare.
 | 162 | End the session | The desktop is as before, and no window is left | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 | 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 | 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 165a | Use the mouse on both players with `kwin=own`, in Desktop Mode | Clicks land where the cursor is, for the player below it | Fail, 2027-01-01, Steam Deck, 0.9.1: at first clicks went to the wrong player or the wrong place, and later not. Cause unknown. `tests/mouse.py` shows more |
+| 165a | Use the mouse on both players with `kwin=own`, in Desktop Mode | Clicks land where the cursor is, for the player below it | Fail, 2027-01-01, Steam Deck, 0.9.1: at first clicks went to the wrong player or the wrong place, and later not. Cause unknown |
 | 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 
 ## Starting without a controller
