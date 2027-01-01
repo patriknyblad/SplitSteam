@@ -90,7 +90,7 @@ def checks():
            "check that PipeWire is running")
     yield "/dev/dri", Path("/dev/dri").is_dir(), "no graphics driver is loaded"
     yield ("/dev/uinput is writable", os.access("/dev/uinput", os.W_OK),
-           "log out and in; if that doesn't help, Steam's udev rules are missing")
+           "restart the PC; if that doesn't help, run the installer again")
 
 
 def cmd_doctor(args):
@@ -127,7 +127,7 @@ def cmd_logs(args):
 
 def cmd_add_to_steam(args):
     if args.check:  # for the installer
-        if library.added(paths.HOME / library.games.STEAM):
+        if library.added(library.games.pc_steam(paths.HOME)):
             return 0
         if not shutil.which(library.TOOL):
             return 5
@@ -135,11 +135,17 @@ def cmd_add_to_steam(args):
     if not args.pictures:
         library.add(say)
     try:
-        if artwork.add(paths.HOME / library.games.STEAM):
+        if artwork.add(library.games.pc_steam(paths.HOME)):
             say("🖼️  Added SplitSteam's pictures to Steam. You may have to restart Steam to "
                 "see them.")
     except OSError as error:
         say(f"⚠️  The pictures couldn't be added to Steam: {error}")
+    return 0
+
+
+def cmd_add_to_menu(_args):
+    """For the installer."""
+    library.add_to_menu()
     return 0
 
 
@@ -149,7 +155,7 @@ def cmd_remove_from_steam(_args):
     if library.running(paths.HOME):
         say("Steam is running")
         return 4
-    shortcuts.remove_ours(paths.HOME / library.games.STEAM)
+    shortcuts.remove_ours(library.games.pc_steam(paths.HOME))
     return 0
 
 
@@ -307,6 +313,8 @@ def parser():
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     add.add_argument("--pictures", action="store_true", help="only add the pictures")
     add.set_defaults(run=cmd_add_to_steam)
+    commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu"
+                        ).set_defaults(run=cmd_add_to_menu)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)
     updating = commands.add_parser("update", help="install the newest version")

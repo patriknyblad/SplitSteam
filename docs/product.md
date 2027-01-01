@@ -42,6 +42,7 @@ When two goals conflict, these decide:
 
 - Now: Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
 - Experimental: SteamOS on a Steam Deck, with external controllers.
+- Allowed, but not tried by anybody: other Linux PCs with systemd and AMD graphics.
 - Wanted: [Nvidia and Intel graphics](specs/graphics-cards.md), an
   [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
   [Macs](specs/apple-silicon.md) and [other ARM computers](specs/arm.md).

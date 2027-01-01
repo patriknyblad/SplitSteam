@@ -43,8 +43,9 @@ anti-cheat may refuse to run like this.
 
 You need:
 
-- Bazzite with KDE, on an x86_64 PC with AMD graphics. SteamOS on a Steam Deck is
-  experimental: it runs, but has hardly been tested
+- An x86_64 PC with AMD graphics and Linux. Bazzite with KDE is what we test on. SteamOS on a
+  Steam Deck is experimental. Others such as Fedora, Arch or Ubuntu (24.04 or newer) are
+  allowed, but nobody has tried them yet. Be the first
 - One to sixteen controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
   don't work yet
 - Normally a Steam account for each screen. The same account can be on several, but Steam

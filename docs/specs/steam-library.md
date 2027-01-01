@@ -8,6 +8,7 @@
 - It has an icon, a cover, a background and a logo of its own.
 - It starts from Desktop Mode, Big Picture and Game Mode, and "Exit game" in Steam ends it.
 - After a session the PC's Steam has its controllers back.
+- It's also in the PC's menu. Where Steam has no tool to add it, choose it in Steam under "Add a Non-Steam Game".
 - Updates don't touch the entry, because it points to a command that stays.
 - The user has to turn off Steam Input for the entry. We show where.
 

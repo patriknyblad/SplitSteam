@@ -146,7 +146,7 @@ def check_ready(image):
         raise Problem("no Wayland session here. Run this from Desktop Mode")
     if not os.access("/dev/uinput", os.W_OK):
         raise Problem("/dev/uinput is not writable, so Steam Input can't work.\n"
-                      "Run: splitsteam doctor")
+                      "Restart the PC. If that doesn't help, run the installer again")
     paths.check_storage()
     if subprocess.run([*paths.podman_command(), "image", "exists", image], check=False).returncode:
         raise Problem("the player image is missing. Run the installer again to repair it")
@@ -219,7 +219,7 @@ def has_pc_programs(settings):
 def share_pc_games(players, say):
     """Give the players the PC's Steam games. Returns Podman's options per player."""
     try:
-        found = games.on_this_pc(paths.HOME / games.STEAM)
+        found = games.on_this_pc(games.pc_steam(paths.HOME))
         folders = sorted({game.folder.parent for game in found.values()})
         usable = layers.usable(folders, paths.PLAYER_DATA.resolve() / "layers") if folders else []
         for folder in folders:
@@ -237,7 +237,7 @@ def places_on_drives(settings):
     places = [paths.PLAYER_DATA.parent]
     if settings["share_games"] == "yes":
         with contextlib.suppress(OSError, ValueError):
-            places += games.libraries(paths.HOME / games.STEAM)
+            places += games.libraries(games.pc_steam(paths.HOME))
         places += [point for point in layers.mount_points()
                    if any(Path(drive) in point.parents for drive in layers.DRIVES)
                    and os.access(point, os.R_OK | os.X_OK)]

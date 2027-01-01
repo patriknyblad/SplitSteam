@@ -374,3 +374,18 @@ From the version after 0.9.2. The PC's KWin and KDE's tools are no longer used.
 | 181 | In Desktop Mode with two monitors connected | All players are on one of them, at its full size | |
 | 182 | During a session, in a terminal: `splitsteam doctor --input`, and press buttons | It lists the players' controllers | |
 | 183 | On Bazzite with GNOME, if you have it: install, and play | The installer warns that it's untested. Write down what happens | |
+
+## Other Linux systems
+
+From the version after 0.10.0. A live USB is not enough: the player image needs about 7 GB. Use an installed
+system, with AMD graphics. Write down its name and version.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 184 | On Bazzite: update, and look at the installer's output | No new question, and no new rule for `/dev/uinput` | |
+| 185 | On Bazzite: start SplitSteam from the PC's menu, with Steam closed | It works as from Steam | |
+| 186 | On Fedora, Arch or Ubuntu 24.04 or newer: run the installer | It says that nobody has tried this system. If something is missing, it shows the command and asks. It ends with "Done!" | |
+| 187 | There: `splitsteam doctor` | Only check marks | |
+| 188 | There: start from the menu, and play with two controllers | Both have their own Steam. Controllers only work on their own screen | |
+| 189 | There: start a Windows game on both screens | It starts. If not, send `splitsteam logs p1` | |
+| 190 | There: uninstall | `/etc/udev/rules.d/70-splitsteam.rules` and the entry in the menu are gone | |

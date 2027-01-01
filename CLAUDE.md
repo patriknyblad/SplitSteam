@@ -24,10 +24,12 @@ over a virtual LAN.
 
 ## Rules
 
-- Target: Bazzite KDE, Wayland, x86_64, AMD GPU. SteamOS on a Steam Deck is being
-  added, with two external controllers first.
+- Target: any Linux PC with systemd, Podman 4.3, Wayland, x86_64 and an AMD GPU. Only Bazzite KDE and a Steam
+  Deck have been tried. Check what a PC can do, and not what it's called.
 - On SteamOS, `/usr` is read-only and is never unlocked. The broker is in
   `/etc/splitsteam`, and `/etc/atomic-update.conf.d` makes system updates keep it.
+- The players' Steam needs to write to `/dev/uinput`. Steam's package allows that, and where it's missing, the
+  installer adds a udev rule.
 - Host code is Bash and Python 3 standard library only. No pip packages.
 - Prefer putting a dependency in the container image over the host.
 - Never install a host package without explicit consent. Never run

@@ -35,10 +35,19 @@ This is all that we want to ask for in the end:
 | **Python and Bash** | The PC's | Stay, as long as nearly every system has them. In a container later, if not |
 | **Steam** | Only for extras | The same |
 | **Sound** | PipeWire | PipeWire. Others when somebody needs them |
-| **The check for "Bazzite" or "SteamOS"** | In the installer | A check for each thing above |
 
-SplitSteam's own code already copes with a PC without Steam: it finds no games and no shortcuts, and goes on.
-What's left is the installer's wording, the entry in the menu, and trying it.
+Without Steam on the PC, SplitSteam finds no games and no shortcuts, and goes on.
+
+## What Bazzite does for us
+
+Other systems may not, so the installer takes care of it:
+
+- **`/dev/uinput`:** the players' Steam makes its controllers there. The PC's user may only write to it because
+  of a rule in Steam's package. If it's missing, we add the same rule in `/etc/udev/rules.d`.
+- **User IDs for containers:** nearly every system gives them to a new user. If not, the installer shows the command.
+- **Sandboxes in containers:** Steam needs them for each game, and systems such as Ubuntu limit them. The
+  installer tries it, and warns.
+- **Steam's folder** is different with Debian's package, Flatpak and Snap. We look in all of these.
 
 ## A KWin of our own
 
@@ -80,7 +89,9 @@ dependencies](https://github.com/mgoltzsche/podman-static), for x86 and ARM. Run
 small programs of the system, `newuidmap` and `newgidmap`, which have to be owned by root.
 
 - If the PC has Podman, we use that.
-- On normal Linux systems, the installer asks to install the system's own package, as on Bazzite.
+- On normal Linux systems, the installer asks to install the system's own package, as on Bazzite. It knows
+  rpm-ostree, dnf, apt, pacman and zypper.
+- It must be 4.3 or newer. Our options were tried with 4.9, which Ubuntu 24.04 has.
 - Only where there is no package, we bring it. Then we also have to update it, so that's the last step.
 
 ## The broker
@@ -93,7 +104,7 @@ user can write to all our images. A broker in a container would need an image th
 | | Why |
 |---|---|
 | **Bazzite and SteamOS** | Work now. All steps are tried here first |
-| **Fedora, Arch and CachyOS with KDE** | Only the installer's check is in the way |
+| **Fedora, Arch and CachyOS** | Close to Bazzite. Nobody has tried them yet |
 | **Any of them with GNOME** | Shows if we really need nothing of KDE. The installer allows it, and says that it's untested |
 | **Ubuntu or Mint** | Other packages, and stricter rules about containers |
 | **Batocera** | No desktop, no Podman, and as far as we know no systemd, with everything run as root. If it works there, it works anywhere |
@@ -110,9 +121,9 @@ doesn't run as root, we need a user of our own there.
 
 Each one is useful by itself, also on Bazzite.
 
-1. **A KWin of our own,** in the image, first in Game Mode and then on the desktop.
-2. **No Steam needed:** the installer, and an entry in the menu of programs.
-3. **Check for abilities, not names.** Systems that nobody has tried are allowed after a clear warning.
+1. **A KWin of our own,** in the image, in Game Mode and on the desktop. Built, and works.
+2. **No Steam needed:** the installer, and an entry in the menu of programs. Built.
+3. **Check for abilities, not names.** Built. Systems that nobody has tried are allowed after a clear warning.
 4. **The bare screen,** and a broker without systemd.
 5. **Podman brought along,** and Batocera.
 

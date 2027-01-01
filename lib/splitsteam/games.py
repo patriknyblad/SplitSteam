@@ -16,7 +16,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 PLAYER_HOME = "/home/player"
-STEAM = ".local/share/Steam"  # below a home folder, on Bazzite and in the image
+STEAM = ".local/share/Steam"  # below a home folder, in the image and on most PCs
+# Where the PC's own Steam can be too: from Debian's package, Flatpak, and Snap.
+OTHER_STEAMS = (".steam/debian-installation", ".var/app/com.valvesoftware.Steam/" + STEAM,
+                "snap/steam/common/" + STEAM)
 FULLY_INSTALLED = "4"
 TOKEN = re.compile(r'"((?:\\.|[^"\\])*)"|([{}])|//[^\n]*', re.DOTALL)
 
@@ -62,6 +65,14 @@ def read_vdf(path, name):
     except (OSError, ValueError, AttributeError):
         return {}
     return block if isinstance(block, dict) else {}
+
+
+def pc_steam(home):
+    """The folder of the PC's own Steam. It doesn't have to exist."""
+    for name in (STEAM, *OTHER_STEAMS):
+        if (home / name / "steamapps").is_dir():
+            return home / name
+    return home / STEAM
 
 
 def libraries(steam):

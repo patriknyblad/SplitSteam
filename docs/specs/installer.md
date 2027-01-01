@@ -18,15 +18,15 @@ Enter never deletes anything. It only changes something if there is a new versio
 
 Then, in this order:
 
-1. **Check the system:** Bazzite or SteamOS, x86_64, AMD, and no session running.
-   Without KDE it goes on, and says that nobody has tested that.
+1. **Check the system:** x86_64, AMD, systemd, and no session running. What it's called doesn't matter,
+   but on a system that nobody has tried, and without KDE, it says so.
 2. **Check what we need** on the host. See below.
 3. **Ask where the big files go,** the first time: the home folder, a drive, or any other folder.
 4. **Show the plan:** what is downloaded, how large it is, where it goes, and what needs `sudo`.
 5. **Download and verify** with SHA-256. The player image is fixed by its digest.
 6. **Install the broker,** only if it changed. Most updates don't ask for a password.
 7. **Switch** to the new version, in one step.
-8. **Offer to add it to Steam.** See [steam-library.md](steam-library.md).
+8. **Add it to the PC's menu, and offer to add it to Steam.** See [steam-library.md](steam-library.md).
 9. **Say what to do next,** in a few lines.
 
 ### Flags
@@ -60,6 +60,7 @@ Bazzite has all that we need. If something is missing anyway, that must be impos
 
 - The answer is No unless somebody types yes. `--yes` doesn't count.
 - After a No, it prints the command, and stops without changing anything.
+- It uses the system's own program for packages. Only rpm-ostree needs a reboot; elsewhere it just goes on.
 - SteamOS can't get packages. There it asks for an update of SteamOS instead.
 
 ### Uninstalling
@@ -87,9 +88,11 @@ you have to type "uninstall". The PC's own Steam, games and files stay.
     ~/.config/splitsteam/      settings
     ~/.local/state/splitsteam/ logs, and what was chosen last
     ~/.local/bin/splitsteam    the command
+    ~/.local/share/applications/splitsteam.desktop
 
     /usr/local/lib/splitsteam/ the broker, owned by root. On SteamOS: /etc/splitsteam
     /etc/systemd/system/       splitsteam-broker.socket and .service
+    /etc/udev/rules.d/         70-splitsteam.rules, only if the PC has no such rule
 
 On SteamOS, also a file in `/etc/atomic-update.conf.d`, which makes system updates keep the broker.
 

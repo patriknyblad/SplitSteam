@@ -5,6 +5,10 @@ about what the player notices.
 
 ## Unreleased
 
+- The installer now accepts any Linux PC that has what SplitSteam needs, and no longer only Bazzite and SteamOS. On a system that nobody has tried, it says so first
+- SplitSteam is also in your PC's menu, so it starts without Steam on the PC
+- Your PC's games are also found if your Steam comes from Debian, Ubuntu, Flatpak or Snap
+
 ## 0.10.0
 
 - SplitSteam always uses its own KWin now, and needs nothing of the PC's KDE. The launch options in Steam can be just `play` again

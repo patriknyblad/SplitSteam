@@ -38,8 +38,12 @@ KEEP_LIST=""
 UNITS=$ROOT/etc/systemd/system
 SOCKET_UNIT=$UNITS/splitsteam-broker.socket
 SERVICE_UNIT=$UNITS/splitsteam-broker.service
+UINPUT=$ROOT/dev/uinput
+UINPUT_RULE=$ROOT/etc/udev/rules.d/70-splitsteam.rules  # before systemd's 73-seat-late.rules
+MENU_ENTRY=$HOME/.local/share/applications/splitsteam.desktop
 
 OS="" BROKER_DIR="" BROKER=""
+PACKAGES_ADD=() PACKAGES_REMOVE=() PACKAGES_LATER=0
 PODMAN=(podman) STORAGE="" OLD_STORAGE="" STORAGE_WANTED=""
 YES=0 FORCE=0 ASKED=0 STEAM=1 VERSION_WANTED="" ACTION=install
 TTY=0 FANCY=0 LOGGING=0 LENT=0 CHILD="" TMP="" STAGED="" DRIVES=""
@@ -180,27 +184,73 @@ gpu_name() {
 free_bytes() { df -B1 --output=avail "${1:-${STORAGE:-$HOME}}" | tail -n 1 | tr -d ' '; }
 
 check_system() {
-    local gpu
+    local gpu name
     title 🔍 "Checking your system"
-    local name=Bazzite
-    [[ $OS != steamos ]] || name=SteamOS
-    [[ $OS == bazzite || $OS == steamos ]] || die "This isn't Bazzite or SteamOS." \
-        "SplitSteam is only made for those so far."
+    name=$(os_field NAME)
     [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
-    ok "$name $(os_field VERSION_ID)"
-    # We bring a KWin of our own. A desktop like GNOME should work, but nobody has tried it.
-    command -v kwin_wayland >/dev/null || warn "SplitSteam hasn't been tested without KDE"
+    ok "${name:-Linux} $(os_field VERSION_ID)"
+    # What a PC can do counts, and not what it's called. But say what nobody has tried.
+    if [[ $OS != bazzite && $OS != steamos ]]; then
+        warn "Nobody has tried SplitSteam on ${name:-this system} yet. It may not work."
+        note "Tell us how it went: $REPO_URL/issues"
+    elif ! command -v kwin_wayland >/dev/null; then
+        warn "Nobody has tried SplitSteam without KDE yet. It may not work."
+    fi
     gpu=$(gpu_name) || die "No AMD graphics card found." \
         "SplitSteam only supports AMD graphics so far."
     ok "$gpu"
     check_dependencies
-    ok "Podman $(podman --version 9>&- | awk '{print $NF}')"
+    check_podman
     choose_storage
     ok "$(size "$(free_bytes)") free" "${STORAGE:-$HOME}"
 }
 
+# Which program adds packages here. PACKAGES_LATER: only after a reboot.
+find_package_manager() {
+    PACKAGES_ADD=() PACKAGES_REMOVE=() PACKAGES_LATER=0
+    if command -v rpm-ostree >/dev/null; then
+        PACKAGES_ADD=(rpm-ostree install) PACKAGES_REMOVE=(rpm-ostree uninstall) PACKAGES_LATER=1
+    elif command -v dnf >/dev/null; then
+        PACKAGES_ADD=(dnf install) PACKAGES_REMOVE=(dnf remove)
+    elif command -v apt-get >/dev/null; then
+        PACKAGES_ADD=(apt-get install) PACKAGES_REMOVE=(apt-get remove)
+    elif command -v pacman >/dev/null; then
+        PACKAGES_ADD=(pacman -S --needed) PACKAGES_REMOVE=(pacman -R)
+    elif command -v zypper >/dev/null; then
+        PACKAGES_ADD=(zypper install) PACKAGES_REMOVE=(zypper remove)
+    fi
+}
+
+# Most systems use the same names as Bazzite.
+package_name() {
+    case ${PACKAGES_ADD[0]:-}:$1 in
+        pacman:python3) echo python ;;
+        apt-get:newuidmap) echo uidmap ;;
+        pacman:newuidmap | zypper:newuidmap) echo shadow ;;
+        *:newuidmap) echo shadow-utils ;;
+        *) echo "$1" ;;
+    esac
+}
+
+check_podman() {
+    local version number ranges
+    version=$(podman --version 9>&- | awk '{print $NF}')
+    number=${version%%.*}
+    [[ $number =~ ^[0-9]+$ ]] && (( number >= 4 )) && [[ ! $version =~ ^4\.[0-2]\. ]] ||
+        die "Podman $version is too old. SplitSteam needs 4.3 or newer." \
+            "Nothing was changed." "a newer version of your system"
+    # Each player's container needs user IDs of its own. Some systems don't give a user any.
+    ranges=$(podman unshare awk 'END { print NR }' /proc/self/uid_map 2>> "$LOG" 9>&-)
+    [[ $ranges =~ ^[0-9]+$ ]] || die "Podman can't start containers for you." \
+        "Nothing was changed." "podman unshare true   It says what is wrong"
+    (( ranges > 1 )) || die "Your user has no user IDs for containers." "Nothing was changed." \
+        "sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $(id -un)   Then: podman system migrate"
+    ok "Podman $version"
+}
+
 check_dependencies() {
     local entry command package why line missing=() packages=()
+    find_package_manager
     for entry in \
         "podman|podman|Runs each player's Steam in its own container" \
         "python3|python3|Runs SplitSteam itself" \
@@ -208,18 +258,27 @@ check_dependencies() {
         "tar|tar|Unpacks SplitSteam" \
         "sha256sum|coreutils|Checks that downloads are intact" \
         "flock|util-linux|Prevents updates during a session" \
-        "systemctl|systemd|Runs the controller service"
+        "newuidmap|newuidmap|Gives each container user IDs of its own"
     do
         IFS='|' read -r command package why <<< "$entry"
-        command -v "$command" >/dev/null || { missing+=("$entry"); packages+=("$package"); }
+        package=$(package_name "$package")
+        command -v "$command" >/dev/null ||
+            { missing+=("$command|$package|$why"); packages+=("$package"); }
     done
+    command -v systemctl >/dev/null || die "This system doesn't use systemd." \
+        "SplitSteam needs it to start the controller service, so far. Nothing was changed."
     (( ${#missing[@]} )) || return 0
 
     # We can't add packages to SteamOS, and it has all of these since 3.5.
     [[ $OS != steamos ]] || die "SteamOS is missing ${packages[*]}." \
         "Nothing was changed." "update SteamOS in Steam's settings, then run this again"
 
-    local install=(sudo rpm-ostree install "${packages[@]}")
+    (( ${#PACKAGES_ADD[@]} )) || die "This system is missing ${packages[*]}." \
+        "I don't know how to add packages here. Nothing was changed." \
+        "add them yourself, then run this again"
+
+    local install=(sudo "${PACKAGES_ADD[@]}" "${packages[@]}") reboot="No"
+    (( ! PACKAGES_LATER )) || reboot="Yes, before SplitSteam will work"
     log "missing: ${packages[*]}"
     printf -v line '%72s' ""
     line=${line// /━}
@@ -234,7 +293,7 @@ check_dependencies() {
     done
     say
     say "       How       $BOLD${install[*]}$RESET"
-    say "       Reboot    ${BOLD}Yes, before SplitSteam will work$RESET"
+    say "       Reboot    $BOLD$reboot$RESET"
     say "   $BOLD$YELLOW$line$RESET"
 
     # Never covered by --yes.
@@ -243,15 +302,22 @@ check_dependencies() {
     if ! ask "Install it now?" N; then
         note "Nothing was changed. To install it yourself:"
         note "  ${install[*]}"
-        note "Then reboot, and run this installer again."
+        note "Then $( (( ! PACKAGES_LATER )) || echo "reboot, and ")run this installer again."
         exit 0
     fi
     note "$DIM${install[*]}$RESET"
-    "${install[@]}" 9>&- || die "The package could not be installed." \
+    "${install[@]}" <&3 9>&- || die "The package could not be installed." \
         "Nothing else was changed." "${install[*]}"
     printf '%s\n' "${packages[@]}" >> "$STATE/packages"  # for uninstalling
-    title ✅ "Installed. Now reboot, then run this installer again."
-    exit 0
+    if (( PACKAGES_LATER )); then
+        title ✅ "Installed. Now reboot, then run this installer again."
+        exit 0
+    fi
+    hash -r
+    for entry in "${missing[@]}"; do
+        command -v "${entry%%|*}" >/dev/null ||
+            die "${entry%%|*} is still missing." "Nothing else was changed." "again in a new terminal"
+    done
 }
 
 # --- Another drive for the big files ----------------------------------------
@@ -556,7 +622,7 @@ show_notes() {
 }
 
 # Something of ours, without a version that works.
-leftovers() { [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT ]]; }
+leftovers() { [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE ]]; }
 
 newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$1" ]]; }
 
@@ -654,6 +720,10 @@ show_plan() {
         note "          $DIM$UNITS/splitsteam-broker.*$RESET"
         [[ -z $KEEP_LIST ]] || note "          $DIM$KEEP_LIST$RESET"
         check_password
+    fi
+    if ! uinput_ready; then
+        note "${BOLD}sudo$RESET      a rule for /dev/uinput  ${DIM}lets the players' Steam make controllers$RESET"
+        note "          $DIM$UINPUT_RULE$RESET"
     fi
     free=$(free_bytes)
     if (( free < need )); then
@@ -762,6 +832,11 @@ prepare_image() {
         "${PODMAN[@]}" run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
         --security-opt label=disable --entrypoint /bin/true "$IMAGE" ||
         image_failed "The player image doesn't start." "again, or read the log"
+    # Steam puts each game in a sandbox. Ubuntu and others can forbid that. As in session.py.
+    "${PODMAN[@]}" run --rm --pull=never --network none --userns keep-id:uid=1000,gid=1000 \
+        --security-opt seccomp=unconfined --security-opt unmask=ALL --security-opt label=disable \
+        --entrypoint /usr/bin/unshare "$IMAGE" --user --map-root-user --mount true >> "$LOG" 2>&1 9>&- ||
+        warn "This system may not let Steam start games: it forbids sandboxes in containers."
     ok "Player image is ready"
 }
 
@@ -875,6 +950,34 @@ copy_broker() {
     as_root systemctl enable --now splitsteam-broker.socket && broker_matches "$1"
 }
 
+# Steam Input makes its controllers through /dev/uinput. Steam's package lets the user do
+# that. Without Steam on the PC, we have to. SteamOS always has it.
+uinput_ready() { [[ -w $UINPUT || $OS == steamos ]]; }
+
+allow_uinput() {
+    printf '%s\n' '# Installed by splitsteam. Lets whoever sits at the PC make virtual controllers.' \
+        'KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"' \
+        > "$TMP/uinput.rules" &&
+        as_root install -D -m 0644 "$TMP/uinput.rules" "$UINPUT_RULE" || return 1
+    ! command -v restorecon >/dev/null || as_root restorecon "$UINPUT_RULE"
+    as_root modprobe uinput  # fails if it's part of the kernel, and then it's there
+    as_root udevadm control --reload &&
+        as_root udevadm trigger --settle --subsystem-match=misc --sysname-match=uinput
+}
+
+install_uinput_rule() {
+    ! uinput_ready || return 0
+    as_root -v 9>&- || die "No permission to add the rule for /dev/uinput." \
+        "Nothing was switched, so any previous version still works." "again in a terminal"
+    allow_uinput >> "$LOG" 2>&1 9>&- || die "The rule for /dev/uinput could not be installed." \
+        "Nothing was switched, so any previous version still works."
+    if uinput_ready; then
+        ok "The players' Steam can make controllers"
+    else
+        warn "Restart the PC before you play. Steam can't make controllers before that."
+    fi
+}
+
 # install_broker RELEASE
 install_broker() {
     render_broker "$1" "$TMP/new-broker" || die "The controller service is incomplete."
@@ -943,13 +1046,15 @@ install_or_update() {
     get_image "$STAGED"
     settle_release
     install_broker "$RELEASES/$NEW"
+    install_uinput_rule
     activate
+    "$COMMAND" add-to-menu >> "$LOG" 2>&1 9>&- || warn "SplitSteam couldn't be added to your menu."
     remove_old_releases
     (( ! STEAM )) || offer_steam
 
     title ✅ "Done!"
     note "1. Connect the controllers."
-    note "2. Start SplitSteam from your Steam library, or run: ${BOLD}splitsteam play$RESET"
+    note "2. Start SplitSteam from your Steam library or your menu, or run: ${BOLD}splitsteam play$RESET"
     note "3. Press any button on each controller to join, and choose Start."
     note "${DIM}Something wrong? Run: splitsteam doctor$RESET"
     if ! command -v splitsteam >/dev/null; then
@@ -1068,12 +1173,14 @@ uninstall() {
     [[ -z $STORAGE || ! -e $STORAGE ]] || LEFT+=("Files that aren't ours: $STORAGE")
     [[ -z $absent ]] || LEFT+=("What's on the other drive: $absent")
     [[ $(readlink "$COMMAND") != "$COMMAND_TARGET" ]] || rm -f "${COMMAND:?}"
+    rm -f "${MENU_ENTRY:?}"
     rm -rf "${CONFIG_DIR:?}" "${DATA:?}" ||
         die "The program could not be removed completely." "" "look in $DATA"
     ok "Program and settings removed"
     if [[ -s $STATE/packages ]]; then
+        find_package_manager
         package=$(sort -u "$STATE/packages" | tr '\n' ' ')
-        LEFT+=("Installed for SplitSteam, but maybe used by more: sudo rpm-ostree uninstall ${package% }")
+        LEFT+=("Installed for SplitSteam, but maybe used by more: sudo ${PACKAGES_REMOVE[*]:-remove} ${package% }")
     fi
     title ✅ "SplitSteam is uninstalled."
     if (( ${#LEFT[@]} )); then
@@ -1087,7 +1194,7 @@ uninstall() {
 }
 
 in_steam() {
-    grep -qsaF .local/bin/splitsteam "$HOME"/.local/share/Steam/userdata/*/config/shortcuts.vdf
+    grep -qsaF .local/bin/splitsteam "$HOME"/{.local/share/Steam,.steam/debian-installation,.var/app/com.valvesoftware.Steam/.local/share/Steam,snap/steam/common/.local/share/Steam}/userdata/*/config/shortcuts.vdf
 }
 
 # Steam only reads its list when it starts, and writes it whenever it likes.
@@ -1112,7 +1219,7 @@ remove_from_steam() {
 }
 
 uninstall_broker() {
-    [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT ]] || return 0
+    [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE ]] || return 0
     note "Removing the controller service needs your password."
     as_root -v 9>&- || die "No permission to remove the controller service." \
         "Nothing was changed."
@@ -1120,6 +1227,10 @@ uninstall_broker() {
         as_root systemctl disable --now splitsteam-broker.socket
         as_root systemctl stop splitsteam-broker.service
         as_root rm -f "${BROKER:?}" "${SOCKET_UNIT:?}" "${SERVICE_UNIT:?}"
+        if [[ -e $UINPUT_RULE ]]; then
+            as_root rm -f "${UINPUT_RULE:?}"
+            as_root udevadm control --reload
+        fi
         [[ -z $KEEP_LIST ]] || as_root rm -f "$KEEP_LIST"
         as_root rmdir "$BROKER_DIR" "$ROOT/run/splitsteam"
         as_root systemctl daemon-reload

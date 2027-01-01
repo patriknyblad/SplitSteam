@@ -28,7 +28,7 @@ HIDDEN = """
 .var/app/org.mozilla.firefox .var/app/org.mozilla.Thunderbird .var/app/com.google.Chrome
 .var/app/org.chromium.Chromium .var/app/com.brave.Browser .var/app/com.microsoft.Edge
 .var/app/com.vivaldi.Vivaldi .var/app/com.bitwarden.desktop .var/app/com.discordapp.Discord
-.var/app/org.signal.Signal .var/app/com.valvesoftware.Steam
+.var/app/org.signal.Signal .var/app/com.valvesoftware.Steam snap/steam
 """.split()
 PERSONAL = ("DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS")
 
@@ -124,10 +124,10 @@ class Plan:
 def make_plan(home, store, wanted, mounts=None, drives=DRIVES):
     """wanted: the commands of the PC's non-Steam games, as one text."""
     home, store = home.resolve(), store.resolve()
-    steam = home / games.STEAM
+    steam = games.pc_steam(home)
     hidden = [home / name for name in HIDDEN] + personal_folders(home, wanted)
     # Also what is next to the store: Podman's images, and the other player's files.
-    hidden += [steam, paths.DATA, paths.STATE, paths.PLAYER_DATA.parent, store]
+    hidden += [home / games.STEAM, steam, paths.DATA, paths.STATE, paths.PLAYER_DATA.parent, store]
     # Steam's own games have their own way to the players.
     hidden += games.libraries(steam)
     plan = Plan(home, store, hidden, mount_points() if mounts is None else mounts)
