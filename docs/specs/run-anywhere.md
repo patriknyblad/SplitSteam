@@ -30,10 +30,6 @@ This is all that we want to ask for in the end:
 
 | | Now | Then |
 |---|---|---|
-| **Windows** | KDE's KWin on the desktop, and in Game Mode the PC's `kwin_wayland` inside Game Mode | One KWin in our image, everywhere |
-| **The screen's size** | `kscreen-doctor`, from KDE | That KWin knows it |
-| **Placing windows** | `busctl`, from systemd | Inside the container |
-| **No screen saver** | `kde-inhibit`, from KDE | The window asks for it, in the way that all desktops know |
 | **Starting the broker** | systemd | systemd, or what the system has instead |
 | **Logs** | journalctl | Our own files, if there is no systemd |
 | **Python and Bash** | The PC's | Stay, as long as nearly every system has them. In a container later, if not |
@@ -51,22 +47,27 @@ What's left is the installer's wording, the entry in the menu, and trying it.
            ├─ the join screen and menu
            └─ each player: Gamescope, in a container of their own
 
-It's one way to show the players instead of two, and the same version of KWin for everyone. `kwin=own` in the
-settings turns it on. The PC's KWin is the default until the hardware tests are done.
+It's the only way to show the players, with the same version of KWin for everyone. Nothing of the PC's
+KDE is used.
 
-- For one entry in Steam: `--kwin own` after `play`, in the launch options.
-- The join screen says at the top right which one is used, until ours is the default.
-- If ours doesn't start, SplitSteam says so, and uses the PC's.
+- **The screen's size** comes from the desktop, over Wayland. With more than one screen, the desktop chooses
+  where our KWin goes.
+- **No screen saver:** we ask the desktop for that over D-Bus, in the way that KDE and GNOME both know. It ends
+  with our connection, also after a crash. In Game Mode, that is up to Steam.
+- If it doesn't start, SplitSteam says so and ends. `splitsteam logs kwin` has the details.
 - It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
 - On the desktop it fills the screen, and takes the size and the scale from there.
 
 - **Which window is whose:** we go by process numbers. KWin's container shares the PC's list of processes, so
-  it sees the same numbers as the PC's KWin. The players' containers don't.
+  it sees the same numbers as SplitSteam. The players' containers don't.
 - **Game Mode only shows the window of the game that runs.** It looks for the program that Steam started, and
   that isn't Podman's container. So we put the game's number on the window.
 - **Priority:** the PC's KWin may ask for a higher priority than other programs. In a container it can't.
-- **Speed:** every picture goes through one more program. In Game Mode that was fine. On the desktop we have to
-  measure it, and keep the present way if it's worse.
+- **Speed:** every picture goes through one more program. In Game Mode that was fine before. With
+  ours, nobody noticed a difference on a Steam Deck. We have no measurements yet.
+- **The mouse:** if a game captures the mouse, KWin keeps it in that player's window, but doesn't tell the desktop.
+  The cursor that you see then goes on without it, and clicks go to the wrong player. That has to be fixed before we
+  rely on mice. Controllers don't go through KWin.
 - **Size:** KWin and what it needs make the download about 150 MB larger, once. A smaller window manager
   would be about 1 MB, but we'd have to write the placing of windows again, and maintain it.
 - **The bare screen:** KWin normally asks the system's login service for the screen. We don't know yet if
@@ -93,7 +94,7 @@ user can write to all our images. A broker in a container would need an image th
 |---|---|
 | **Bazzite and SteamOS** | Work now. All steps are tried here first |
 | **Fedora, Arch and CachyOS with KDE** | Only the installer's check is in the way |
-| **Any of them with GNOME** | Shows if our own KWin really replaces the PC's |
+| **Any of them with GNOME** | Shows if we really need nothing of KDE. The installer allows it, and says that it's untested |
 | **Ubuntu or Mint** | Other packages, and stricter rules about containers |
 | **Batocera** | No desktop, no Podman, and as far as we know no systemd, with everything run as root. If it works there, it works anywhere |
 | **[ARM](arm.md)** | The same again with another player image |

@@ -804,7 +804,7 @@ class WindowTests(unittest.TestCase):
             window.close()
 
     def test_it_only_gets_the_screen(self):
-        args = lobby.podman_args("image", "/run/user/1/wayland-0", mock.Mock(name="screen"))
+        args = lobby.podman_args("image", "/run/user/1/wayland-0")
         self.assertEqual([args[i + 1] for i, arg in enumerate(args) if arg == "-v"],
                          ["/run/user/1/wayland-0:/hostsock/wayland"])
         self.assertNotIn("--device", args)

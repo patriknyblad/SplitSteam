@@ -18,7 +18,8 @@ Enter never deletes anything. It only changes something if there is a new versio
 
 Then, in this order:
 
-1. **Check the system:** Bazzite or SteamOS, KDE, x86_64, AMD, and no session running.
+1. **Check the system:** Bazzite or SteamOS, x86_64, AMD, and no session running.
+   Without KDE it goes on, and says that nobody has tested that.
 2. **Check what we need** on the host. See below.
 3. **Ask where the big files go,** the first time: the home folder, a drive, or any other folder.
 4. **Show the plan:** what is downloaded, how large it is, where it goes, and what needs `sudo`.

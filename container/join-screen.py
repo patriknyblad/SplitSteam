@@ -80,7 +80,6 @@ window.over { background: rgba(16, 21, 29, 0.8); }
 .choice { border-radius: 0.7em; padding: 0.35em; }
 .choice.focused { outline: 0.22em solid #ffffff; }
 .info { color: #c3cad6; }
-.kwin { color: #a9b2c0; }
 .heading { font-weight: 700; font-size: 1.1em; }
 button { background: #29323f; color: #f2f4f8; border-radius: 0.6em;
          border: 0.16em solid transparent; padding: 0.55em 1.3em; box-shadow: none;
@@ -135,7 +134,6 @@ def load():
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
             "gtk_window_fullscreen_on_monitor": (None, p, p), "gtk_window_present": (None, p),
             "gdk_display_get_default": (p,), "gdk_display_get_monitors": (p, p),
-            "gdk_monitor_get_connector": (s, p),
             "gdk_monitor_get_geometry": (None, p, POINTER(c_int * 4)),
         },
         gobject: {"g_object_ref": (p, p), "g_signal_connect_data": (ctypes.c_ulong, p, s, p, p, p, i)},
@@ -251,7 +249,6 @@ def interface(size, shape):
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
         box([label("title", text="SplitSteam", more='<property name="hexpand">1</property>'),
-             label("kwin", "kwin-text", more=middle),
              spot("storage", button("storage", "", [label("", text="Storage")], size, middle)),
              spot("update", button("update", "", [label("", "update-text")], size, middle))],
             spacing=size),
@@ -439,15 +436,11 @@ def tell(word):
 
 
 class Window:
-    def __init__(self, gio, wanted):
+    def __init__(self, gio):
         self.callbacks = []  # ctypes must not free them
         display = gtk.gdk_display_get_default()
         monitors = gtk.gdk_display_get_monitors(display)
-        found = [gio.g_list_model_get_item(monitors, number)
-                 for number in range(gio.g_list_model_get_n_items(monitors))]
-        monitor = next((each for each in found
-                        if (gtk.gdk_monitor_get_connector(each) or b"").decode() == wanted),
-                       found[0] if found else None)
+        monitor = gio.g_list_model_get_item(monitors, 0)  # our KWin has only one
         area = (c_int * 4)(0, 0, 1920, 1080)
         if monitor:
             gtk.gdk_monitor_get_geometry(monitor, ctypes.byref(area))
@@ -641,7 +634,6 @@ class Window:
             self.show_dialog(state["dialog"], state["chooser"])
         self.text("dialog-hint", hint(state))
         self.text("update-text", state["update"])
-        self.text("kwin-text", f"kwin={state['kwin']}")
         self.arrange(state)
         cursors = self.show_cursors(state)
         for number, screen in enumerate(state["screens"]):
@@ -696,7 +688,7 @@ def main():
         return
     if not gtk.gtk_init_check():
         sys.exit("can't open the join screen: no display")
-    window = Window(gio, os.environ.get("SCREEN", ""))
+    window = Window(gio)
     loop = glib.g_main_loop_new(None, 0)
     waiting = b""
 

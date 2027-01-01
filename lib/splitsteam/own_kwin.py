@@ -14,17 +14,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import game_mode, paths, tiling
+from . import desktop, game_mode, paths, tiling
 from .paths import Problem
 
-CONTAINER = "splitsteam-kwin"
+CONTAINER = tiling.KWIN
 SOCKET = "wayland-splitsteam"
 OPEN_SECONDS = 20  # normally 1
+SETTLE_SECONDS = 2
 STOP_SECONDS = 5
-
-
-class NoKWin(Problem):
-    """Ours can't be used."""
 
 
 def folder():
@@ -50,10 +47,7 @@ def podman_args(image, screen, environ, ours):
                      "-e", "XAUTHORITY=/hostsock/xauthority"]
         where = ["--x11-display", display]
     else:
-        wayland = environ["WAYLAND_DISPLAY"]
-        if not wayland.startswith("/"):
-            wayland = f"{environ['XDG_RUNTIME_DIR']}/{wayland}"
-        args += ["-v", f"{wayland}:/hostsock/wayland"]
+        args += ["-v", f"{desktop.wayland_socket(environ)}:/hostsock/wayland"]
         # It takes the size and the scale from the desktop.
         where = ["--wayland-display", "/hostsock/wayland", "--fullscreen", "true"]
     return [*args, image, "own-kwin.sh", *where,
@@ -113,7 +107,7 @@ def mark_window(display, pid, game):
     x11.XSetErrorHandler.restype, x11.XSetErrorHandler.argtypes = pointer, [pointer]
     connection = x11.XOpenDisplay(display.encode())
     if not connection:
-        raise NoKWin(f"can't open the display {display}")
+        raise Problem(f"can't open the display {display}")
     cardinal = 6  # XA_CARDINAL
     before = x11.XSetErrorHandler(handler)
     marked = False
@@ -151,26 +145,52 @@ def wait_until_ready(process, ours):
     deadline = time.monotonic() + OPEN_SECONDS
     while not (ours / "kwin" / SOCKET).is_socket():
         if process.poll() is not None or time.monotonic() > deadline:
-            raise NoKWin("SplitSteam's own KWin didn't start. See: splitsteam logs kwin")
+            raise Problem("SplitSteam's own KWin didn't start. See: splitsteam logs kwin")
         time.sleep(0.05)
     return deadline
 
 
+def find_screens(environ):
+    """The screens that it can be on. Raises Problem."""
+    if game_mode.needed(environ):
+        return [game_mode.read_screen(environ["DISPLAY"])]
+    if not environ.get("WAYLAND_DISPLAY"):
+        raise Problem("there is no desktop here. Start SplitSteam in Desktop Mode or Game Mode")
+    return desktop.screens(desktop.wayland_socket(environ))
+
+
+def used_screen(screens, place):
+    """Which one the desktop has put our KWin on. Then it has the same size."""
+    if len(screens) == 1:
+        return screens[0]
+    deadline = time.monotonic() + SETTLE_SECONDS
+    while True:
+        ours = desktop.screens(str(place))[0]
+        for screen in screens:
+            # A fractional scale can leave it a few pixels off.
+            if abs(screen.width - ours.width) < 5 and abs(screen.height - ours.height) < 5:
+                return screen
+        if time.monotonic() > deadline:
+            return ours
+        time.sleep(0.05)
+
+
 @contextlib.contextmanager
-def opened(image, screen, start_logged, say):
-    """Everything in here happens inside our KWin. Raises NoKWin.
+def opened(image, start_logged, say):
+    """Everything in here happens inside our KWin. Gives the screen that it's on. Raises Problem.
 
     start_logged is the one of session.py, which imports this.
     """
-    before = {name: os.environ.get(name)
-              for name in ("WAYLAND_DISPLAY", tiling.SCREEN_VARIABLE, tiling.KWIN_VARIABLE)}
+    before = os.environ.get("WAYLAND_DISPLAY")
+    screens = find_screens(os.environ)
     playing = game_mode.needed(os.environ)
     ours = folder()
     remove()  # left over from a crash
     (ours / "kwin").mkdir(mode=0o700, parents=True, exist_ok=True)
     for name in (SOCKET, f"{SOCKET}.lock", "bus", "pid"):
         (ours / "kwin" / name).unlink(missing_ok=True)
-    process = start_logged(podman_args(image, screen, os.environ, ours), paths.STATE / "kwin.log")
+    process = start_logged(podman_args(image, screens[0], os.environ, ours),
+                           paths.STATE / "kwin.log")
     try:
         deadline = wait_until_ready(process, ours)
         game = steam_game() if playing else 0
@@ -178,18 +198,17 @@ def opened(image, screen, start_logged, say):
             pid = int((ours / "kwin/pid").read_text())
             while not mark_window(os.environ["DISPLAY"], pid, game):
                 if time.monotonic() > deadline:
-                    raise NoKWin("SplitSteam's own KWin has no window")
+                    raise Problem("SplitSteam's own KWin has no window")
                 time.sleep(0.05)
-        say(f"   Our own KWin, {screen.width}x{screen.height} at {screen.refresh} Hz")
+        screen = used_screen(screens, ours / "kwin" / SOCKET)
+        say(f"   {'Game Mode' if playing else 'Desktop'}, "
+            f"{screen.width}x{screen.height} at {screen.refresh} Hz")
         os.environ["WAYLAND_DISPLAY"] = str(ours / "kwin" / SOCKET)
-        os.environ[tiling.SCREEN_VARIABLE] = f"{screen.width}x{screen.height}@{screen.refresh}"
-        os.environ[tiling.KWIN_VARIABLE] = CONTAINER
-        yield
+        yield screen
     finally:
-        for name, value in before.items():
-            os.environ.pop(name, None)
-            if value is not None:
-                os.environ[name] = value
+        os.environ.pop("WAYLAND_DISPLAY", None)
+        if before is not None:
+            os.environ["WAYLAND_DISPLAY"] = before
         remove()
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(STOP_SECONDS)

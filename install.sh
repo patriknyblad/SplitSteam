@@ -187,10 +187,9 @@ check_system() {
     [[ $OS == bazzite || $OS == steamos ]] || die "This isn't Bazzite or SteamOS." \
         "SplitSteam is only made for those so far."
     [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
-    # Part of the KDE image. It can't sensibly be added to the GNOME one.
-    command -v kwin_wayland >/dev/null || die "KDE isn't installed." \
-        "SplitSteam needs the KDE version of $name."
-    ok "$name $(os_field VERSION_ID), KDE"
+    ok "$name $(os_field VERSION_ID)"
+    # We bring a KWin of our own. A desktop like GNOME should work, but nobody has tried it.
+    command -v kwin_wayland >/dev/null || warn "SplitSteam hasn't been tested without KDE"
     gpu=$(gpu_name) || die "No AMD graphics card found." \
         "SplitSteam only supports AMD graphics so far."
     ok "$gpu"

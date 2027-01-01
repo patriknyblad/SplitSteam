@@ -97,7 +97,7 @@ Add SplitSteam to Steam with the launch option `play`, and turn Steam Input off 
 | 49 | From 0.1.8: go up to "Check for updates", and choose it | The button says that this is the newest version | Pass, 2026-12-30 |
 | 50 | The same without a network connection | It says that it can't look for updates, and OK goes back | Pass, 2026-12-30 |
 | 51 | When a newer version exists: choose "Update now" | It shows what it does, and comes back with "Updated to …". Both players join again | Pass, 2026-12-30 |
-| 52 | When an update says that it asks for your PC password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | |
+| 52 | When an update says that it asks for your PC password: type a wrong one, then the right one, with a keyboard | Only dots appear. It asks again after the wrong one, and then updates | Pass, 2027-01-01. Also with a controller on the on-screen keyboard: the wrong one and the right one |
 | 53 | The same with only a controller, in Game Mode | The same | Pass, 2026-12-30 |
 
 ## SteamOS on a Steam Deck
@@ -325,13 +325,13 @@ layout, so that you can compare.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | Pass, 2027-01-01, Steam Deck, 0.9.1. Pass, 2027-01-01, Bazzite, 0.9.2 |
+| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | Pass, 2027-01-01, Steam Deck, 0.9.1. Works on Bazzite, 0.9.2 |
 | 159 | Compare speed, stutter and delay with `kwin=pc` | No difference that you notice. Write down the frame rate for both | Pass, 2027-01-01, Steam Deck, 0.9.1. No frame rates written down |
 | 160 | Open the menu, change the layout, swap the players, and Resume | As before | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | Pass, 2027-01-01, Steam Deck, 0.9.1. Pass, 2027-01-01, Bazzite, 0.9.2 |
 | 162 | End the session | The desktop is as before, and no window is left | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | Pass, 2027-01-01, Steam Deck, 0.9.1. Also works on Bazzite, 0.9.2. Speed there not compared yet |
 | 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 | 165a | Use the mouse on both players with `kwin=own`, in Desktop Mode | Clicks land where the cursor is, for the player below it | Fail, 2027-01-01, Steam Deck, 0.9.1: at first clicks went to the wrong player or the wrong place, and later not. Cause unknown |
 | 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | Pass, 2027-01-01, Steam Deck, 0.9.1 |
@@ -349,14 +349,28 @@ From the version after 0.9.0. Tested here with the join screen only.
 
 ## The menu keeps controllers connected
 
-From the version after 0.9.1. Not tested on hardware before: the tests here use a fake kernel.
+From 0.9.2. The unit tests use a fake kernel, so only these show that it works.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 170 | Play Megabonk on both screens. Open the menu and choose Resume, without changing anything | Both controllers work at once, and the game never says that one is gone | |
-| 171 | In the menu, press buttons and move both sticks and the triggers. Resume | The game did nothing meanwhile | |
-| 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | |
-| 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | |
-| 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | |
-| 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | |
+| 170 | Play Megabonk on both screens. Open the menu and choose Resume, without changing anything | Both controllers work at once, and the game never says that one is gone | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
+| 171 | In the menu, press buttons and move both sticks and the triggers. Resume | The game did nothing meanwhile | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
+| 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
+| 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
+| 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
+| 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | Pass with an 8BitDo Lite 2, 2027-01-01, 0.9.2. Others not written down yet |
 | 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |
+
+## Only our own KWin
+
+From the version after 0.9.2. The PC's KWin and KDE's tools are no longer used.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 177 | Update from the join screen in Desktop Mode, with `play --kwin own` still in the launch options | It starts again by itself. No label at the top right | |
+| 178 | Set the launch options to only `play`, and start in Desktop Mode and in Game Mode | Both work, and the picture is as sharp as before | |
+| 179 | In Desktop Mode, set the screen to turn off after 1 minute. Play for 3 minutes with only controllers | It stays on. Some time after you exit, it turns off | |
+| 180 | In Desktop Mode with a scale of 125% or 150% | The tiles fill the screen, and are sharp | |
+| 181 | In Desktop Mode with two monitors connected | All players are on one of them, at its full size | |
+| 182 | During a session, in a terminal: `splitsteam doctor --input`, and press buttons | It lists the players' controllers | |
+| 183 | On Bazzite with GNOME, if you have it: install, and play | The installer warns that it's untested. Write down what happens | |

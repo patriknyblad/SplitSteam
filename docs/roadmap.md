@@ -37,6 +37,9 @@ Bluetooth, and can change that from the menu while they play. Voice chat hears o
 Step 1 of [run anywhere](specs/run-anywhere.md): KWin comes from our image, and no longer from the PC. It's
 before keyboards, mice and Nvidia, because all of them depend on how windows are shown.
 
+It works on a Steam Deck and on Bazzite in both modes, and nothing of the PC's KDE is used any more. What is
+left: the mouse in games that capture it, and a desktop without KDE.
+
 **Done when** the same session works in Desktop Mode and in Game Mode with only our KWin, and nobody
 notices a difference in speed or delay.
 

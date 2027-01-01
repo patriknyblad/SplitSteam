@@ -26,6 +26,5 @@
   (`steamos-add-to-steam`). We only edit Steam's files to remove our entry, while Steam is closed and
   after a backup.
 - **A picture that the user chose is never replaced.** We remember which ones are ours.
-- **Game Mode gets a KWin of our own,** because it shows only one window for each game, and
-  we have one for each player.
+- **All players are in one window,** that of our own KWin, because Game Mode shows only one for each game.
 - **Never Valve's logo, or something like it.**
