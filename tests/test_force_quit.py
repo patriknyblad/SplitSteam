@@ -173,7 +173,7 @@ class WatcherTests(unittest.TestCase):
         found, names = threading.Event(), []
         watcher = force_quit.Watcher(lambda name: (names.append(name), found.set()))
         self.addCleanup(watcher.close)
-        self.menu = watcher.menu
+        self.watcher, self.menu = watcher, watcher.menu
         return found, names
 
     def test_a_player(self):
@@ -193,6 +193,18 @@ class WatcherTests(unittest.TestCase):
         self.assertTrue(self.menu.wait(5))
         self.assertFalse(found.is_set())
         self.way_out(1)
+        self.assertTrue(found.wait(5))
+
+    def test_while_the_menu_has_the_controller(self):
+        found, _ = self.watch()
+        for _ in range(200):  # until it knows the controller
+            if force_quit_pads := self.watcher.pads:
+                break
+            time.sleep(0.02)
+        self.assertIn(self.devices[0], force_quit_pads)
+        down, up = (inputs.EVENT.pack(0, 0, inputs.EV_KEY, GUIDE, value) for value in (1, 0))
+        self.watcher.hear(self.devices[0], (up + down) * force_quit.PRESSES)
+        self.watcher.hear(self.devices[2], down)  # unknown, and no problem
         self.assertTrue(found.wait(5))
 
     def test_one_that_came_later(self):

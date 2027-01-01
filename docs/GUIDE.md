@@ -61,8 +61,8 @@ join screen appears over the games. Then:
   isn't saved is lost. Cancel takes you back to the menu.
 - **End for everyone** closes all games and SplitSteam. It asks first too.
 
-The games don't stop while the menu is open, but they lose their controllers, and many games pause
-then. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.
+The games don't stop while the menu is open, so pause them first if you need to. Their controllers stay
+connected, but what you press only reaches the menu. Steam's own menu may be open afterwards, because it also saw the Guide button. B closes it.
 The game sees Select, and may open its map or a menu.
 If a screen gets another size or shape, Steam gets that resolution at once, and so do many games.
 Others keep their old one and are scaled, until you choose the new resolution in their settings or

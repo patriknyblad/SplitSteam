@@ -82,6 +82,57 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.report.problems, ["more than one player has Pad 1 (event1)"])
 
 
+class GrabTests(unittest.TestCase):
+    """With a fake kernel. Only a real controller shows that games let go of their buttons."""
+
+    def grab(self, held, ranges, busy=False):
+        done = []
+
+        def ioctl(_fd, request, argument):
+            number = request & 0xff
+            if request == inputs.EVIOCGRAB:
+                if busy:
+                    raise OSError("busy")
+                done.append("grab")
+            elif number == 0x18:
+                for code in held:
+                    argument[code // 8] |= 1 << code % 8
+            else:
+                if number - 0x40 not in ranges:
+                    raise OSError("no such axis")
+                argument[:] = inputs.ABSINFO.pack(99, *ranges[number - 0x40], 0, 0, 0)
+
+        def write(_fd, data):
+            done.extend(each[2:] for each in inputs.EVENT.iter_unpack(data))
+
+        with mock.patch.object(inputs.fcntl, "ioctl", ioctl), \
+                mock.patch.object(inputs.os, "write", write):
+            inputs.grab(3)
+        return done
+
+    def test_everything_is_let_go_of_first(self):
+        stick, trigger, hat = (-32768, 32767), (0, 1023), (-1, 1)
+        done = self.grab([0x130, 0x13a], {0: stick, 1: stick, 2: trigger, 3: stick, 4: stick,
+                                         5: trigger, 0x10: hat, 0x11: hat})
+        self.assertEqual(done, [
+            (1, 0x130, 0), (1, 0x13a, 0), (3, 0, 0), (3, 1, 0), (3, 2, 0), (3, 3, 0), (3, 4, 0),
+            (3, 5, 0), (3, 0x10, 0), (3, 0x11, 0), (0, 0, 0), "grab"])
+
+    def test_the_right_stick_of_other_controllers(self):
+        """Z and RZ are not the triggers if it has no RX."""
+        byte = (0, 255)
+        self.assertEqual(inputs.at_rest({0: byte, 1: byte, 2: byte, 5: byte, 9: byte, 10: byte}),
+                         {0: 128, 1: 128, 2: 128, 5: 128, 9: 0, 10: 0})
+
+    def test_another_program_has_it(self):
+        with self.assertRaises(OSError):
+            self.grab([], {}, busy=True)
+
+    def test_the_number_is_the_right_one(self):
+        """EVIOCGRAB is _IOW('E', 0x90, int)."""
+        self.assertEqual(inputs.EVIOCGRAB, 1 << 30 | 4 << 16 | ord("E") << 8 | 0x90)
+
+
 class DeviceTests(unittest.TestCase):
     """Links to /dev/null and /dev/zero stand in for device nodes."""
 

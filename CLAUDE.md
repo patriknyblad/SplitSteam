@@ -70,7 +70,8 @@ over a virtual LAN.
 - A player (`p1` to `p8`) is a login with its saves. It can be on any screen, and have any
   number of controllers. `paths.PLAYERS` has all of them, not only those who play.
 - A controller that joined has a folder of its own (`/dev/splitsteam/cN`), where the join
-  screen reads it. At the start, `assign` moves it to its player, and the menu takes it back.
+  screen reads it. At the start, `assign` moves it to its player. In the menu it stays
+  there, and only the menu hears it (`inputs.grab`): some games never notice that one came back.
   A program that still has the old file open loses it (`remove_nodes`).
 - Each container's `/dev/input` is a bind mount of `/dev/splitsteam/pN`. The
   broker adds and removes device nodes there live.

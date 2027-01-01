@@ -100,9 +100,19 @@ class Watcher:
             except OSError:  # unplugged
                 os.close(self.pads.pop(device)[0])
                 continue
-            for _, _, kind, code, value in inputs.EVENT.iter_unpack(data):
-                if kind == inputs.EV_KEY:
-                    self.pads[device][1].feed(time.monotonic(), code, value)
+            self.follow(self.pads[device][1], data)
+
+    def hear(self, device, data):
+        """For a controller that the menu has for itself. Then we don't get anything from it."""
+        _, pattern = self.pads.get(device, (None, None))
+        if pattern:
+            self.follow(pattern, data)
+
+    @staticmethod
+    def follow(pattern, data):
+        for _, _, kind, code, value in inputs.EVENT.iter_unpack(data):
+            if kind == inputs.EV_KEY:
+                pattern.feed(time.monotonic(), code, value)
 
     def run(self):
         next_scan = 0
