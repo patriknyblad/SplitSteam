@@ -535,6 +535,8 @@ class Lobby:
             "tight": self.memory is not None and self.memory < starting * MEMORY_PER_SCREEN,
             "new": [index + 1 for index, player in enumerate(choices.playing)
                     if player in self.new and player not in (self.running or ())],
+            # The one that is used, and not the one that was chosen. Until ours is the default.
+            "kwin": "own" if os.environ.get(tiling.KWIN_VARIABLE) else "pc",
             "running": self.running is not None, "pending": self.pending(),
             "joined": bool(pads), "chooser": self.chooser,
             "confirm": " / ".join(sorted({"✕" if each else "A" for each in pads})) or "A",

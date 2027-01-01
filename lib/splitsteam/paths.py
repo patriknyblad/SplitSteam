@@ -20,7 +20,10 @@ PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": "", "share_games": "yes"}
+            "gamescope_args": "", "share_games": "yes", "kwin": "pc"}
+
+# What "play --kwin" chose. In the environment, because SplitSteam can start itself again.
+KWIN_CHOICE = "SPLITSTEAM_USE_KWIN"
 
 
 class Problem(Exception):
@@ -74,12 +77,15 @@ def config(path=CONFIG):
     if unknown:
         raise Problem(f"unknown setting in {path}: {', '.join(sorted(unknown))}")
     settings = {**DEFAULTS, **pairs}
+    settings["kwin"] = os.environ.get(KWIN_CHOICE) or settings["kwin"]
     for key in ("width", "height", "refresh"):
         value = settings[key]
         if value and not (value.isascii() and value.isdigit() and int(value)):
             raise Problem(f"{key} in {path} must be a whole number")
     if settings["share_games"] not in ("yes", "no"):
         raise Problem(f"share_games in {path} must be yes or no")
+    if settings["kwin"] not in ("pc", "own"):
+        raise Problem(f"kwin in {path} must be pc or own")
     return settings
 
 

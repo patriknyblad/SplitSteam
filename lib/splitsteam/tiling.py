@@ -1,8 +1,9 @@
 """Divides the screen among the players' windows.
 
 The screen comes from KDE's kscreen-doctor. Moving windows is up to KWin, which
-runs kwin/tile.js for us.
+runs kwin/tile.js for us. It's the PC's, or the one of own_kwin.py.
 """
+import contextlib
 import json
 import os
 import re
@@ -21,6 +22,7 @@ GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3), (2, 2)),
 SHAPES = {"Fill": None, "4:3": (4, 3), "16:9": (16, 9), "21:9": (64, 27)}
 OLD_NAMES = {"side-by-side": (2, 1), "top-bottom": (1, 2)}
 SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
+KWIN_VARIABLE = "SPLITSTEAM_KWIN"  # the container of our own KWin, while we use that
 SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
 
 
@@ -178,6 +180,7 @@ class Tiler:
         self.loaded = None
         self.count = 0
         self.folder = Path(os.environ["XDG_RUNTIME_DIR"], "splitsteam")
+        self.own = os.environ.get(KWIN_VARIABLE)
 
     def update(self, containers):
         """Call regularly, with {player: container name} of who is playing."""
@@ -248,13 +251,28 @@ class Tiler:
         except subprocess.TimeoutExpired:
             raise Problem("KWin can't place the windows: no answer") from None
 
+    def _own_kwin(self, *arguments):
+        """Ours has a message bus of its own."""
+        try:
+            subprocess.run([*paths.podman_command(), "exec", self.own, "tile-windows.sh",
+                            *arguments], check=True, timeout=15, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        except subprocess.CalledProcessError as error:
+            raise Problem(f"our KWin can't place the windows: {error.stderr.strip()}") from None
+        except subprocess.TimeoutExpired:
+            raise Problem("our KWin can't place the windows: no answer") from None
+
     def _load(self, windows):
         config = {"screen": self.screen.name, "units": self.tiles.units,
                   "tiles": self.tiles.places, "players": windows, "backdrop": self.backdrop,
                   "menu": self.menu, "leaving": self.leaving}
         code = (paths.RELEASE / "kwin/tile.js").read_text()
         self.placed = windows  # even if this fails: don't retry twice a second
-        self.close()
+        old, self.loaded = self.loaded, None
+        if old:
+            old[1].unlink(missing_ok=True)
+            if not self.own:
+                self._unload(old[0])
         # A new name each time, because KWin forgets an unloaded script late.
         self.count += 1
         name = f"splitsteam-{os.getpid()}-{self.count}"
@@ -262,15 +280,22 @@ class Tiler:
         file = self.folder / f"{name}.js"
         file.write_text(f"const config = {json.dumps(config)};\n{code}")
         self.loaded = name, file
-        self._kwin("loadScript", str(file), name)
-        self._kwin("start")
+        if self.own:
+            self._own_kwin(old[0] if old else "", name, str(file))
+        else:
+            self._kwin("loadScript", str(file), name)
+            self._kwin("start")
+
+    def _unload(self, name):
+        with contextlib.suppress(Problem):  # KWin is gone, and the script with it
+            if self.own:
+                self._own_kwin(name)
+            else:
+                self._kwin("unloadScript", name)
 
     def close(self):
         if self.loaded:
             name, file = self.loaded
             self.loaded = None
             file.unlink(missing_ok=True)
-            try:
-                self._kwin("unloadScript", name)
-            except Problem:
-                pass  # KWin is gone, and the script with it
+            self._unload(name)

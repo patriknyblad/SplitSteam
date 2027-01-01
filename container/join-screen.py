@@ -80,6 +80,7 @@ window.over { background: rgba(16, 21, 29, 0.8); }
 .choice { border-radius: 0.7em; padding: 0.35em; }
 .choice.focused { outline: 0.22em solid #ffffff; }
 .info { color: #c3cad6; }
+.kwin { color: #a9b2c0; }
 .heading { font-weight: 700; font-size: 1.1em; }
 button { background: #29323f; color: #f2f4f8; border-radius: 0.6em;
          border: 0.16em solid transparent; padding: 0.55em 1.3em; box-shadow: none;
@@ -250,6 +251,7 @@ def interface(size, shape):
     ], vertical=True, spacing=round(size * 0.6), more=middle + '<property name="hexpand">1</property>')
     page = box([
         box([label("title", text="SplitSteam", more='<property name="hexpand">1</property>'),
+             label("kwin", "kwin-text", more=middle),
              spot("storage", button("storage", "", [label("", text="Storage")], size, middle)),
              spot("update", button("update", "", [label("", "update-text")], size, middle))],
             spacing=size),
@@ -638,6 +640,7 @@ class Window:
             self.show_dialog(state["dialog"], state["chooser"])
         self.text("dialog-hint", hint(state))
         self.text("update-text", state["update"])
+        self.text("kwin-text", f"kwin={state['kwin']}")
         self.arrange(state)
         cursors = self.show_cursors(state)
         for number, screen in enumerate(state["screens"]):

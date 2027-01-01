@@ -67,7 +67,7 @@ class LogTests(unittest.TestCase):
                 mock.patch.object(cli, "say"), \
                 mock.patch.object(nested, "needed", return_value=False), \
                 mock.patch.object(session, "play", side_effect=Problem("no image")):
-            self.assertEqual(cli.cmd_play(mock.Mock(layout=None)), 1)
+            self.assertEqual(cli.cmd_play(mock.Mock(layout=None, kwin=None)), 1)
             self.assertIn("❌ no image", Path(folder, "play.log").read_text())
 
 

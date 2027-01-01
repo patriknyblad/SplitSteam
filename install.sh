@@ -1142,7 +1142,7 @@ uninstall_images() {
         [[ $image != "$IMAGE_NAME"@* ]] || ! valid_image "$image" || images+=("$image")
     done < <("${PODMAN[@]}" images --format '{{.Repository}}@{{.Digest}}' 2>> "$LOG" 9>&-)
     mapfile -t images < <(printf '%s\n' "${images[@]}" | sort -u | sed '/^$/d')
-    "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-p{1..8} >> "$LOG" 2>&1 9>&-
+    "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-kwin splitsteam-p{1..8} >> "$LOG" 2>&1 9>&-
     "${PODMAN[@]}" network rm --force splitsteam >> "$LOG" 2>&1 9>&-
     if (( ${#images[@]} )) && ! "${PODMAN[@]}" rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
         warn "Podman could not remove the player image. See: podman images"

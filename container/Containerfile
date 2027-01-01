@@ -12,7 +12,7 @@ RUN useradd --create-home --uid 1000 player \
 
 COPY --chmod=644 system-bus.conf /usr/local/share/splitsteam/system-bus.conf
 COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py join-screen.py \
-     start-steam.sh picture-size.py /usr/local/bin/
+     start-steam.sh picture-size.py own-kwin.sh tile-windows.sh /usr/local/bin/
 COPY --chmod=755 pc-program.sh /usr/local/bin/pc-program
 
 LABEL org.opencontainers.image.source=https://github.com/patriknyblad/splitsteam

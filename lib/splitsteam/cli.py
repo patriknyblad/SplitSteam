@@ -11,8 +11,8 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, drives, inputs, library, lobby, nested, paths, session, shortcuts, storage,
-               tiling, update)
+from . import (artwork, cleaner, drives, inputs, library, lobby, nested, own_kwin, paths, session, shortcuts,
+               storage, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -26,6 +26,8 @@ def say(text):
 
 def cmd_play(args):
     """Everything is also logged, because nobody sees our output in Steam."""
+    if args.kwin:
+        os.environ[paths.KWIN_CHOICE] = args.kwin
     paths.STATE.mkdir(parents=True, exist_ok=True)
     outer = nested.needed(os.environ)
     keep = tiling.SCREEN_VARIABLE in os.environ or session.session_pid()
@@ -35,6 +37,11 @@ def cmd_play(args):
             log.write(text + "\n")
 
         try:
+            if outer and paths.config()["kwin"] == "own":
+                try:
+                    return session.play(tell, args.layout)
+                except own_kwin.NoKWin as problem:
+                    tell(f"   ⚠️  {problem}. Using the PC's")
             return (nested if outer else session).play(tell, args.layout)
         except Problem as problem:
             tell(f"❌ {problem}")
@@ -48,6 +55,7 @@ def cmd_stop(_args):
     pid = session.session_pid()
     if pid is None:
         session.stop_players()  # left over if a session was killed
+        own_kwin.remove()
         say("No session is running.")
         return
     os.kill(pid, signal.SIGTERM)
@@ -290,6 +298,9 @@ def parser():
     play.add_argument("--layout", type=layout_name, metavar="LAYOUT",
                       help="how to split the screen: side-by-side, top-bottom, or columns "
                            "and rows such as 3x2 (default: what you chose last)")
+    play.add_argument("--kwin", choices=["pc", "own"],
+                      help="which KWin shows the players: the PC's, or the one that comes with "
+                           "SplitSteam (default: what the settings say, or pc)")
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")

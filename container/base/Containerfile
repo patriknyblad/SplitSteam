@@ -1,8 +1,11 @@
-# The big part of the player image: Gamescope and Steam on Mesa/RADV (AMD).
+# The big part of the player image: Gamescope, Steam and KWin on Mesa/RADV (AMD).
 #
 # Releases reuse this until something in this folder changes, so that updates
 # stay small. To get newer packages, change this date:
-# Packages from: 2026-12-28
+# Packages from: 2027-01-01
+#
+# KWin asks for a higher priority. A container doesn't allow that, and then KWin wouldn't
+# even start, so setcap takes the wish away.
 FROM docker.io/library/archlinux:latest
 
 RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf \
@@ -10,8 +13,9 @@ RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.c
  && pacman -Syu --noconfirm --needed --disable-sandbox \
       mesa lib32-mesa vulkan-radeon lib32-vulkan-radeon \
       vulkan-icd-loader lib32-vulkan-icd-loader vulkan-tools \
-      gamescope xorg-xwayland steam \
+      gamescope xorg-xwayland steam kwin \
       pipewire lib32-pipewire libpulse lib32-libpulse \
       dbus ttf-liberation noto-fonts lsof usbutils flatpak \
  && locale-gen \
+ && setcap -r /usr/bin/kwin_wayland \
  && pacman -Scc --noconfirm

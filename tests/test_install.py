@@ -822,7 +822,7 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
         self.assertEqual(list(runtime.iterdir()), [])
         self.assertEqual(self.images.read_text(), "")
-        self.assertIn("rm --force --ignore splitsteam-join splitsteam-p1",
+        self.assertIn("rm --force --ignore splitsteam-join splitsteam-kwin splitsteam-p1",
                       self.calls.read_text())
         self.run_terminal(answers=[("Install now?", "")])  # as if it was never here
         self.assertEqual(self.installed(), "0.4.0")
