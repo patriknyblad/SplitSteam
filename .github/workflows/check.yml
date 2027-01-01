@@ -53,6 +53,11 @@ jobs:
             help=$(gamescope --help 2>&1 || true)
             for flag in --backend --output-width --nested-refresh --borderless --steam; do
               grep -m1 -e "$flag" <<< "$help"
+            done
+            kwin_wayland --version  # fails if it still asks for a higher priority
+            help=$(kwin_wayland --help)
+            for flag in --wayland-display --x11-display --fullscreen --socket; do
+              grep -m1 -e "$flag" <<< "$help"
             done'
       - name: Do the PC's programs run in layers?
         if: steps.changed.outputs.yes

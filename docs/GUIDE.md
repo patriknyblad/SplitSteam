@@ -223,3 +223,6 @@ Settings go in `~/.config/splitsteam/config`. All are optional:
     refresh=60
     # Give the players the games installed on this PC
     share_games=yes
+    # Which KWin shows the players: the one of this PC, or "own" for the one that comes
+    # with SplitSteam. New, and being tested. If it doesn't start, the PC's is used
+    kwin=pc

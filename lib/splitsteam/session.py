@@ -11,7 +11,8 @@ import time
 import uuid
 from pathlib import Path
 
-from . import cleaner, drives, force_quit, games, layers, lobby, paths, shortcuts, tiling, update
+from . import (cleaner, drives, force_quit, game_mode, games, layers, lobby, own_kwin, paths,
+               shortcuts, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -141,7 +142,7 @@ def session_pid():
 
 
 def check_ready(image):
-    if not os.environ.get("WAYLAND_DISPLAY") or not os.environ.get("XDG_RUNTIME_DIR"):
+    if not (os.environ.get("WAYLAND_DISPLAY") or game_mode.needed(os.environ)) or not os.environ.get("XDG_RUNTIME_DIR"):
         raise Problem("no Wayland session here. Run this from Desktop Mode")
     if not os.access("/dev/uinput", os.W_OK):
         raise Problem("/dev/uinput is not writable, so Steam Input can't work.\n"
@@ -638,6 +639,31 @@ def stay_awake(say):
         process.wait()
 
 
+def find_screen(say):
+    if game_mode.needed(os.environ):
+        return game_mode.read_screen(os.environ["DISPLAY"])
+    try:
+        return tiling.main_screen()
+    except Problem as problem:
+        screen = tiling.FALLBACK
+        say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
+        return screen
+
+
+@contextlib.contextmanager
+def chosen_kwin(image, settings, screen, say):
+    """Start our own KWin, if the settings say so."""
+    with contextlib.ExitStack() as stack:
+        if settings["kwin"] == "own" and tiling.SCREEN_VARIABLE not in os.environ:
+            try:
+                stack.enter_context(own_kwin.opened(image, screen, start_logged, say))
+            except own_kwin.NoKWin as problem:
+                if game_mode.needed(os.environ):
+                    raise  # cli.py does it the other way
+                say(f"   ⚠️  {problem}. Using the PC's")
+        yield
+
+
 def play(say, layout=None):
     image, settings = paths.image(), paths.config()
     try:
@@ -653,12 +679,9 @@ def play(say, layout=None):
     with session_lock() as lock:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, interrupt)
-        try:
-            screen = tiling.main_screen()
-        except Problem as problem:
-            screen = tiling.FALLBACK
-            say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
+        screen = find_screen(say)
         with (stay_awake(say), open_drives(settings, say) as settings,
+              chosen_kwin(image, settings, screen, say),
               contextlib.closing(BrokerClient()) as broker):
             broker.ask("start")
             window = room = None

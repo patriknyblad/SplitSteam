@@ -51,11 +51,18 @@ What's left is the installer's wording, the entry in the menu, and trying it.
            ├─ the join screen and menu
            └─ each player: Gamescope, in a container of their own
 
-We do this in Game Mode already, with the PC's KWin. Then it's one way to show the players instead of
-two, and the same version of KWin for everyone.
+It's one way to show the players instead of two, and the same version of KWin for everyone. `kwin=own` in the
+settings turns it on. The PC's KWin is the default until the hardware tests are done.
 
-- **Which window is whose:** now we go by process numbers. A KWin in a container can't see those of other
-  containers. So each container needs its own connection to KWin, or another mark.
+- If ours doesn't start, SplitSteam says so, and uses the PC's.
+- It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
+- On the desktop it fills the screen, and takes the size and the scale from there.
+
+- **Which window is whose:** we go by process numbers. KWin's container shares the PC's list of processes, so
+  it sees the same numbers as the PC's KWin. The players' containers don't.
+- **Game Mode only shows the window of the game that runs.** It looks for the program that Steam started, and
+  that isn't Podman's container. So we put the game's number on the window.
+- **Priority:** the PC's KWin may ask for a higher priority than other programs. In a container it can't.
 - **Speed:** every picture goes through one more program. In Game Mode that was fine. On the desktop we have to
   measure it, and keep the present way if it's worse.
 - **Size:** KWin and what it needs make the download about 150 MB larger, once. A smaller window manager
@@ -115,11 +122,16 @@ Each one is useful by itself, also on Bazzite.
 
 - **Need less, instead of special cases.** What differs between systems is in one place: how to start the
   broker, where files go, and who else reads the controllers.
+- **KWin is next to the players' containers, and they aren't inside of it.** One container around everything would
+  need a second Podman in there, and Steam has its own sandbox too. Layers, drives and controllers would all have to
+  get through one more level, for nothing that we need now.
 - **KWin, and not a smaller window manager.** We know it, it works, and our script for it is tested.
 - **The PC's Steam is an extra.** Nothing may depend on it.
 - **Supported means tried.** It may run anywhere, but we only promise what somebody has tested.
 
 ## Open questions
+
+- Does a busy PC make our KWin stutter, because it has no higher priority?
 
 - Is our own KWin as fast and smooth on a desktop?
 - Do we pay with more delay between the controller and the picture?

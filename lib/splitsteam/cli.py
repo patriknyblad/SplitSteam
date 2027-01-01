@@ -11,8 +11,8 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, drives, inputs, library, lobby, nested, paths, session, shortcuts, storage,
-               tiling, update)
+from . import (artwork, cleaner, drives, inputs, library, lobby, nested, own_kwin, paths, session, shortcuts,
+               storage, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
 
@@ -35,6 +35,11 @@ def cmd_play(args):
             log.write(text + "\n")
 
         try:
+            if outer and paths.config()["kwin"] == "own":
+                try:
+                    return session.play(tell, args.layout)
+                except own_kwin.NoKWin as problem:
+                    tell(f"   ⚠️  {problem}. Using the PC's")
             return (nested if outer else session).play(tell, args.layout)
         except Problem as problem:
             tell(f"❌ {problem}")
@@ -48,6 +53,7 @@ def cmd_stop(_args):
     pid = session.session_pid()
     if pid is None:
         session.stop_players()  # left over if a session was killed
+        own_kwin.remove()
         say("No session is running.")
         return
     os.kill(pid, signal.SIGTERM)

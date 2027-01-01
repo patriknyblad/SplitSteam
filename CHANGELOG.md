@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- SplitSteam comes with its own KWin, which shows the players' windows. To try it, put `kwin=own` in the settings. Later, this makes SplitSteam work on PCs without KDE
+- This update downloads the whole player image again, because KWin and newer graphics drivers are in it
+
 ## 0.8.1
 
 - The Select button (View, Share or −) now opens the menu and closes everything like Guide and PS, on every controller. So it works on controllers without a Guide button too
