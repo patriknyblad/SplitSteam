@@ -18,44 +18,6 @@ from splitsteam import tiling  # noqa: E402
 from splitsteam.paths import Problem  # noqa: E402
 
 
-def output(**changes):
-    """What kscreen-doctor 6.6 printed for a real KWin, shortened."""
-    return {
-        "connected": True, "currentModeId": "1", "enabled": True, "name": "DP-1",
-        "modes": [{"id": "0", "refreshRate": 60, "size": {"height": 1080, "width": 1920}},
-                  {"id": "1", "refreshRate": 143.99, "size": {"height": 1440, "width": 2560}}],
-        "priority": 1, "rotation": 1, "scale": 1.5,
-        "size": {"height": 1440, "width": 2560}, **changes}
-
-
-def parse(*outputs):
-    return tiling.parse_screens(json.dumps({"features": 255, "outputs": outputs}))
-
-
-class ScreenTests(unittest.TestCase):
-    def test_current_mode_in_real_pixels(self):
-        self.assertEqual(parse(output()), ("DP-1", 2560, 1440, 144))
-
-    def test_main_screen(self):
-        self.assertEqual(parse(output(name="A", priority=2), output(name="B")).name, "B")
-        self.assertEqual(parse(output(name="A", enabled=False), output(name="B", priority=0)).name,
-                         "B")
-
-    def test_rotated(self):
-        self.assertEqual(parse(output(rotation=8))[1:3], (1440, 2560))
-        self.assertEqual(parse(output(rotation=4))[1:3], (2560, 1440))
-
-    def test_unusable(self):
-        for text in ("", "{}", '{"outputs": []}', '{"outputs": [{"connected": true}]}', "[]"):
-            done = mock.Mock(stdout=text)
-            with self.subTest(text), mock.patch("subprocess.run", return_value=done), \
-                    self.assertRaises(Problem):
-                tiling.main_screen()
-        with mock.patch("subprocess.run", side_effect=FileNotFoundError), \
-                self.assertRaises(Problem):
-            tiling.main_screen()
-
-
 class GridTests(unittest.TestCase):
     def test_every_grid(self):
         """No overlap, no gap between neighbours, and nothing off the screen."""
@@ -147,14 +109,14 @@ class TilerTests(unittest.TestCase):
                                   lambda _, *call: self.kwin(*call))):
             patch.start()
             self.addCleanup(patch.stop)
-        self.tiler = tiling.Tiler(tiling.Screen("DP-1", 2560, 1440, 60),
+        self.tiler = tiling.Tiler(tiling.Screen(2560, 1440, 60),
                                   tiling.arrange((1, 2), 2), ["p1", "p2"])
         self.both = {"p1": "splitsteam-p1", "p2": "splitsteam-p2"}
 
-    def kwin(self, method, *arguments):
-        self.calls.append(method)
-        if method == "loadScript":
-            line, code = Path(arguments[0]).read_text().split("\n", 1)
+    def kwin(self, old, new="", file=""):
+        self.calls.append((old, new))
+        if new:
+            line, code = Path(file).read_text().split("\n", 1)
             self.config = json.loads(line.removeprefix("const config = ").removesuffix(";"))
             self.assertEqual(code, (REPO / "kwin/tile.js").read_text())
 
@@ -164,25 +126,24 @@ class TilerTests(unittest.TestCase):
         self.tree = {20: [(21, "gamescope")]}
         self.tiler.update(self.both)
         self.assertEqual(self.config, {
-            "screen": "DP-1", "units": [2, 2], "tiles": [[0, 0, 2, 1], [0, 1, 2, 1]],
+            "units": [2, 2], "tiles": [[0, 0, 2, 1], [0, 1, 2, 1]],
             "players": {"21": 1}, "backdrop": False,
             "menu": False, "leaving": []})
         self.tiler.update(self.both)
-        self.assertEqual(self.calls, ["loadScript", "start"])
+        self.assertEqual(len(self.calls), 1)
         self.tree = {10: [(11, "gamescope")], 20: [(21, "gamescope")]}
         self.tiler.update(self.both)
         self.assertEqual(self.config["players"], {"11": 0, "21": 1})
-        self.assertEqual(self.calls[2:], ["unloadScript", "loadScript", "start"])
+        self.assertEqual(self.calls[1][0], self.calls[0][1])  # the old script goes
         # One player quits: nothing to do.
         self.tree = {20: [(21, "gamescope")]}
         self.tiler.update({"p2": "splitsteam-p2"})
-        self.assertEqual(len(self.calls), 5)
+        self.assertEqual(len(self.calls), 2)
         self.assertEqual(self.tiler.have_windows(), 2)
         self.tiler.reveal()
         self.assertTrue(self.config["backdrop"])
-        del self.calls[5:]
         self.tiler.close()
-        self.assertEqual(self.calls[5:], ["unloadScript"])
+        self.assertEqual(self.calls[3:], [(self.calls[2][1], "")])
         self.assertEqual(list((self.top / "splitsteam").iterdir()), [])
 
     def test_a_player_who_restarts(self):

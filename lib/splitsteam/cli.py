@@ -11,7 +11,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, drives, inputs, library, lobby, nested, own_kwin, paths, session, shortcuts,
+from . import (artwork, cleaner, drives, inputs, library, lobby, own_kwin, paths, session, shortcuts,
                storage, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
@@ -26,27 +26,15 @@ def say(text):
 
 def cmd_play(args):
     """Everything is also logged, because nobody sees our output in Steam."""
-    if args.kwin:
-        os.environ[paths.KWIN_CHOICE] = args.kwin
     paths.STATE.mkdir(parents=True, exist_ok=True)
-    outer = nested.needed(os.environ)
-    keep = tiling.SCREEN_VARIABLE in os.environ or session.session_pid()
-    file = paths.STATE / "play.log"
-    if not keep:
-        file.write_text("")
-    # Always append: in Game Mode, the session inside KWin writes to it at the same time.
-    with open(file, "a", buffering=1) as log:
+    # Another session may be writing to it. This one then only says that it's running already.
+    with open(paths.STATE / "play.log", "a" if session.session_pid() else "w", buffering=1) as log:
         def tell(text):
             say(text)
             log.write(text + "\n")
 
         try:
-            if outer and paths.config()["kwin"] == "own":
-                try:
-                    return session.play(tell, args.layout)
-                except own_kwin.NoKWin as problem:
-                    tell(f"   ⚠️  {problem}. Using the PC's")
-            return (nested if outer else session).play(tell, args.layout)
+            return session.play(tell, args.layout)
         except Problem as problem:
             tell(f"❌ {problem}")
             return 1
@@ -94,9 +82,8 @@ def checks():
         yield "controller service", False, "run the installer again"
     yield "Wayland session", bool(os.environ.get("WAYLAND_DISPLAY")), "use Desktop Mode"
     try:
-        screen = tiling.main_screen()
-        yield (f"screen {screen.name}, {screen.width}x{screen.height} "
-               f"at {screen.refresh} Hz"), True, ""
+        for screen in own_kwin.find_screens(os.environ):
+            yield f"screen, {screen.width}x{screen.height} at {screen.refresh} Hz", True, ""
     except Problem as problem:
         yield "screen", False, str(problem)
     yield ("sound", Path(os.environ.get("XDG_RUNTIME_DIR", "/"), "pulse/native").exists(),
@@ -302,9 +289,8 @@ def parser():
     play.add_argument("--layout", type=layout_name, metavar="LAYOUT",
                       help="how to split the screen: side-by-side, top-bottom, or columns "
                            "and rows such as 3x2 (default: what you chose last)")
-    play.add_argument("--kwin", choices=["pc", "own"],
-                      help="which KWin shows the players: the PC's, or the one that comes with "
-                           "SplitSteam (default: what the settings say, or own)")
+    # Until 0.9.2, this chose between ours and the PC's. It can still be in Steam's launch options.
+    play.add_argument("--kwin", help=argparse.SUPPRESS)
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")

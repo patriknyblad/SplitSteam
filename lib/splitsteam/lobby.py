@@ -533,8 +533,6 @@ class Lobby:
             "tight": self.memory is not None and self.memory < starting * MEMORY_PER_SCREEN,
             "new": [index + 1 for index, player in enumerate(choices.playing)
                     if player in self.new and player not in (self.running or ())],
-            # The one that is used, and not the one that was chosen. Until ours is the default.
-            "kwin": "own" if os.environ.get(tiling.KWIN_VARIABLE) else "pc",
             "running": self.running is not None, "pending": self.pending(),
             "joined": bool(pads), "chooser": self.chooser,
             "confirm": " / ".join(sorted({"✕" if each else "A" for each in pads})) or "A",
@@ -654,7 +652,7 @@ class Pads:
         self.open = {}
 
 
-def podman_args(image, wayland, screen):
+def podman_args(image, wayland):
     """No network, no home, no devices: it only draws."""
     return [*paths.podman_command(), "run", "--rm", "--replace", "--init", "--interactive", "--pull=never",
             "--log-driver", "none",  # a password can pass through its output
@@ -664,7 +662,7 @@ def podman_args(image, wayland, screen):
             "-v", f"{wayland}:/hostsock/wayland",
             "-e", "XDG_RUNTIME_DIR=/tmp/xdg", "-e", "WAYLAND_DISPLAY=/hostsock/wayland",
             "-e", "GDK_BACKEND=wayland", "-e", "GSK_RENDERER=cairo", "-e", "GTK_A11Y=none",
-            "-e", f"SCREEN={screen.name}", image, "join-screen.py"]
+            image, "join-screen.py"]
 
 
 class NoWindow(Problem):

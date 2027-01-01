@@ -43,7 +43,7 @@ class Gamescope:
 class PictureTests(unittest.TestCase):
     def test_the_same_as_at_the_start(self):
         """session.picture decides the first size, and this all later ones."""
-        screen = tiling.Screen("DP-1", 3840, 2160, 60)
+        screen = tiling.Screen(3840, 2160, 60)
         for grid, shape, height in itertools.product(
                 ((2, 1), (1, 2), (3, 1), (2, 2)), tiling.SHAPES.values(), ("", "720", "9999")):
             settings = {**paths.DEFAULTS, "height": height}

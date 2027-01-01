@@ -242,7 +242,8 @@ class InstallerTest(unittest.TestCase):
     def test_install(self):
         output = self.run_script("--yes")
         self.assertIn("AMD Radeon RX 7800 XT", output)
-        self.assertIn("Bazzite 43, KDE", output)
+        self.assertIn("Bazzite 43", output)
+        self.assertNotIn("without KDE", output)
         self.assertIn("Done!", output)
         self.assertNotIn("\x1b", output)
         self.assertEqual(self.installed(), "0.3.0")
@@ -459,9 +460,11 @@ class InstallerTest(unittest.TestCase):
         self.gpu("0x10de")
         refused("No AMD")
         self.gpu("0x1002")
-        (self.stubs / "kwin_wayland").unlink()
-        refused("KDE")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
+
+    def test_without_kde(self):
+        (self.stubs / "kwin_wayland").unlink()
+        self.assertIn("hasn't been tested without KDE", self.run_script("--yes"))
 
     def test_the_image_is_prepared_before_switching(self):
         """Otherwise the first start is so slow that the join screen gives up."""

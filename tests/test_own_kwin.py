@@ -13,10 +13,10 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import cli, lobby, nested, own_kwin, paths, session, tiling  # noqa: E402
+from splitsteam import desktop, own_kwin, paths, tiling  # noqa: E402
 from splitsteam.paths import Problem  # noqa: E402
 
-SCREEN = tiling.Screen("DP-1", 3840, 2160, 120)
+SCREEN = tiling.Screen(3840, 2160, 120)
 DESKTOP = {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0", "XDG_RUNTIME_DIR": "/run/user/1000",
            "XDG_CURRENT_DESKTOP": "KDE"}
 GAME_MODE = {"DISPLAY": ":1", "XDG_RUNTIME_DIR": "/run/user/1000"}
@@ -106,25 +106,26 @@ class SessionTests(unittest.TestCase):
         (self.ours / "kwin/pid").write_text("77\n")
         return self.process
 
-    def opened(self, start=None):
-        return own_kwin.opened("image", SCREEN, start or self.start, self.said.append)
+    @contextlib.contextmanager
+    def opened(self, start=None, screens=(SCREEN,)):
+        """With these screens on the desktop. Our KWin gets the last one."""
+        with mock.patch.object(own_kwin, "find_screens", return_value=list(screens)), \
+                mock.patch.object(desktop, "screens", return_value=[screens[-1]]), \
+                own_kwin.opened("image", start or self.start, self.said.append) as screen:
+            yield screen
 
     def test_everything_inside_uses_it(self):
         for _ in range(2):
-            with self.opened():
+            with self.opened() as screen:
                 self.assertEqual(os.environ["WAYLAND_DISPLAY"],
                                  str(self.ours / "kwin" / own_kwin.SOCKET))
-                self.assertEqual(tiling.main_screen()[1:], SCREEN[1:])
-                self.assertEqual(tiling.Tiler(SCREEN, None, []).own, own_kwin.CONTAINER)
-                self.assertFalse(nested.needed(os.environ))
-                self.assertEqual(lobby.Lobby(lobby.Choices(2)).state()["kwin"], "own")
+                self.assertEqual(screen, SCREEN)
             self.assertEqual(dict(os.environ), self.environ)
-            self.assertEqual(lobby.Lobby(lobby.Choices(2)).state()["kwin"], "pc")
 
     def test_it_ends_or_never_answers(self):
         for code in (1, None):
             self.process.poll.return_value = code
-            with self.assertRaises(own_kwin.NoKWin), self.opened(lambda *_: self.process):
+            with self.assertRaises(Problem), self.opened(lambda *_: self.process):
                 self.fail("it isn't there")
             self.assertEqual(dict(os.environ), self.environ)
 
@@ -137,56 +138,31 @@ class SessionTests(unittest.TestCase):
             mark.assert_called_with(":0", 77, 5)
             self.assertEqual(mark.call_count, 2)
 
-    def chosen(self, kwin, error=None):
-        opened = mock.patch.object(own_kwin, "opened", side_effect=error)
-        with opened as called, session.chosen_kwin("image", {"kwin": kwin}, SCREEN,
-                                                   self.said.append):
-            return called.called
+    def test_the_screen_that_the_desktop_chose(self):
+        other = tiling.Screen(1920, 1080, 75)
+        with self.opened(screens=(SCREEN, other)) as screen:
+            self.assertEqual(screen, other)
 
-    def test_only_if_chosen(self):
-        self.assertFalse(self.chosen("pc"))
-        with mock.patch.dict(os.environ, {tiling.SCREEN_VARIABLE: "1x1@1"}):
-            self.assertFalse(self.chosen("own", AssertionError("already inside one")))
+    def test_a_fractional_scale(self):
+        ours = tiling.Screen(3838, 2159, 60)
+        with mock.patch.object(desktop, "screens", return_value=[ours]):
+            self.assertEqual(own_kwin.used_screen([tiling.Screen(1920, 1080, 75), SCREEN], "x"), SCREEN)
 
-    def test_otherwise_the_one_of_the_pc(self):
-        self.assertTrue(self.chosen("own", own_kwin.NoKWin("broken")))
-        self.assertIn("broken. Using the PC's", self.said[0])
+    def test_no_desktop_at_all(self):
+        with self.assertRaises(Problem):
+            own_kwin.find_screens({})
 
-    def test_in_game_mode_too(self):
-        del os.environ["WAYLAND_DISPLAY"]
-        with self.assertRaises(own_kwin.NoKWin):
-            self.chosen("own", own_kwin.NoKWin("broken"))
-        with mock.patch.object(paths, "config", return_value={"kwin": "own"}), \
-                mock.patch.object(session, "play", side_effect=own_kwin.NoKWin("broken")), \
-                mock.patch.object(nested, "play", return_value=0) as other, \
-                mock.patch.object(cli, "say"), \
-                mock.patch.object(session, "session_pid", return_value=None):
-            self.assertEqual(cli.cmd_play(mock.Mock(layout=None, kwin=None)), 0)
-            other.assert_called_once()
-
-    def test_the_setting(self):
+    def test_the_old_setting_does_nothing(self):
         file = self.top / "config"
         file.write_text("kwin=pc\n")
-        for words, kwin in (([], "pc"), (["--kwin", "own"], "own"), (["--kwin", "pc"], "pc")):
-            args = cli.parser().parse_args(["play", *words])
-            with mock.patch.object(session, "play", return_value=0) as play:
-                cli.cmd_play(args)
-            play.assert_called_once()
-            self.assertEqual(paths.config(file)["kwin"], kwin)  # also after starting again
-        del os.environ[paths.KWIN_CHOICE]
-        file.write_text("")
-        self.assertEqual(paths.config(file)["kwin"], "own")
-        file.write_text("kwin=mine\n")
-        with self.assertRaises(Problem):
-            paths.config(file)
+        self.assertEqual(paths.config(file), paths.DEFAULTS)
 
 
 class TilerTests(unittest.TestCase):
     def test_scripts_go_to_our_container(self):
         calls = []
         with tempfile.TemporaryDirectory() as folder, \
-                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": folder,
-                                             tiling.KWIN_VARIABLE: "splitsteam-kwin"}), \
+                mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": folder}), \
                 mock.patch.object(subprocess, "run",
                                   side_effect=lambda args, **_: calls.append(args)):
             tiler = tiling.Tiler(SCREEN, tiling.arrange((2, 1), 2), ["p1", "p2"])

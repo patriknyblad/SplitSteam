@@ -1,7 +1,7 @@
 // KWin script: gives each player's window its tile of the screen.
 //
 // lib/splitsteam/tiling.py puts a line like this in front, and loads it:
-//   const config = {screen: "DP-1", units: [4, 1], tiles: [[0, 0, 2, 1], [2, 0, 2, 1]],
+//   const config = {units: [4, 1], tiles: [[0, 0, 2, 1], [2, 0, 2, 1]],
 //                   players: {1234: 0, 1300: 1}, backdrop: false,
 //                   menu: false, leaving: []};
 // The screen is divided in units, and a tile is [x, y, width, height] in those. players
@@ -54,9 +54,7 @@ function showMenu() {
 }
 
 function place(window) {
-    const screen = workspace.screens.find(each => each.name === config.screen)
-        || workspace.activeScreen;
-    const want = tile(screen.geometry, config.players[window.pid]);
+    const want = tile(workspace.activeScreen.geometry, config.players[window.pid]);
     const have = window.frameGeometry;
     // Fractional scaling can leave a window a pixel off. That's fine.
     if (["x", "y", "width", "height"].some(key => Math.abs(want[key] - have[key]) > 2)) {

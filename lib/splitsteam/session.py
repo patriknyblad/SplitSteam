@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import (cleaner, drives, force_quit, game_mode, games, layers, lobby, own_kwin, paths,
+from . import (cleaner, desktop, drives, force_quit, game_mode, games, layers, lobby, own_kwin, paths,
                shortcuts, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
@@ -587,13 +587,13 @@ def interrupt(number, _frame):
     raise SystemExit(128 + number)
 
 
-def choose(broker, image, settings, choices, screen, updater, say):
+def choose(broker, image, settings, choices, updater, say):
     """Let everyone join and choose. Return the join screen and its lobby.Lobby.
 
     No join screen means that they left it, or updated. Changes choices.
     """
     wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
-    window = lobby.Window(lobby.podman_args(image, wayland, screen), paths.STATE / "join.log")
+    window = lobby.Window(lobby.podman_args(image, wayland), paths.STATE / "join.log")
     try:
         window.wait_until_ready()
         room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available(),
@@ -618,48 +618,16 @@ def stay_awake(say):
     The desktop doesn't see the players' controllers, so it thinks that nobody is there, and
     they couldn't make the screen saver go away either.
     """
-    try:
-        # It lasts as long as its command: until we are gone, even if we crash.
-        process = subprocess.Popen(
-            ["kde-inhibit", "--power", "--screenSaver",
-             "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True)
-    except OSError:
-        say("   ⚠️  kde-inhibit is missing, so the screen saver can start while you play")
-        yield
-        return
+    connection = None
+    if not game_mode.needed(os.environ):  # there, Steam does that
+        connection = desktop.keep_awake(os.environ)
+        if not connection:
+            say("   ⚠️  The screen saver can start while you play: this desktop can't prevent that")
     try:
         yield
     finally:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGTERM)
-        process.wait()
-
-
-def find_screen(say):
-    if game_mode.needed(os.environ):
-        return game_mode.read_screen(os.environ["DISPLAY"])
-    try:
-        return tiling.main_screen()
-    except Problem as problem:
-        screen = tiling.FALLBACK
-        say(f"   ⚠️  {problem}. Using {screen.width}x{screen.height}")
-        return screen
-
-
-@contextlib.contextmanager
-def chosen_kwin(image, settings, screen, say):
-    """Start our own KWin, if the settings say so."""
-    with contextlib.ExitStack() as stack:
-        if settings["kwin"] == "own" and tiling.SCREEN_VARIABLE not in os.environ:
-            try:
-                stack.enter_context(own_kwin.opened(image, screen, start_logged, say))
-            except own_kwin.NoKWin as problem:
-                if game_mode.needed(os.environ):
-                    raise  # cli.py does it the other way
-                say(f"   ⚠️  {problem}. Using the PC's")
-        yield
+        if connection:
+            connection.close()
 
 
 def play(say, layout=None):
@@ -677,15 +645,14 @@ def play(say, layout=None):
     with session_lock() as lock:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, interrupt)
-        screen = find_screen(say)
         with (stay_awake(say), open_drives(settings, say) as settings,
-              chosen_kwin(image, settings, screen, say),
+              own_kwin.opened(image, start_logged, say) as screen,
               contextlib.closing(BrokerClient()) as broker):
             broker.ask("start")
             window = room = None
             updater = update.Updater(lock, notice)
             try:
-                window, room = choose(broker, image, settings, choices, screen, updater, say)
+                window, room = choose(broker, image, settings, choices, updater, say)
                 if updater.restart is not None:
                     say("   Starting again after the update")
                 elif not window:

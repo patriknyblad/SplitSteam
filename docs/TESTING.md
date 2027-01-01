@@ -361,11 +361,16 @@ From 0.9.2. The unit tests use a fake kernel, so only these show that it works.
 | 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | Pass with an 8BitDo Lite 2, 2027-01-01, 0.9.2. Others not written down yet |
 | 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |
 
-## Our own KWin is the default
+## Only our own KWin
 
-From the version after 0.9.2.
+From the version after 0.9.2. The PC's KWin and KDE's tools are no longer used.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 177 | Update, and set the launch options to only `play` | The join screen says `kwin=own`, in Desktop Mode and in Game Mode | |
-| 178 | Set them to `play --kwin pc`, and start | It says `kwin=pc`, and playing works | |
+| 177 | Update from the join screen in Desktop Mode, with `play --kwin own` still in the launch options | It starts again by itself. No label at the top right | |
+| 178 | Set the launch options to only `play`, and start in Desktop Mode and in Game Mode | Both work, and the picture is as sharp as before | |
+| 179 | In Desktop Mode, set the screen to turn off after 1 minute. Play for 3 minutes with only controllers | It stays on. Some time after you exit, it turns off | |
+| 180 | In Desktop Mode with a scale of 125% or 150% | The tiles fill the screen, and are sharp | |
+| 181 | In Desktop Mode with two monitors connected | All players are on one of them, at its full size | |
+| 182 | During a session, in a terminal: `splitsteam doctor --input`, and press buttons | It lists the players' controllers | |
+| 183 | On Bazzite with GNOME, if you have it: install, and play | The installer warns that it's untested. Write down what happens | |

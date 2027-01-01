@@ -32,7 +32,7 @@ An update looks like this:
        Split screen anything.
 
     🔍 Checking your system
-       ✓ Bazzite 45, KDE
+       ✓ Bazzite 45
        ✓ AMD Radeon RX 7800 XT
        ✓ Podman 5.6
        ✓ 212.0 GB free  /home/robin

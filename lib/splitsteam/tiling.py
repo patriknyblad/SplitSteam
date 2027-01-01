@@ -1,7 +1,6 @@
 """Divides the screen among the players' windows.
 
-The screen comes from KDE's kscreen-doctor. Moving windows is up to KWin, which
-runs kwin/tile.js for us. It's the PC's, or the one of own_kwin.py.
+Moving windows is up to our KWin, which runs kwin/tile.js for us. See own_kwin.py.
 """
 import contextlib
 import json
@@ -21,52 +20,16 @@ GRIDS = {1: ((1, 1),), 2: ((2, 1), (1, 2)), 3: ((3, 1), (1, 3), (2, 2)),
 # The shape of the picture in a tile. 21:9 screens are really 64:27, or close to it.
 SHAPES = {"Fill": None, "4:3": (4, 3), "16:9": (16, 9), "21:9": (64, 27)}
 OLD_NAMES = {"side-by-side": (2, 1), "top-bottom": (1, 2)}
-SCREEN_VARIABLE = "SPLITSTEAM_SCREEN"  # set by nested.py, as 3840x2160@120
-KWIN_VARIABLE = "SPLITSTEAM_KWIN"  # the container of our own KWin, while we use that
-SIDEWAYS = (2, 8, 32, 128)  # KScreen's rotations by 90 and 270 degrees
+KWIN = "splitsteam-kwin"  # its container
 
 
 class Screen(NamedTuple):
-    name: str
-    width: int   # in real pixels, whatever the scale is
+    width: int  # in real pixels, whatever the scale is
     height: int
     refresh: int
 
 
-FALLBACK = Screen("", 1920, 1080, 60)
-
-
-def parse_screens(text):
-    """Return the main screen from the output of kscreen-doctor --json."""
-    screens = []
-    for output in json.loads(text)["outputs"]:
-        if not (output.get("connected") and output.get("enabled")):
-            continue
-        for mode in output["modes"]:
-            if mode["id"] == output.get("currentModeId"):
-                width, height = mode["size"]["width"], mode["size"]["height"]
-                if output.get("rotation") in SIDEWAYS:
-                    width, height = height, width
-                screen = Screen(output["name"], width, height, round(mode["refreshRate"]))
-                # 1 is the main screen, and 0 means that it has no priority.
-                screens.append((output.get("priority") or 1000, screen))
-    if not screens:
-        raise ValueError("no active screen")
-    return min(screens)[1]
-
-
-def main_screen():
-    # KScreen doesn't know the KWin that we start in Game Mode.
-    given = re.fullmatch(r"(\d+)x(\d+)@(\d+)", os.environ.get(SCREEN_VARIABLE, ""), re.ASCII)
-    if given:
-        return Screen("Game Mode", *map(int, given.groups()))
-    try:
-        done = subprocess.run(["kscreen-doctor", "--json"], check=True, timeout=10,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        return parse_screens(done.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-        raise Problem(f"can't read the screen's resolution from kscreen-doctor "
-                      f"({type(error).__name__})") from None
+FALLBACK = Screen(1920, 1080, 60)
 
 
 class Tiles(NamedTuple):
@@ -180,7 +143,6 @@ class Tiler:
         self.loaded = None
         self.count = 0
         self.folder = Path(os.environ["XDG_RUNTIME_DIR"], "splitsteam")
-        self.own = os.environ.get(KWIN_VARIABLE)
 
     def update(self, containers):
         """Call regularly, with {player: container name} of who is playing."""
@@ -237,33 +199,18 @@ class Tiler:
         return int(pid) if done.returncode == 0 and pid.isdigit() else 0
 
     @staticmethod
-    def _kwin(method, *arguments):
-        signature = ["s" * len(arguments)] if arguments else []
+    def _kwin(*arguments):
+        """It has a message bus of its own, so this has to happen inside."""
         try:
-            subprocess.run(["busctl", "--user", "call", "org.kde.KWin", "/Scripting",
-                            "org.kde.kwin.Scripting", method, *signature, *arguments],
-                           check=True, timeout=10, stdin=subprocess.DEVNULL,
+            subprocess.run([*paths.podman_command(), "exec", KWIN, "tile-windows.sh", *arguments], check=True, timeout=15, stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        except FileNotFoundError:
-            raise Problem("can't place the windows: busctl is missing") from None
         except subprocess.CalledProcessError as error:
             raise Problem(f"KWin can't place the windows: {error.stderr.strip()}") from None
         except subprocess.TimeoutExpired:
             raise Problem("KWin can't place the windows: no answer") from None
 
-    def _own_kwin(self, *arguments):
-        """Ours has a message bus of its own."""
-        try:
-            subprocess.run([*paths.podman_command(), "exec", self.own, "tile-windows.sh",
-                            *arguments], check=True, timeout=15, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        except subprocess.CalledProcessError as error:
-            raise Problem(f"our KWin can't place the windows: {error.stderr.strip()}") from None
-        except subprocess.TimeoutExpired:
-            raise Problem("our KWin can't place the windows: no answer") from None
-
     def _load(self, windows):
-        config = {"screen": self.screen.name, "units": self.tiles.units,
+        config = {"units": self.tiles.units,
                   "tiles": self.tiles.places, "players": windows, "backdrop": self.backdrop,
                   "menu": self.menu, "leaving": self.leaving}
         code = (paths.RELEASE / "kwin/tile.js").read_text()
@@ -271,8 +218,6 @@ class Tiler:
         old, self.loaded = self.loaded, None
         if old:
             old[1].unlink(missing_ok=True)
-            if not self.own:
-                self._unload(old[0])
         # A new name each time, because KWin forgets an unloaded script late.
         self.count += 1
         name = f"splitsteam-{os.getpid()}-{self.count}"
@@ -280,22 +225,12 @@ class Tiler:
         file = self.folder / f"{name}.js"
         file.write_text(f"const config = {json.dumps(config)};\n{code}")
         self.loaded = name, file
-        if self.own:
-            self._own_kwin(old[0] if old else "", name, str(file))
-        else:
-            self._kwin("loadScript", str(file), name)
-            self._kwin("start")
-
-    def _unload(self, name):
-        with contextlib.suppress(Problem):  # KWin is gone, and the script with it
-            if self.own:
-                self._own_kwin(name)
-            else:
-                self._kwin("unloadScript", name)
+        self._kwin(old[0] if old else "", name, str(file))
 
     def close(self):
         if self.loaded:
             name, file = self.loaded
             self.loaded = None
             file.unlink(missing_ok=True)
-            self._unload(name)
+            with contextlib.suppress(Problem):  # KWin is gone, and the script with it
+                self._kwin(name)

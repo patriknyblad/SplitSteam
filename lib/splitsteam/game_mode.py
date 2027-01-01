@@ -2,12 +2,13 @@
 import ctypes
 
 from .paths import Problem
-from .tiling import FALLBACK, SCREEN_VARIABLE, Screen
+from .tiling import FALLBACK, Screen
 
 
 def needed(environ):
     """Whether we're in Game Mode, where programs only get an X11 display."""
-    if SCREEN_VARIABLE in environ or not environ.get("DISPLAY"):
+    # Versions until 0.9.2 had a desktop in there. An update from those starts us inside it.
+    if "SPLITSTEAM_SCREEN" in environ or not environ.get("DISPLAY"):
         return False
     return (not environ.get("WAYLAND_DISPLAY")
             or "gamescope" in environ.get("XDG_CURRENT_DESKTOP", "").lower())
@@ -45,4 +46,4 @@ def read_screen(display):
             randr.XRRFreeScreenConfigInfo(info)
     finally:
         x11.XCloseDisplay(connection)
-    return Screen("Game Mode", width, height, rate if rate > 0 else FALLBACK.refresh)
+    return Screen(width, height, rate if rate > 0 else FALLBACK.refresh)

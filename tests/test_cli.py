@@ -16,7 +16,8 @@ REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(REPO / "lib"))
 
-from splitsteam import client, games, lobby, paths, session, tiling  # noqa: E402
+from splitsteam import cli, client, desktop, games, lobby, paths, session, tiling  # noqa: E402
+from splitsteam.paths import Problem  # noqa: E402
 
 SIZES = {"WIDTH": 1280, "GAMESCOPE_ARGS": "-F fsr"}
 
@@ -67,7 +68,7 @@ class PodmanTests(unittest.TestCase):
     def test_sizes(self):
         self.assertIn("WIDTH=1280", self.args())
         self.assertIn("GAMESCOPE_ARGS=-F fsr", self.args())
-        screen = tiling.Screen("DP-1", 2560, 1440, 144)
+        screen = tiling.Screen(2560, 1440, 144)
         sizes = session.picture(paths.DEFAULTS, screen, tiling.arrange((2, 1), 2), 0)
         self.assertEqual((sizes["OUTPUT_WIDTH"], sizes["OUTPUT_HEIGHT"]), (1280, 1440))
         self.assertEqual((sizes["WIDTH"], sizes["HEIGHT"], sizes["REFRESH"]), (1280, 1440, 144))
@@ -239,7 +240,7 @@ exit 3
 
     def test_shape_of_the_picture(self):
         """The window stays as large as the tile. Gamescope makes the rest black."""
-        screen, tiles = tiling.Screen("DP-1", 3840, 2160, 60), tiling.arrange((2, 1), 2)
+        screen, tiles = tiling.Screen(3840, 2160, 60), tiling.arrange((2, 1), 2)
         for settings, seen in (({}, (1920, 1080)), ({"height": "720"}, (1280, 720)),
                                ({"width": "100", "height": "9999"}, (1920, 1080)),
                                ({"height": "much"}, (1920, 1080))):
@@ -410,60 +411,59 @@ exit 3
                                              for n in (1, 2, 3))])
 
 
-class AwakeTests(unittest.TestCase):
-    """kde-inhibit here is a stand-in that only runs its command."""
-
+class LogTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.calls = Path(folder.name, "calls")
-        self.tool = Path(folder.name, "kde-inhibit")
-        self.tool.write_text(f'#!/bin/sh\necho $$ "$@" >> "{self.calls}"\nshift 2\n"$@"\n')
-        self.tool.chmod(0o755)
-        patch = mock.patch.dict(os.environ, PATH=f"{folder.name}:/usr/bin:/bin")
-        patch.start()
-        self.addCleanup(patch.stop)
-        self.said = []
+        self.log = Path(folder.name, "play.log")
+        self.log.write_text("the last session\n")
+        for patch in (mock.patch.object(paths, "STATE", Path(folder.name)),
+                      mock.patch.object(paths, "LOCK", Path(folder.name, "lock")),
+                      mock.patch.object(cli, "say")):
+            patch.start()
+            self.addCleanup(patch.stop)
 
-    def started(self):
-        for _ in range(500):
-            if self.calls.exists() and self.calls.read_text().endswith("\n"):
-                return self.calls.read_text().split()
-            time.sleep(0.01)
-        self.fail("kde-inhibit didn't start")
+    def play(self, *words):
+        return cli.cmd_play(cli.parser().parse_args(["play", *words]))
 
-    def gone(self, group):
-        for _ in range(500):
-            try:
-                os.killpg(group, 0)
-            except ProcessLookupError:
-                return True
-            time.sleep(0.01)
-        return False
+    def test_problems_are_logged(self):
+        with mock.patch.object(session, "play", side_effect=Problem("no image")):
+            self.assertEqual(self.play(), 1)
+        self.assertEqual(self.log.read_text(), "❌ no image\n")
+
+    def test_a_running_session_keeps_its_log(self):
+        with mock.patch.object(session, "session_pid", return_value=5), \
+                mock.patch.object(session, "play", side_effect=Problem("running already")):
+            self.play()
+        self.assertIn("the last session", self.log.read_text())
+
+    def test_launch_options_from_before(self):
+        with mock.patch.object(session, "play", return_value=0) as play:
+            for choice in ("own", "pc"):
+                self.assertEqual(self.play("--kwin", choice), 0)
+        self.assertEqual(play.call_count, 2)
+
+
+class AwakeTests(unittest.TestCase):
+    def awake(self, environ, connection):
+        said = []
+        with mock.patch.dict(os.environ, environ, clear=True), \
+                mock.patch.object(desktop, "keep_awake", return_value=connection) as ask:
+            with session.stay_awake(said.append):
+                if connection:
+                    connection.close.assert_not_called()
+        return ask.called, said
 
     def test_as_long_as_the_session(self):
-        with session.stay_awake(self.said.append):
-            number, *options = self.started()
-            self.assertEqual(options[:2], ["--power", "--screenSaver"])
-            os.killpg(int(number), 0)  # still there
-        self.assertTrue(self.gone(int(number)))
-        self.assertEqual(self.said, [])
+        connection = mock.Mock()
+        self.assertEqual(self.awake({"WAYLAND_DISPLAY": "wayland-0"}, connection), (True, []))
+        connection.close.assert_called_once()
 
-    def test_after_a_crash(self):
-        program = ("import sys, time; sys.path.insert(0, sys.argv[1]); "
-                   "from splitsteam import session\n"
-                   "with session.stay_awake(print): time.sleep(60)")
-        process = subprocess.Popen([sys.executable, "-B", "-c", program, str(REPO / "lib")])
-        number = int(self.started()[0])
-        process.kill()
-        process.wait()
-        self.assertTrue(self.gone(number))
+    def test_a_desktop_that_cannot(self):
+        self.assertIn("screen saver can start", self.awake({}, None)[1][0])
 
-    def test_without_the_tool(self):
-        with mock.patch.dict(os.environ, PATH="/nonexistent"), \
-                session.stay_awake(self.said.append):
-            pass
-        self.assertIn("kde-inhibit is missing", self.said[0])
+    def test_steam_does_it_in_game_mode(self):
+        self.assertEqual(self.awake({"DISPLAY": ":0"}, None), (False, []))
 
 
 class ClientTests(unittest.TestCase):

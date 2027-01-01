@@ -32,8 +32,8 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
 - **Player image**: what every container starts from: Arch Linux, Gamescope, Steam and graphics
   drivers. It's there once.
 - **Gamescope**: Valve's program that gives a game a screen of its own, in a window.
-- **KWin**: KDE's window manager. It puts the windows in their tiles. In Game Mode we start one of
-  our own, the *nested* KWin.
+- **KWin**: KDE's window manager. It puts the windows in their tiles. We have one of
+  our own, in a container. All players are in its window.
 - **Broker**: our small service that runs as root. It decides which controller each container sees.
 - **PipeWire**: the PC's sound system. It mixes all sound, and sends it to speakers or headphones.
 - **Layer**: where a player's changes to the PC's files go. The files below it never change.

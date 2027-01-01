@@ -32,34 +32,33 @@ const LAYOUTS = {
     "three-of-2x2": {units: [4, 2], tiles: [[0, 0, 2, 1], [2, 0, 2, 1], [1, 1, 2, 1]]},
 };
 
-function load(layout, windows, screens, screen = "DP-1", backdrop = false, more = {}) {
+function load(layout, windows, screens, backdrop = false, more = {}) {
     const workspace = {
         windowList: () => windows, screens, activeScreen: screens[0],
         windowAdded: signal(), windowActivated: signal(), windowRemoved: signal(),
         activeWindow: more.active || null, screensChanged: signal(),
         raised: [], raiseWindow(window) { this.raised.push(window.pid); },
     };
-    const config = {screen, ...LAYOUTS[layout], players: {10: 0, 20: 1, 25: 2}, backdrop,
+    const config = {...LAYOUTS[layout], players: {10: 0, 20: 1, 25: 2}, backdrop,
                     menu: false, leaving: [], ...more};
     new Function("config", "workspace", code)(config, workspace);
     return workspace;
 }
 
-const left = {name: "HDMI-1", geometry: {x: 0, y: 0, width: 1920, height: 1080}};
-const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 1441}};
+const main = {geometry: {x: 1920, y: 100, width: 2561, height: 1441}};
 
-{   // The right halves of the right screen, and nobody else's windows.
+{   // The right halves of the screen, and nobody else's windows.
     const [p1, p2, other] = [new Window(10), new Window(20), new Window(30)];
-    const workspace = load("side-by-side", [p2, other], [left, main]);
+    const workspace = load("side-by-side", [p2, other], [main]);
     workspace.windowAdded(p1);
     assert.deepStrictEqual(p1.at(), [1920, 100, 1280, 1441]);
     assert.deepStrictEqual(p2.at(), [3200, 100, 1281, 1441]);
     assert.deepStrictEqual([p1.noBorder, p1.keepAbove], [true, true]);
     assert.deepStrictEqual([other.changes, other.noBorder, other.keepAbove], [0, false, false]);
 }
-{   // Top and bottom. An unknown screen falls back to the active one.
+{   // Top and bottom.
     const [p1, p2] = [new Window(10), new Window(20)];
-    load("top-bottom", [p1, p2], [main], "GONE");
+    load("top-bottom", [p1, p2], [main]);
     assert.deepStrictEqual(p1.at(), [1920, 100, 2561, 720]);
     assert.deepStrictEqual(p2.at(), [1920, 820, 2561, 721]);
 }
@@ -95,7 +94,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     assert.deepStrictEqual(workspace.raised, [10, 20]);
 }
 {   // Follows a new resolution.
-    const [p1, screen] = [new Window(10), {name: "DP-1", geometry: {...main.geometry}}];
+    const [p1, screen] = [new Window(10), {geometry: {...main.geometry}}];
     const workspace = load("side-by-side", [p1], [screen]);
     screen.geometry = {x: 0, y: 0, width: 1920, height: 1080};
     workspace.screensChanged();
@@ -134,7 +133,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const windows = [p1, p2, p3, join, steam];
     const area = {name: "DP-1", geometry: {x: 0, y: 0, width: 400, height: 200}};
-    const workspace = load("three-of-2x2", windows, [area], "DP-1", true);
+    const workspace = load("three-of-2x2", windows, [area], true);
     assert.deepStrictEqual(p3.at(), [100, 100, 200, 100]);
     assert.strictEqual(workspace.activeWindow, p1);
     assert.deepStrictEqual(workspace.raised.slice(-4), [40, 10, 20, 25]);
@@ -150,7 +149,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     const [p1, p2, join] = [new Window(10), new Window(20), new Window(40)];
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const windows = [p1, p2, join];
-    const workspace = load("side-by-side", windows, [main], "DP-1", true, {menu: true});
+    const workspace = load("side-by-side", windows, [main], true, {menu: true});
     assert.deepStrictEqual([p1, p2, join].map(each => each.keepAbove), [false, false, true]);
     assert.strictEqual(workspace.activeWindow, join);
     workspace.windowActivated(p2);
@@ -167,7 +166,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     const [p1, join] = [new Window(10), new Window(40)];
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const windows = [p1];
-    const workspace = load("side-by-side", windows, [main], "DP-1", true, {menu: true});
+    const workspace = load("side-by-side", windows, [main], true, {menu: true});
     windows.push(join);
     workspace.windowAdded(join);
     assert.deepStrictEqual([p1.keepAbove, join.keepAbove], [false, true]);
@@ -176,7 +175,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     const [gone, p2, join] = [new Window(77), new Window(20), new Window(40)];
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     gone.keepAbove = true;
-    const workspace = load("side-by-side", [gone, p2, join], [main], "DP-1", true,
+    const workspace = load("side-by-side", [gone, p2, join], [main], true,
                            {leaving: [77], active: join});
     assert.deepStrictEqual([gone.keepAbove, gone.minimized], [false, true]);
     assert.strictEqual(workspace.activeWindow, p2);
@@ -184,7 +183,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
 {   // A player who restarts doesn't take the focus from another window of the PC.
     const [p1, join, browser] = [new Window(10), new Window(40), new Window(30)];
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
-    const workspace = load("side-by-side", [p1, join, browser], [main], "DP-1", true,
+    const workspace = load("side-by-side", [p1, join, browser], [main], true,
                            {active: browser});
     assert.strictEqual(workspace.activeWindow, browser);
 }
@@ -192,7 +191,7 @@ const main = {name: "DP-1", geometry: {x: 1920, y: 100, width: 2561, height: 144
     const [p1, join, steam] = [new Window(10), new Window(40), new Window(30)];
     Object.assign(join, {caption: "SplitSteam", fullScreen: true});
     const windows = [steam, join];
-    const workspace = load("side-by-side", windows, [main], "DP-1", true, {active: join});
+    const workspace = load("side-by-side", windows, [main], true, {active: join});
     assert.deepStrictEqual([workspace.activeWindow, join.keepAbove], [join, true]);
     windows.push(p1);
     workspace.windowAdded(p1);

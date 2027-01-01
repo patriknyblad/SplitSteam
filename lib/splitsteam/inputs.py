@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
+from . import paths
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
