@@ -517,7 +517,8 @@ class SessionTests(unittest.TestCase):
         status = self.ask(other, cmd="status")[0]
         self.assertTrue(status["active"])
         self.assertEqual(status["players"]["p1"], {
-            "joined": True, "devices": [{"name": "Pad 1", "kind": "physical"}]})
+            "joined": True, "devices": [{"name": "Pad 1", "kind": "physical", "pad": 1,
+                                         "files": sorted(self.hw.dirs["p1"])}]})
         other.close()
         self.settle()
         self.assertIsNotNone(self.broker.session)

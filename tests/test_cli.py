@@ -306,7 +306,7 @@ exit 3
         table.choices = room.choices
         self.asked = table.broker.ask.call_args_list
 
-        def run(broker, _window, room, _updater, _cleaner, _say, step):
+        def run(broker, _window, room, _updater, _cleaner, _say, step, _hear):
             step()
             change(room, table)
             if isinstance(action, Exception):
@@ -331,7 +331,7 @@ exit 3
 
     def pads(self):
         """Who got each controller at the end."""
-        found = {}
+        found = {1: "p1", 2: "p2"}
         for call in self.asked:
             if call.args[0] == "assign":
                 found[call.kwargs["pad"]] = call.kwargs["player"]
@@ -343,9 +343,8 @@ exit 3
         table, running = self.menu(lambda room, table: None)
         self.assertTrue(self.result)
         self.assertEqual((table.running, self.stopped, self.started), (running, [], []))
-        # They were taken away first, so that the games don't see what is pressed.
-        self.assertEqual(self.asked[:2], [mock.call("assign", pad=1, player=None),
-                                          mock.call("assign", pad=2, player=None)])
+        # The games must never lose them: some don't notice when they come back.
+        self.assertNotIn(None, [call.kwargs.get("player", "") for call in self.asked])
         self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
 
     def test_a_player_joins(self):

@@ -465,9 +465,9 @@ class LobbyTests(unittest.TestCase):
 class StickTests(unittest.TestCase):
     def test_one_move_for_each_push(self):
         def ioctl(_fd, _request, buffer):
-            buffer[:] = lobby.Stick.ABSINFO.pack(128, 0, 255, 0, 0, 0)
+            buffer[:] = inputs.ABSINFO.pack(128, 0, 255, 0, 0, 0)
 
-        with mock.patch.object(lobby.fcntl, "ioctl", ioctl):
+        with mock.patch.object(inputs.fcntl, "ioctl", ioctl):
             stick = lobby.Stick(0)
 
         def tilt(axis, *values):
@@ -640,6 +640,50 @@ class RunTests(unittest.TestCase):
         self.assertEqual(result, ["start"])
         self.assertTrue(steps)
         self.assertEqual(list(self.room.pads), [1, 2, 3])
+
+    def test_the_menu_keeps_the_controllers_connected(self):
+        """They stay in the player's folder, and only what they send goes to the menu."""
+        self.room.joined(1, XBOX, 0)
+        self.room.joined(2, DUALSENSE, 0)
+        for number in (1, 2):
+            path = self.top / f"p{number}/event{number}"
+            path.parent.mkdir()
+            os.mkfifo(path)
+            self.pads[number] = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.room.open(["p1", "p2"], None)
+        nothing, heard, result = lobby.Nothing(), [], []
+        grabbed = mock.Mock(side_effect=[None, OSError("a game has it")])
+
+        def status():
+            self.assertEqual(json.loads(self.other.readline()), {"cmd": "status"})
+            self.other.write(json.dumps({"ok": True, "players": {f"p{number}": {"devices": [
+                {"pad": number, "files": [f"event{number}", "js0"]}]} for number in (1, 2)}}) + "\n")
+            self.other.flush()
+
+        with mock.patch.object(lobby, "CALM_SECONDS", 0), \
+                mock.patch.object(lobby, "RELEASE_SECONDS", 0), \
+                mock.patch.object(inputs, "grab", grabbed):
+            self.room.calm_until = 0
+            thread = threading.Thread(target=lambda: result.append(lobby.run(
+                self.broker, self.window, self.room, nothing, nothing, lambda text: None,
+                None, lambda device, data: heard.append(device.player))), daemon=True)
+            thread.start()
+            self.expect("listen", on=True)
+            status()
+            # The one that can't be grabbed is unplugged, as a last resort.
+            asked = json.loads(self.other.readline())
+            self.assertEqual((asked["cmd"], asked["player"]), ("assign", None))
+            number = asked["pad"]
+            (self.top / f"p{number}/event{number}").rename(self.top / f"gone{number}")
+            self.other.write('{"ok": true}\n')
+            self.other.flush()
+            kept = 3 - number
+            self.press(kept, A)
+            self.expect("listen", on=False)
+            for each in (1, 2):
+                self.expect("assign", pad=each, player=f"p{each}")
+            thread.join(5)
+        self.assertEqual((result, set(heard)), (["start"], {f"p{kept}"}))
 
     def test_the_window_breaks(self):
         """Without it, everyone has to be able to join again."""

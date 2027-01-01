@@ -325,15 +325,16 @@ layout, so that you can compare.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | |
-| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | |
-| 159 | Compare speed, stutter and delay with `kwin=pc` | No difference that you notice. Write down the frame rate for both | |
-| 160 | Open the menu, change the layout, swap the players, and Resume | As before | |
-| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | |
-| 162 | End the session | The desktop is as before, and no window is left | |
-| 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | |
-| 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | |
-| 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | |
+| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 159 | Compare speed, stutter and delay with `kwin=pc` | No difference that you notice. Write down the frame rate for both | Pass, 2027-01-01, Steam Deck, 0.9.1. No frame rates written down |
+| 160 | Open the menu, change the layout, swap the players, and Resume | As before | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 162 | End the session | The desktop is as before, and no window is left | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 165a | Use the mouse on both players with `kwin=own`, in Desktop Mode | Clicks land where the cursor is, for the player below it | Fail, 2027-01-01, Steam Deck, 0.9.1: at first clicks went to the wrong player or the wrong place, and later not. Cause unknown |
+| 165 | Change the launch options back to `play` | The join screen says `kwin=pc`, and all is as in 0.8.1 | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 
 ## Starting without a controller
 
@@ -345,3 +346,17 @@ From the version after 0.9.0. Tested here with the join screen only.
 | 167 | Click the other screen, and type there | Only that one reacts | |
 | 168 | Press Guide or Select three times on a controller, and hold the last press. Join, and Resume | The controller works on its screen | |
 | 169 | The same as 166 on a Steam Deck in Game Mode, with its touchscreen or trackpad and without other controllers | Write down what works | |
+
+## The menu keeps controllers connected
+
+From the version after 0.9.1. Not tested on hardware before: the tests here use a fake kernel.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 170 | Play Megabonk on both screens. Open the menu and choose Resume, without changing anything | Both controllers work at once, and the game never says that one is gone | |
+| 171 | In the menu, press buttons and move both sticks and the triggers. Resume | The game did nothing meanwhile | |
+| 172 | Hold a stick and a trigger while you open the menu with Guide or Select | The game stops walking and shooting when the menu opens, and nothing is stuck after Resume | |
+| 173 | In the menu, press Guide or Select five times, and hold the last press | Everything ends, as before | |
+| 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | |
+| 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | |
+| 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |

@@ -9,11 +9,9 @@ It's also the menu during a session. Then lobby.running has the players who go o
 and nothing happens to them before the end.
 """
 import contextlib
-import fcntl
 import json
 import os
 import select
-import struct
 import subprocess
 import time
 
@@ -547,19 +545,14 @@ class Stick:
     """Turns the left stick into single moves, one for each push."""
 
     AXES = {0: ("left", "right"), 1: ("up", "down")}  # ABS_X and ABS_Y
-    ABSINFO = struct.Struct("6i")  # value, minimum, maximum, ...
     PUSHED, RELEASED = 0.6, 0.3    # of the way to the edge
 
     def __init__(self, fd):
         self.ranges, self.pushed = {}, set()
         for axis in self.AXES:
-            buffer = bytearray(self.ABSINFO.size)
-            request = 2 << 30 | len(buffer) << 16 | ord("E") << 8 | 0x40 + axis  # EVIOCGABS
-            with contextlib.suppress(OSError):  # it has no stick
-                fcntl.ioctl(fd, request, buffer)
-                _, low, high, *_ = self.ABSINFO.unpack(buffer)
-                if high > low:
-                    self.ranges[axis] = low, high
+            found = inputs.axis_range(fd, axis)
+            if found:
+                self.ranges[axis] = found
 
     def moves(self, data):
         found = []
@@ -577,24 +570,64 @@ class Stick:
 
 
 class Pads:
-    """The controllers that have joined, open for reading."""
+    """The controllers that have joined, open for reading.
+
+    broker: for the menu. Then those of the players count too. They stay with their player, so
+    that the games don't lose them, but only we get what is pressed until close().
+    hear: gets all of that too, because force_quit.Watcher doesn't.
+    """
 
     WORDS = {"A": "ok", "B": "back", "LB": "previous", "RB": "next",
              **{move: move for move in MOVES}}
 
-    def __init__(self):
-        self.open = {}    # Device -> fd
-        self.sticks = {}  # Device -> Stick
+    def __init__(self, broker=None, hear=None):
+        self.broker, self.hear = broker, hear
+        self.open = {}     # Device -> fd
+        self.sticks = {}   # Device -> Stick
+        self.numbers = {}  # Device -> the number of the controller
+
+    @staticmethod
+    def _devices(place):
+        return {device for path in inputs.PLAYER_INPUT.glob(f"{place}*/event*")
+                if (device := inputs.describe(path.parent.name, path))}
+
+    def _numbers(self):
+        """Which controllers the players have."""
+        players = self.broker.ask("status")["players"]
+        return {(player, file): each["pad"] for player, details in players.items()
+                for each in details["devices"] for file in each["files"]}
 
     def scan(self):
-        found = {device for path in inputs.PLAYER_INPUT.glob("c*/event*")
-                 if (device := inputs.describe(path.parent.name, path))}
-        for device in self.open.keys() - found:
+        found = {device: int(device.player[1:]) for device in self._devices("c")}
+        if self.broker:
+            theirs = {device for device in self._devices("p") if device.kind == "physical"}
+            if not all(self.numbers.get(device) for device in theirs):
+                known = self._numbers()
+                self.numbers = {device: known.get((device.player, device.path.name))
+                                for device in theirs}
+            found.update((device, self.numbers[device]) for device in theirs
+                         if self.numbers[device])
+        for device in self.open.keys() - found.keys():
             os.close(self.open.pop(device))
-        for device in found - self.open.keys():
-            with contextlib.suppress(OSError):  # gone, or still being handed over
-                self.open[device] = os.open(device.path, os.O_RDONLY | os.O_NONBLOCK)
-                self.sticks[device] = Stick(self.open[device])
+        self.numbers.update(found)
+        for device in found.keys() - self.open.keys():
+            self._open(device)
+
+    def _open(self, device):
+        playing = device.player in PLAYERS
+        try:
+            fd = os.open(device.path, (os.O_RDWR if playing else os.O_RDONLY) | os.O_NONBLOCK)
+        except OSError:  # gone, or still being handed over
+            return
+        if playing:
+            try:
+                inputs.grab(fd)
+            except OSError:
+                # Then it has to be unplugged for the game. It comes back in another folder.
+                os.close(fd)
+                self.broker.ask("assign", pad=self.numbers[device], player=None)
+                return
+        self.open[device], self.sticks[device] = fd, Stick(fd)
 
     def read(self):
         """Return (controller's number, word) for every press since the last time."""
@@ -607,7 +640,9 @@ class Pads:
             except OSError:  # unplugged
                 os.close(self.open.pop(device))
                 continue
-            number = int(device.player[1:])  # its folder is c1, c2, ...
+            number = self.numbers[device]
+            if self.hear and device.player in PLAYERS:
+                self.hear(device, data)
             found += [(number, self.WORDS[press.button])
                       for press in inputs.presses(device, data) if press.button in self.WORDS]
             found += [(number, move) for move in self.sticks[device].moves(data)]
@@ -710,12 +745,13 @@ class Nothing:
     close = step
 
 
-def run(broker, window, lobby, updater, cleaner, say, step=None):
+def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None):
     """Let everyone join and choose. Return "start", "exit" or "restart".
 
     step: called about twice a second, to look after the players during a session.
+    hear: see Pads.
     """
-    pads = Pads()
+    pads = Pads(broker if lobby.running is not None else None, hear)
     gone = False    # an update replaces the broker
 
     def page():

@@ -563,8 +563,10 @@ class Session:
     def status(self):
         return {player: {
             "joined": player in self.players.values(),
-            "devices": [{"name": name, "kind": kind}
-                        for owner, name, kind, _ in self.devices.values()
+            "devices": [{"name": name, "kind": kind, "pad": number, "files": sorted(
+                            file for file, (source, _) in self.nodes[player].items()
+                            if source == path)}
+                        for path, (owner, name, kind, number) in self.devices.items()
                         if owner == player],
         } for player in PLAYERS}
 

@@ -70,6 +70,26 @@ class LogTests(unittest.TestCase):
             self.assertEqual(cli.cmd_play(mock.Mock(layout=None, kwin=None)), 1)
             self.assertIn("❌ no image", Path(folder, "play.log").read_text())
 
+    def test_the_session_inside_kwin_writes_to_the_same_log(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(paths, "STATE", Path(folder)), \
+                mock.patch.object(paths, "LOCK", Path(folder, "lock")), \
+                mock.patch.object(cli, "say"), \
+                mock.patch.object(nested, "needed", return_value=True):
+            log = Path(folder, "play.log")
+            log.write_text("the last session\n")
+
+            def play(say, _layout):
+                say("Game Mode")
+                with open(log, "a") as inside:
+                    inside.write("Starting\n")
+                say("Asked to stop")
+                return 0
+
+            with mock.patch.object(nested, "play", play):
+                cli.cmd_play(mock.Mock(layout=None, kwin=None))
+            self.assertEqual(log.read_text(), "Game Mode\nStarting\nAsked to stop\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@ player's container gets as /dev/input. It needs no root, because the broker give
 those files to the user. It also reads gamepads that no player has.
 """
 import collections
+import fcntl
 import os
 import select
 import struct
@@ -77,6 +78,56 @@ def describe(player, path):
     virtual = "/devices/virtual/input/" in str(system.resolve())
     return Device(player, path, (info.st_rdev, info.st_ino),
                   read(system / "name") or path.name, "virtual" if virtual else "physical")
+
+
+# --- Taking a controller away from the games, without unplugging it
+
+ABSINFO = struct.Struct("6i")  # value, minimum, maximum, ...
+EVIOCGRAB = 0x40044590
+X, Y, Z, RX, RY, RZ, GAS, BRAKE = 0, 1, 2, 3, 4, 5, 9, 10
+
+
+def axis_range(fd, axis):
+    """Return the lowest and highest value of a stick or trigger, or None if it has none."""
+    buffer = bytearray(ABSINFO.size)
+    try:
+        fcntl.ioctl(fd, 2 << 30 | len(buffer) << 16 | ord("E") << 8 | 0x40 + axis, buffer)  # EVIOCGABS
+    except OSError:
+        return None
+    _, low, high, *_ = ABSINFO.unpack(buffer)
+    return (low, high) if high > low else None
+
+
+def at_rest(ranges):
+    """Where each axis is if nobody touches it. ranges: {axis: (lowest, highest)}"""
+    found = {}
+    for axis, (low, high) in ranges.items():
+        # Some controllers use Z and RZ for the right stick, and others for the triggers.
+        if axis in (X, Y, RX, RY) or axis in (Z, RZ) and RX not in ranges:
+            found[axis] = (low + high + 1) // 2
+        elif axis in (Z, RZ, GAS, BRAKE):
+            found[axis] = low
+        elif axis in (HAT_X, HAT_Y):
+            found[axis] = 0
+    return found
+
+
+def grab(fd):
+    """From now on, only we get what is pressed, until fd is closed. Raises OSError.
+
+    For the games and Steam, the controller stays connected. Many games can't cope if it goes
+    away. What is held now has to be let go for them first, or it would stay pressed: what we
+    write here reaches everyone who reads this controller, as if it came from there.
+    """
+    held = bytearray(96)  # one bit for each button
+    fcntl.ioctl(fd, 2 << 30 | len(held) << 16 | ord("E") << 8 | 0x18, held)  # EVIOCGKEY
+    buttons = [code for code in range(len(held) * 8) if held[code // 8] >> code % 8 & 1]
+    axes = (X, Y, Z, RX, RY, RZ, GAS, BRAKE, HAT_X, HAT_Y)
+    ranges = {axis: found for axis in axes if (found := axis_range(fd, axis))}
+    os.write(fd, b"".join([EVENT.pack(0, 0, EV_KEY, code, 0) for code in buttons]
+                          + [EVENT.pack(0, 0, EV_ABS, *each) for each in at_rest(ranges).items()]
+                          + [EVENT.pack(0, 0, 0, 0, 0)]))  # SYN_REPORT
+    fcntl.ioctl(fd, EVIOCGRAB, 1)
 
 
 def find_devices():

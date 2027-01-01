@@ -455,12 +455,10 @@ class Table:
             self.window.show({**room.state(time.monotonic()), "update": "", "dialog": None})
             with contextlib.suppress(Problem):
                 self.tiler.show_menu()
-            # From here on, the games don't get what they press.
-            for number in room.pads:
-                self.broker.ask("assign", pad=number, player=None)
+            # Until this returns, the games don't get what they press.
             nothing = lobby.Nothing()
             action = lobby.run(self.broker, self.window, room, nothing, nothing, self.say,
-                               self.step)
+                               self.step, self.way_out.hear)
         except lobby.NoWindow as problem:
             self.say(f"   ⚠️  {problem}")
             vars(self.choices).update(before[0])

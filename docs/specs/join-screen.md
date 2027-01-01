@@ -38,7 +38,8 @@ with these differences:
 - If a player has no screen any more, their Steam closes. We ask first, because what isn't saved is
   lost.
 - **End for everyone** ends the session, after a question.
-- While it's open, the games don't get what anybody presses. They do keep running.
+- While it's open, the games don't get what anybody presses. They do keep running, and their
+  controllers stay connected.
 - B takes only your controller away. Your game goes on, and any button brings the controller back.
 - Picture, Storage and updates can only be changed before the start.
 
