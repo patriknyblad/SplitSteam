@@ -136,6 +136,8 @@ def main():
     write(HOME / ".config/chromium/Cookies", "private\n")
     write(HOME / ".ssh/id", "private\n")
     write(HOME / "My Games/game.sh", GAME, 0o755)
+    chosen = TOP / "data/roms"  # in the setting "folders"
+    write(chosen / "snes/game", "a rom\n")
     (HOME / ".cache").mkdir()
     (HOME / "roms").symlink_to("Emulation/saves")
     if flatpak:
@@ -150,9 +152,9 @@ def main():
     if "--sudo" in sys.argv:
         try_private_drive(image, drives)
     store = paths.PLAYER_DATA / "layers"
-    plan = layers.make_plan(HOME, store, "", [HOME])
+    plan = layers.make_plan(HOME, store, "", [HOME, chosen])
     found = layers.usable([*plan.layers, Path("/proc")], store)
-    print("layers:", *(folder.relative_to(HOME) for folder in found))
+    print("layers:", *(folder.relative_to(TOP) for folder in found))
     assert found == plan.layers, "some layers don't work here"
     # As on Bazzite, whose home folders are in /var/home.
     home = "/home/me"
@@ -177,6 +179,8 @@ def main():
                     "cat .ssh/* .config/chromium/*")
         assert seen.split("\n")[:5] == [player, player, "from the PC", player, "settings"], seen
         assert "private" not in seen and "Cookies" not in seen and "id\n" not in seen, seen
+        assert play(player, "sh", "-c", f"cd {chosen}/snes; cat game; echo {player} > save; ls"
+                    ) == "a rom\ngame\nsave"
         if flatpak:
             # Flatpak asks the system bus about parental controls.
             assert play(player, "sh", "-c", "system-bus.sh && exec dbus-run-session -- "
@@ -184,6 +188,7 @@ def main():
                         ) == f"flat {player}"
     assert (HOME / "Emulation/saves/disk").read_text() == "original\n"
     assert [p.name for p in (HOME / ".config/emulator").iterdir()] == ["settings"]
+    assert [p.name for p in (chosen / "snes").iterdir()] == ["game"]
     assert not (HOME / "new").exists() and not list((HOME / ".cache").iterdir())
     print("The PC's files are unchanged")
     run("podman", "unshare", "rm", "-rf", TOP)

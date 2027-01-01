@@ -25,8 +25,9 @@ DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
 # Where the PC's games and their files usually are. What a PC doesn't have is skipped.
 FOLDERS = "~:/run/media:/media:/var/mnt:/mnt:/var/lib/flatpak"
 # The player image has its own of these. The second ones also with everything in them.
-NEVER_SHARED = ("/", "/home", "/var/home", "/var", "/run", "/tmp")
-NEVER_INSIDE = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr")
+NEVER_SHARED = ("/", "/home", "/var/home", "/var", "/var/lib", "/tmp")
+NEVER_INSIDE = ("/bin", "/boot", "/dev", "/etc", "/home/player", "/lib", "/lib64", "/proc", "/run",
+                "/sbin", "/sys", "/usr")
 
 
 class Problem(Exception):
@@ -88,16 +89,31 @@ def config(path=CONFIG):
     if settings["share_games"] not in ("yes", "no"):
         raise Problem(f"share_games in {path} must be yes or no")
     for folder in folders(settings):
-        text = str(folder)
-        if (not folder.is_absolute() or ".." in folder.parts or text in NEVER_SHARED
-                or any(text == other or text.startswith(other + "/") for other in NEVER_INSIDE)):
+        if not can_share(folder):
             raise Problem(f"folders in {path} has one that can't be shared: {folder}")
     return settings
 
 
+def can_share(folder):
+    """Whether the players' containers can have this folder without breaking."""
+    if not folder.is_absolute() or ".." in folder.parts:
+        return False
+    for path in {folder, folder.resolve()} - {HOME, HOME.resolve()}:
+        drives = Path("/run/media")
+        if str(path) in NEVER_SHARED or path != drives and drives not in path.parents and any(
+                Path(other) in (path, *path.parents) for other in NEVER_INSIDE):
+            return False
+    return True
+
+
 def folders(settings=None):
     """The PC's folders that the players may see."""
-    chosen = (settings or config())["folders"] or FOLDERS
+    if settings is None:
+        try:
+            settings = config()
+        except (Problem, OSError, ValueError):  # a session says so, but uninstalling must work
+            settings = DEFAULTS
+    chosen = settings["folders"] or FOLDERS
     return [HOME / name[2:] if name == "~" or name.startswith("~/") else Path(name)
             for name in map(str.strip, chosen.split(":")) if name]
 

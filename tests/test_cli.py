@@ -44,6 +44,17 @@ class ConfigTests(unittest.TestCase):
         settings = self.config("folders=~/Games : /data/my roms:\n")
         self.assertEqual(paths.folders(settings), [paths.HOME / "Games", Path("/data/my roms")])
 
+    def test_a_link_to_a_folder_of_the_system(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "link").symlink_to("/etc")
+            self.assertFalse(paths.can_share(Path(folder, "link")))
+            self.assertTrue(paths.can_share(Path(folder)))
+        self.assertTrue(paths.can_share(Path("/run/media/me/disk")))
+
+    def test_mistakes_do_not_keep_anybody_from_uninstalling(self):
+        with mock.patch.object(paths, "config", side_effect=paths.Problem("wrong")):
+            self.assertEqual(paths.folders(), paths.folders(paths.DEFAULTS))
+
     def test_the_settings_file_to_begin_with(self):
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(paths, "CONFIG", Path(folder, "new/config")):
@@ -57,7 +68,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_mistakes(self):
         for text in ("folders=/", "folders=~:/home", "folders=Games", "folders=/usr/share",
-                     "folders=/data/../etc", "width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
+                     "folders=/data/../etc", "folders=/run/user/1000", "folders=/var/lib", "width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
             with self.subTest(text), self.assertRaises(paths.Problem):
                 self.config(text)
 

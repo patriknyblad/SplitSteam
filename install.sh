@@ -219,7 +219,8 @@ package_name() {
     case ${PACKAGES_ADD[0]:-}:$1 in
         pacman:python3) echo python ;;
         apt-get:newuidmap) echo uidmap ;;
-        pacman:newuidmap | zypper:newuidmap) echo shadow ;;
+        pacman:newuidmap) echo shadow ;;
+        zypper:newuidmap) [[ $OS == opensuse-leap ]] && echo shadow || echo shadow-pw-mgmt ;;
         ?*:newuidmap) echo shadow-utils ;;
         *) echo "$1" ;;
     esac

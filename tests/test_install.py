@@ -488,7 +488,7 @@ class InstallerTest(unittest.TestCase):
         (self.stubs / "newuidmap").unlink()
         for manager, command in (("apt-get", "apt-get install uidmap"),
                                  ("pacman", "pacman -S --needed shadow"),
-                                 ("zypper", "zypper install shadow"),
+                                 ("zypper", "zypper install shadow-pw-mgmt"),
                                  ("dnf", "dnf install shadow-utils")):
             self.stub(manager, f'echo "{manager} $*" >> "$CALLS"\n'
                                f'echo "#!/bin/sh" > {self.stubs}/newuidmap\n'
