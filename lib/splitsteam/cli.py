@@ -31,7 +31,11 @@ def cmd_play(args):
     paths.STATE.mkdir(parents=True, exist_ok=True)
     outer = nested.needed(os.environ)
     keep = tiling.SCREEN_VARIABLE in os.environ or session.session_pid()
-    with open(paths.STATE / "play.log", "a" if keep else "w", buffering=1) as log:
+    file = paths.STATE / "play.log"
+    if not keep:
+        file.write_text("")
+    # Always append: in Game Mode, the session inside KWin writes to it at the same time.
+    with open(file, "a", buffering=1) as log:
         def tell(text):
             say(text)
             log.write(text + "\n")

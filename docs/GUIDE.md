@@ -78,6 +78,9 @@ between two presses, start the count again. So pressing Select a few times in a 
 
 ## Commands
 
+If your terminal says that it doesn't know `splitsteam`, which is normal on SteamOS, type
+`~/.local/bin/splitsteam` instead.
+
 | Command | |
 |---|---|
 | `splitsteam play` | start a session |
