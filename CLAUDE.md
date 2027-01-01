@@ -10,6 +10,7 @@ over a virtual LAN.
 - `docs/roadmap.md`: what is done and what is next. Only there, because it goes out of date
 - `docs/specs/`: how each feature should behave, built or not. Read the spec before you change a
   feature, and update it if the behaviour ends up different
+- `docs/SETTINGS.md`: every setting. A new one goes there, and with an example into `paths.SETTINGS`
 - `docs/glossary.md`: what our words mean. Use the same ones everywhere
 - `docs/TESTING.md`: results on real hardware
 

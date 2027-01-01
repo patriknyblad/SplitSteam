@@ -118,21 +118,56 @@ def folders(settings=None):
             for name in map(str.strip, chosen.split(":")) if name]
 
 
-SETTINGS = f"""# SplitSteam's settings. Remove the # in front of a line to change it.
+SETTINGS = f"""# SplitSteam's settings. You don't need any of them.
+#
+# Each line is name=value. To turn one on, remove the # in front of it. Explanations have
+# a # and a space. Changes count the next time you start SplitSteam.
+#
+# More about each one, with examples:
+# https://github.com/patriknyblad/splitsteam/blob/main/docs/SETTINGS.md
+
+
+# ---- Your games ----
 
 # The PC's folders that the players can see, with a : between them. ~ is your home folder.
-# They see them at the same place, and what they change is only for them. Steam's games
-# are found in there by themselves. What your PC doesn't have is skipped.
+# Add yours if your games are somewhere else. The players see each folder at the same place,
+# and what they change is only for them. Steam libraries are recognised. What isn't there is
+# skipped. This is what is used if you change nothing:
 #folders={FOLDERS}
+#
+# Everything in your home folder, and two more folders:
+#folders=~:/data/roms:/data/SteamLibrary
+#
+# Only some emulators, and nothing else:
+#folders=~/Emulation:~/Applications
 
-# no: the players see nothing of this PC, and download their games themselves
-#share_games=yes
+# no: the players see nothing of this PC, and download their games themselves.
+#share_games=no
 
-# What each player's games run at. Lower is faster. Without these: as large as their part
-# of the screen
-#width=1280
-#height=720
+
+# ---- Speed ----
+
+# What each player's games run at. Lower is faster, and is made larger to fill their part of
+# the screen. Without these, it's as large as that part. Use the same shape as the part has.
+#width=960
+#height=1080
+
+# The most pictures per second for each player. Without it: what your screen does.
 #refresh=60
+
+
+# ---- The screen ----
+
+# How the screen is split, until you choose something else on the join screen:
+# side-by-side, top-bottom, or columns and rows, such as 2x2.
+#layout=top-bottom
+
+
+# ---- For experts ----
+
+# More options for Gamescope, which shows each player's picture. A wrong one keeps the
+# players from starting. This one makes a smaller picture look sharper:
+#gamescope_args=-F fsr --sharpness 5
 """
 
 

@@ -191,7 +191,8 @@ class InstallerTest(unittest.TestCase):
                        {**self.env, **env})
         output, seen, waiting = "", 0, list(answers)
         # Those that a test doesn't answer get the default.
-        defaults = [text for text in ("What would you like to do?", "Which one?")
+        defaults = [text for text in ("What would you like to do?", "Which one?",
+                                     "Open the settings now?")
                     if not any(text in wanted for wanted, _ in answers)]
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -876,6 +877,17 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("Can't find the latest", self.run_script("--yes", status=1))
         self.run_terminal(answers=[("What would you like to do?", "1"), ("Type", "uninstall")])
         self.assertFalse(self.data.exists())
+
+    def test_opening_the_settings(self):
+        self.stub("xdg-open", 'echo "xdg-open $*" >> "$CALLS"')
+        output = self.run_terminal(answers=[("Install now?", "y"), ("Open the settings now?", "")])
+        self.assertIn("splitsteam settings", output)
+        self.assertNotIn("xdg-open", self.calls.read_text())
+        self.publish("0.4.0")
+        output = self.run_terminal(answers=[("Open the settings now?", "y")], DISPLAY=":1")
+        self.assertIn(f"xdg-open {self.home}/.config/splitsteam/config", self.calls.read_text())
+        self.assertIn("Done!", output)
+        self.assertNotIn("Open the settings", self.run_script("--yes"))
 
     def test_uninstall_leaves_nothing(self):
         before = sorted(self.home.rglob("*"))

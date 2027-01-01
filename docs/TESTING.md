@@ -394,7 +394,7 @@ system, with AMD graphics. Write down its name and version.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 191 | After the update, open `~/.config/splitsteam/config` | It has all settings, turned off with `#`. If you had a file already, it's unchanged | |
+| 191 | Update in a terminal, and answer `y` to "Open the settings now?" | The file opens in a text editor, and explains all settings. If you had a file already, it's unchanged | |
 | 192 | Change nothing, and start | The PC's games and emulators are there as before | |
 | 193 | Put a file in a new folder `/data/test` or `/srv/test`, set `folders=~:` and that folder, and add a non-Steam game that opens something in it | It works for the players. What they change isn't on the PC | |
 | 194 | Set `folders=~/Emulation`, or another folder in your home, and start | Only that is visible. Your Steam games are still there | |

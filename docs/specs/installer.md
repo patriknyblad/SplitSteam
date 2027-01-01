@@ -26,7 +26,8 @@ Then, in this order:
 6. **Install the broker,** only if it changed. Most updates don't ask for a password.
 7. **Switch** to the new version, in one step.
 8. **Add it to the PC's menu, and offer to add it to Steam.** See [steam-library.md](steam-library.md).
-9. **Say what to do next,** in a few lines.
+9. **Offer to open the settings.** The answer is No unless somebody types yes. With `--yes`, it doesn't ask.
+10. **Say what to do next,** in a few lines.
 
 ### Flags
 
@@ -86,7 +87,7 @@ you have to type "uninstall". The PC's own Steam, games and files stay.
       current, previous        links to releases
       players/                 logins, saves and games
       storage                  a link, if the big files are on another drive
-    ~/.config/splitsteam/      settings. The file comes with all of them, and is never overwritten
+    ~/.config/splitsteam/      settings. The file explains all of them, and is never overwritten
     ~/.local/state/splitsteam/ logs, and what was chosen last
     ~/.local/bin/splitsteam    the command
     ~/.local/share/applications/splitsteam.desktop

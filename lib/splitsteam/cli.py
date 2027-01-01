@@ -1,5 +1,6 @@
 """The SplitSteam command."""
 import argparse
+import contextlib
 import os
 import shlex
 import shutil
@@ -147,6 +148,30 @@ def cmd_add_to_menu(_args):
     """For the installer. Also the settings, for whoever wants to look."""
     library.add_to_menu()
     paths.write_settings()
+    return 0
+
+
+def cmd_settings(_args):
+    """Open the settings in the desktop's editor, or else in the terminal's."""
+    paths.write_settings()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
+        try:
+            opener = subprocess.Popen(
+                ["xdg-open", paths.CONFIG], start_new_session=True, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if opener.wait(timeout=5) == 0:
+                say(f"Opened {paths.CONFIG}")
+                return 0
+        except subprocess.TimeoutExpired:  # some wait until the editor is closed
+            return 0
+        except OSError:
+            pass
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR") or "nano"
+    if sys.stdin.isatty():
+        with contextlib.suppress(OSError, ValueError):
+            if subprocess.run([*shlex.split(editor), paths.CONFIG], check=False).returncode == 0:
+                return 0
+    say(f"Open this file in a text editor: {paths.CONFIG}")
     return 0
 
 
@@ -316,6 +341,8 @@ def parser():
     add.set_defaults(run=cmd_add_to_steam)
     commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu, and its settings file"
                         ).set_defaults(run=cmd_add_to_menu)
+    commands.add_parser("settings", help="open the settings in an editor"
+                        ).set_defaults(run=cmd_settings)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)
     updating = commands.add_parser("update", help="install the newest version")

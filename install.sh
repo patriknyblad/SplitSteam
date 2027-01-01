@@ -1049,6 +1049,7 @@ install_or_update() {
     "$COMMAND" add-to-menu >> "$LOG" 2>&1 9>&- || warn "SplitSteam couldn't be added to your menu."
     remove_old_releases
     (( ! STEAM )) || offer_steam
+    offer_settings
 
     title ✅ "Done!"
     note "1. Connect the controllers."
@@ -1096,6 +1097,19 @@ offer_steam() {
     fi
     "$COMMAND" add-to-steam 9>&- 2>&1 | sed 's/^/   /' | tee -a "$LOG" ||
         warn "SplitSteam isn't in your Steam library yet."
+}
+
+# Not with --yes, which the join screen uses too: nobody asked for a window.
+offer_settings() {
+    (( TTY && ! YES )) || return 0
+    title 🔧 "Your settings"
+    note "You don't need any. They are for games in other folders, or to make games faster."
+    note "$DIM$CONFIG_DIR/config$RESET"
+    if ask "Open the settings now?" N; then
+        "$COMMAND" settings <&3 9>&- 2>> "$LOG" | sed 's/^/   /' || :
+    else
+        note "To do it later, run: ${BOLD}splitsteam settings$RESET"
+    fi
 }
 
 rollback() {
