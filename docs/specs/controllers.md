@@ -10,7 +10,7 @@ This is what SplitSteam depends on most.
 - A controller reaches only its player's container. Other players and the PC's own Steam don't see it.
 - The same goes for the virtual pads that Steam Input makes for a player.
 - A controller that reconnects goes back to the same player, also if it's plugged in elsewhere.
-- Controllers can change player in the [menu](menu.md). A game that still has the old one open
+- Controllers can change player in the [menu](join-screen.md#during-a-session-the-menu). A game that still has the old one open
   loses it.
 - After the session, the PC's Steam gets all controllers back within a few seconds.
 - `splitsteam doctor --input` shows live which player gets each press.

@@ -1,6 +1,9 @@
 # Join screen
 
-**Goal:** everybody is on the right screen within a minute, without an explanation.
+**Goal:** everybody is on the right screen within a minute, without an explanation, and can change
+that later without ending anybody's game.
+
+It's there before a session starts. During a session, the same screen is the menu.
 
 ## Behaviour
 
@@ -23,6 +26,21 @@
 - "Cancel" comes first and is already chosen. The other button says what it does, such as "Remove".
 - "Back" is only for going up a page.
 
+### During a session: the menu
+
+A [button combination](button-combinations.md) opens it over the games. It works as before the start,
+with these differences:
+
+- Nothing happens to the players before **Resume**, which is there instead of Start. One line says what
+  will happen then.
+- Those who stay continue where they were. New ones start.
+- If a player has no screen any more, their Steam closes. We ask first, because what isn't saved is
+  lost.
+- **End for everyone** ends the session, after a question.
+- While it's open, the games don't get what anybody presses. They do keep running.
+- B takes only your controller away. Your game goes on, and any button brings the controller back.
+- Picture, Storage and updates can only be changed before the start.
+
 ## When something is special
 
 - **Nobody has joined:** it says to press any button.
@@ -36,9 +54,11 @@
 
 - Names or pictures for controllers
 - Different settings for each player's picture
+- Pausing games while the menu is open. We can't do that for all of them
 
 ## Decisions
 
+- **One screen for both,** so there is nothing new to learn while you play.
 - **Colours are only for controllers.** The screens in the preview are neutral, so that a colour
   always means a person.
 - **P1 is a controller, and a player has a name.** "New player 3" isn't "P3".

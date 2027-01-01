@@ -68,11 +68,11 @@ somebody who can test it.
 
 **Playing**
 
-- [Join screen](specs/join-screen.md): who plays where
+- [Join screen](specs/join-screen.md): who plays where, before the start and as the menu while you play
 - [Screens](specs/screens.md): layouts and the shape of the picture
 - [Controllers](specs/controllers.md): each one reaches only its own player
 - [Players](specs/players.md): a Steam of their own, and a virtual LAN
-- [Menu](specs/menu.md): change something while you play, and get out if it's stuck
+- [Button combinations](specs/button-combinations.md): open the menu while you play, or close everything
 
 **Games and files**
 

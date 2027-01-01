@@ -43,7 +43,8 @@ be used at once. If not, we stop here and write down why.
 ### 3. Keyboards and mice
 
 **Done when** one player with a keyboard and mouse and another with a controller play at the same
-time, and neither the PC nor the other player reacts to the wrong one.
+time, and neither the PC nor the other player reacts to the wrong one. The
+[button combinations](specs/button-combinations.md) work on the keyboard.
 
 ## Before version 1.0
 
@@ -60,6 +61,8 @@ time, and neither the PC nor the other player reacts to the wrong one.
 - **Remember controllers.** The player on each screen is remembered, but not who holds which
   controller. Joining takes one press, so this only helps if people always use the same one.
 - **Turn off Steam Input by ourselves** for the entry in the PC's Steam. Now the user has to.
+- **Button combinations for controllers without a Guide button.** There is a
+  [proposal](specs/button-combinations.md). It needs such a controller to try.
 - **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
 - **The Steam Deck's own controls** as one of the controllers.
 

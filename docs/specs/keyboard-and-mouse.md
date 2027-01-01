@@ -13,12 +13,13 @@ and mouse of their own.
 - The same for a mouse, also in games that turn the view with it.
 - Key layouts are the same as on the PC.
 - After the session, or if SplitSteam crashes, the PC has them back at once.
-- There is a key combination for the [menu](menu.md), and one that ends everything, as with Guide.
+- The [button combinations](button-combinations.md) for the menu and for closing everything work on a
+  keyboard too.
 
 ## When something is special
 
 - **It disconnects:** it goes back to the same player when it returns.
-- **The only keyboard of the PC joins:** allowed. The combination above is the way out.
+- **The only keyboard of the PC joins:** allowed. The button combinations are the way out.
 - **One receiver for a keyboard and a mouse:** they count as two, and can go to different players.
 - **Keyboards that are also a mouse, and mice with keys:** they stay together as one.
 
@@ -44,6 +45,4 @@ and mouse of their own.
 
 - Is aiming as direct as without SplitSteam, and does each Gamescope show a pointer without the
   window having the focus?
-- Which combinations open the menu and end everything? They must not be used by games, Steam or
-  emulators.
 - How do you use the join screen with a keyboard, as now, without joining as a player?

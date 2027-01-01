@@ -18,6 +18,7 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
 - **Join screen**: where controllers join, and everyone chooses who plays where.
 - **Menu**: the same screen, opened over the games during a session. Steam has menus of its own, so
   call those "Steam's menu".
+- **Button combination**: presses that we react to during a session, whatever the game does.
 - **Backdrop**: the join screen behind the players. It says what is going on when Steam shows nothing.
 - **Layout**: how the screens are arranged, such as side by side.
 - **Picture**: the shape of what games draw, such as 16:9. It can be smaller than the tile.
