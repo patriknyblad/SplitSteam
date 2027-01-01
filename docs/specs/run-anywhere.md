@@ -47,7 +47,8 @@ Other systems may not, so the installer takes care of it:
 - **User IDs for containers:** nearly every system gives them to a new user. If not, the installer shows the command.
 - **Sandboxes in containers:** Steam needs them for each game, and systems such as Ubuntu limit them. The
   installer tries it, and warns.
-- **Steam's folder** is different with Debian's package, Flatpak and Snap. We look in all of these.
+- **Where games are:** Steam's folder is different with Debian's package, Flatpak and Snap, and drives are in other
+  places. We look in all of these. For anything else there is the setting [`folders`](pc-games.md#which-folders).
 
 ## A KWin of our own
 
@@ -104,8 +105,8 @@ user can write to all our images. A broker in a container would need an image th
 | | Why |
 |---|---|
 | **Bazzite and SteamOS** | Work now. All steps are tried here first |
-| **Fedora, Arch and CachyOS** | Close to Bazzite. Nobody has tried them yet |
-| **Any of them with GNOME** | Shows if we really need nothing of KDE. The installer allows it, and says that it's untested |
+| **Fedora, Arch and CachyOS** | Close to Bazzite |
+| **Any of them with GNOME** | Shows if we really need nothing of KDE. |
 | **Ubuntu or Mint** | Other packages, and stricter rules about containers |
 | **Batocera** | No desktop, no Podman, and as far as we know no systemd, with everything run as root. If it works there, it works anywhere |
 | **[ARM](arm.md)** | The same again with another player image |
@@ -123,7 +124,7 @@ Each one is useful by itself, also on Bazzite.
 
 1. **A KWin of our own,** in the image, in Game Mode and on the desktop. Built, and works.
 2. **No Steam needed:** the installer, and an entry in the menu of programs. Built.
-3. **Check for abilities, not names.** Built. Systems that nobody has tried are allowed after a clear warning.
+3. **Check for abilities, not names.** Built.
 4. **The bare screen,** and a broker without systemd.
 5. **Podman brought along,** and Batocera.
 
@@ -141,7 +142,8 @@ Each one is useful by itself, also on Bazzite.
   get through one more level, for nothing that we need now.
 - **KWin, and not a smaller window manager.** We know it, it works, and our script for it is tested.
 - **The PC's Steam is an extra.** Nothing may depend on it.
-- **Supported means tried.** It may run anywhere, but we only promise what somebody has tested.
+- **Built for Bazzite and SteamOS, and should run on others.** We say that once, and the installer doesn't keep
+  track of who has tested what.
 
 ## Open questions
 

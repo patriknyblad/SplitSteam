@@ -384,8 +384,17 @@ system, with AMD graphics. Write down its name and version.
 |---|---|---|---|
 | 184 | On Bazzite: update, and look at the installer's output | No new question, and no new rule for `/dev/uinput` | |
 | 185 | On Bazzite: start SplitSteam from the PC's menu, with Steam closed | It works as from Steam | |
-| 186 | On Fedora, Arch or Ubuntu 24.04 or newer: run the installer | It says that nobody has tried this system. If something is missing, it shows the command and asks. It ends with "Done!" | |
+| 186 | On Fedora, Arch or Ubuntu 24.04 or newer: run the installer | If something is missing, it shows the command and asks. It ends with "Done!" | |
 | 187 | There: `splitsteam doctor` | Only check marks | |
 | 188 | There: start from the menu, and play with two controllers | Both have their own Steam. Controllers only work on their own screen | |
 | 189 | There: start a Windows game on both screens | It starts. If not, send `splitsteam logs p1` | |
 | 190 | There: uninstall | `/etc/udev/rules.d/70-splitsteam.rules` and the entry in the menu are gone | |
+
+## Your own folders
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 191 | After the update, open `~/.config/splitsteam/config` | It has all settings, turned off with `#`. If you had a file already, it's unchanged | |
+| 192 | Change nothing, and start | The PC's games and emulators are there as before | |
+| 193 | Put a file in a new folder `/data/test` or `/srv/test`, set `folders=~:` and that folder, and add a non-Steam game that opens something in it | It works for the players. What they change isn't on the PC | |
+| 194 | Set `folders=~/Emulation`, or another folder in your home, and start | Only that is visible. Your Steam games are still there | |

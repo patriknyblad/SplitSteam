@@ -65,7 +65,6 @@ esac''',
     "passwd": 'echo "deck ${PASSWORD:-P} 2026-01-01"',
     "lspci": 'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, '
              'Inc. [AMD/ATI] Navi 32 [Radeon RX 7800 XT] (rev c8)"',
-    "kwin_wayland": "",
     "newuidmap": "",
     "modprobe": 'echo "modprobe $*" >> "$CALLS"',
     "udevadm": '''
@@ -259,7 +258,6 @@ class InstallerTest(unittest.TestCase):
         output = self.run_script("--yes")
         self.assertIn("AMD Radeon RX 7800 XT", output)
         self.assertIn("Bazzite 43", output)
-        self.assertNotIn("without KDE", output)
         self.assertIn("Done!", output)
         self.assertNotIn("\x1b", output)
         self.assertEqual(self.installed(), "0.3.0")
@@ -479,15 +477,10 @@ class InstallerTest(unittest.TestCase):
         self.gpu("0x1002")
         self.assertIn("HOME", self.run_script("--yes", status=1, HOME="/"))
 
-    def test_without_kde(self):
-        (self.stubs / "kwin_wayland").unlink()
-        self.assertIn("without KDE", self.run_script("--yes"))
-
-    def test_a_system_that_nobody_has_tried(self):
+    def test_another_system_without_kde(self):
         self.os_release("fedora")
         output = self.run_script("--yes")
         self.assertIn("✓ Fedora 43", output)
-        self.assertIn("Nobody has tried SplitSteam on Fedora yet", output)
         self.assertEqual(self.installed(), "0.3.0")
 
     def test_other_package_managers(self):
@@ -505,11 +498,15 @@ class InstallerTest(unittest.TestCase):
                 output = self.run_terminal(answers=[("Install it now?", "y"),
                                                     ("Install now?", "n")])
                 self.assertIn(f"sudo {command}", output)
+                self.assertIn(f"Found     {manager}", output)
                 self.assertRegex(re.sub("\x1b\\[\\d+m", "", output), "Reboot +No")
                 self.assertIn(command, self.calls.read_text())
             (self.stubs / manager).unlink()
             (self.stubs / "newuidmap").unlink()
-        self.assertIn("don't know how to add packages", self.run_script("--yes", status=1))
+        output = self.run_script("--yes", status=1)
+        self.assertIn("Package   newuidmap", output)
+        self.assertIn("In your system's own way", output)
+        self.assertIn("run this installer again", output)
 
     def test_without_systemd(self):
         (self.stubs / "systemctl").unlink()
@@ -726,7 +723,7 @@ class InstallerTest(unittest.TestCase):
     def test_missing_dependency(self):
         (self.stubs / "podman").unlink()
         output = self.run_terminal("--yes", answers=[("Install it now?", "")])
-        self.assertIn("NEEDS TO INSTALL SOMETHING", output)
+        self.assertIn("NEEDS SOMETHING THAT YOUR SYSTEM DOESN'T HAVE", output)
         self.assertIn("sudo rpm-ostree install podman", output)
         self.assertNotIn("rpm-ostree", self.calls.read_text())
         # No terminal means no.
@@ -887,8 +884,10 @@ class InstallerTest(unittest.TestCase):
         self.run_script("--yes")
         self.save()
         config = self.home / ".config/splitsteam/config"
-        config.parent.mkdir(parents=True)
+        self.assertIn("#folders=~:/run/media", config.read_text())
         config.write_text("share_games=no\n")
+        self.run_script("--yes")
+        self.assertEqual(config.read_text(), "share_games=no\n")
         runtime = self.top / "runtime"
         (runtime / "splitsteam-containers/x").mkdir(parents=True)
         output = self.run_terminal("--uninstall", answers=[("Type", "uninstall")],

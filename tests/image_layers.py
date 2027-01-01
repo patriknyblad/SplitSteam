@@ -150,7 +150,7 @@ def main():
     if "--sudo" in sys.argv:
         try_private_drive(image, drives)
     store = paths.PLAYER_DATA / "layers"
-    plan = layers.make_plan(HOME, store, "", drives=())
+    plan = layers.make_plan(HOME, store, "", [HOME])
     found = layers.usable([*plan.layers, Path("/proc")], store)
     print("layers:", *(folder.relative_to(HOME) for folder in found))
     assert found == plan.layers, "some layers don't work here"

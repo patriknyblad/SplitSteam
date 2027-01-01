@@ -31,12 +31,21 @@ comes first. The graphics card does that for more people than their Linux.
 ### 1. Any Linux PC
 
 Steps 1 to 3 of [run anywhere](specs/run-anywhere.md): a KWin of our own, no Steam needed on the PC, and an
-installer that checks what a PC can do instead of its name. All of that is built. It works on Bazzite and on a
-Steam Deck. What is left is trying it on others.
+installer that checks what a PC can do instead of its name. All of that is built. What is left is trying it on
+other systems, which the portable drive makes easy.
 
 **Done when** two screens run on a PC with GNOME, without Steam and without KDE, and on Ubuntu, Fedora and Arch.
 
-### 2. Nvidia graphics
+### 2. A portable drive, by hand
+
+Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
+a shared home folder. It starts with only the AMD version. Then we can also test
+other PCs and graphics cards without touching what is on them.
+
+**Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
+PCs started as before afterwards.
+
+### 3. Nvidia graphics
 
 The driver comes from the PC, and not from the player image. See
 [graphics cards](specs/graphics-cards.md). First on our RTX 3080, and then on a GTX 1080 or 1080 Ti.
@@ -44,21 +53,12 @@ The driver comes from the PC, and not from the player image. See
 **Done when** two screens run on the RTX 3080, in Desktop Mode, and still do after an update of Bazzite, and
 we know whether the older cards work too.
 
-### 3. Intel graphics
+### 4. Intel graphics
 
 Two packages in the player image, and a check in the installer. See
 [graphics cards](specs/graphics-cards.md).
 
 **Done when** somebody with an Intel Arc card has played with two screens.
-
-### 4. A portable drive, by hand
-
-Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
-a shared home folder. It can start at any time with only the AMD version, because it needs nothing of the
-above.
-
-**Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
-PCs started as before afterwards.
 
 ### 5. The image for a portable drive
 

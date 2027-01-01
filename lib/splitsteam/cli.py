@@ -144,8 +144,9 @@ def cmd_add_to_steam(args):
 
 
 def cmd_add_to_menu(_args):
-    """For the installer."""
+    """For the installer. Also the settings, for whoever wants to look."""
     library.add_to_menu()
+    paths.write_settings()
     return 0
 
 
@@ -313,7 +314,7 @@ def parser():
     add.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     add.add_argument("--pictures", action="store_true", help="only add the pictures")
     add.set_defaults(run=cmd_add_to_steam)
-    commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu"
+    commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu, and its settings file"
                         ).set_defaults(run=cmd_add_to_menu)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)

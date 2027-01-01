@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -38,8 +39,25 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(settings["height"], "")
         self.assertEqual(settings["gamescope_args"], "-F fsr")
 
+    def test_folders(self):
+        self.assertEqual(paths.folders(paths.DEFAULTS)[:2], [paths.HOME, Path("/run/media")])
+        settings = self.config("folders=~/Games : /data/my roms:\n")
+        self.assertEqual(paths.folders(settings), [paths.HOME / "Games", Path("/data/my roms")])
+
+    def test_the_settings_file_to_begin_with(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(paths, "CONFIG", Path(folder, "new/config")):
+            paths.write_settings()
+            self.assertEqual(paths.config(paths.CONFIG), paths.DEFAULTS)
+            text = re.sub("(?m)^#(?=[a-z_]+=)", "", paths.CONFIG.read_text())
+            paths.CONFIG.write_text(text)  # all of it is right, also when it's used
+            self.assertEqual(paths.config(paths.CONFIG)["folders"], paths.FOLDERS)
+            paths.write_settings()
+            self.assertEqual(paths.CONFIG.read_text(), text)
+
     def test_mistakes(self):
-        for text in ("width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
+        for text in ("folders=/", "folders=~:/home", "folders=Games", "folders=/usr/share",
+                     "folders=/data/../etc", "width=wide", "refresh=0", "colour=red", "width=-1", "width=²", "share_games=maybe"):
             with self.subTest(text), self.assertRaises(paths.Problem):
                 self.config(text)
 
@@ -203,7 +221,7 @@ exit 3
                                      podman_command=lambda: [str(podman)]), \
                     mock.patch.object(session.layers, "usable", lambda folders, store: folders), \
                     mock.patch.object(session, "share_pc_programs",
-                                      lambda players, say: {each: [] for each in players}), \
+                                      lambda settings, players, say: {each: [] for each in players}), \
                     mock.patch.object(session.force_quit, "watch"), \
                     mock.patch.object(tiling, "Tiler", return_value=tiler), \
                     mock.patch.dict(os.environ, XDG_RUNTIME_DIR=folder, WAYLAND_DISPLAY="w"):

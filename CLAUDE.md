@@ -24,8 +24,8 @@ over a virtual LAN.
 
 ## Rules
 
-- Target: any Linux PC with systemd, Podman 4.3, Wayland, x86_64 and an AMD GPU. Only Bazzite KDE and a Steam
-  Deck have been tried. Check what a PC can do, and not what it's called.
+- Target: any Linux PC with systemd, Podman 4.3, Wayland, x86_64 and an AMD GPU. It's built for Bazzite
+  and SteamOS. Check what a PC can do, and not what it's called.
 - On SteamOS, `/usr` is read-only and is never unlocked. The broker is in
   `/etc/splitsteam`, and `/etc/atomic-update.conf.d` makes system updates keep it.
 - The players' Steam needs to write to `/dev/uinput`. Steam's package allows that, and where it's missing, the
@@ -51,6 +51,8 @@ over a virtual LAN.
 - `/run/media/USER` is private to the user, which keeps our containers out of drives there.
   `drives.py` opens it in Podman's mount namespace only, while we hold the lock. The
   installer runs that file alone, so it must not import anything of ours.
+- Which folders, is up to the setting `folders`. Its default has the usual places of all systems, and what isn't
+  there is skipped.
 - `shortcuts.py` changes a player's list of non-Steam games, but only our own entries.
 - Never edit Steam's files while Steam is running, and back them up first.
 - The installer must be safe to run any number of times.

@@ -90,18 +90,19 @@ class DriveTests(unittest.TestCase):
         self.run_nothing()
         self.patch(paths, "PLAYER_DATA", storage / "players")
         self.patch(paths, "podman_command", lambda: ("podman",))
-        self.patch(layers, "DRIVES", (str(self.media),))
         self.patch(layers, "mount_points", lambda: {game_drive, Path("/")})
         self.patch(paths, "HOME", self.media.parent)
         said = []
-        with session.open_drives({"share_games": share}, said.append) as settings:
+        with session.open_drives({"share_games": share,
+                                  "folders": str(self.media)}, said.append) as settings:
             return settings["share_games"], said
 
     def test_session(self):
         self.private()
         answer = self.open_session(self.card, self.card.parent)
         self.assertEqual(answer, ("yes", []))
-        self.assertEqual(self.commands[0][-2:], [str(self.card), str(self.card.parent)])
+        self.assertEqual(self.commands[0][-3:],
+                         [str(self.card), str(self.media), str(self.card.parent)])
 
     def test_games_on_a_drive_that_cannot_be_opened(self):
         self.private()

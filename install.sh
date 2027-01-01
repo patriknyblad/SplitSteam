@@ -189,13 +189,6 @@ check_system() {
     name=$(os_field NAME)
     [[ $(uname -m) == x86_64 ]] || die "This isn't an x86_64 PC." "Steam needs one."
     ok "${name:-Linux} $(os_field VERSION_ID)"
-    # What a PC can do counts, and not what it's called. But say what nobody has tried.
-    if [[ $OS != bazzite && $OS != steamos ]]; then
-        warn "Nobody has tried SplitSteam on ${name:-this system} yet. It may not work."
-        note "Tell us how it went: $REPO_URL/issues"
-    elif ! command -v kwin_wayland >/dev/null; then
-        warn "Nobody has tried SplitSteam without KDE yet. It may not work."
-    fi
     gpu=$(gpu_name) || die "No AMD graphics card found." \
         "SplitSteam only supports AMD graphics so far."
     ok "$gpu"
@@ -227,7 +220,7 @@ package_name() {
         pacman:python3) echo python ;;
         apt-get:newuidmap) echo uidmap ;;
         pacman:newuidmap | zypper:newuidmap) echo shadow ;;
-        *:newuidmap) echo shadow-utils ;;
+        ?*:newuidmap) echo shadow-utils ;;
         *) echo "$1" ;;
     esac
 }
@@ -273,10 +266,6 @@ check_dependencies() {
     [[ $OS != steamos ]] || die "SteamOS is missing ${packages[*]}." \
         "Nothing was changed." "update SteamOS in Steam's settings, then run this again"
 
-    (( ${#PACKAGES_ADD[@]} )) || die "This system is missing ${packages[*]}." \
-        "I don't know how to add packages here. Nothing was changed." \
-        "add them yourself, then run this again"
-
     local install=(sudo "${PACKAGES_ADD[@]}" "${packages[@]}") reboot="No"
     (( ! PACKAGES_LATER )) || reboot="Yes, before SplitSteam will work"
     log "missing: ${packages[*]}"
@@ -284,7 +273,7 @@ check_dependencies() {
     line=${line// /━}
     say
     say "   $BOLD$YELLOW$line$RESET"
-    say "   $BOLD$YELLOW⚠️  SPLITSTEAM NEEDS TO INSTALL SOMETHING ON YOUR SYSTEM$RESET"
+    say "   $BOLD$YELLOW⚠️  SPLITSTEAM NEEDS SOMETHING THAT YOUR SYSTEM DOESN'T HAVE$RESET"
     for entry in "${missing[@]}"; do
         IFS='|' read -r command package why <<< "$entry"
         say
@@ -292,9 +281,17 @@ check_dependencies() {
         say "       Why       $why"
     done
     say
-    say "       How       $BOLD${install[*]}$RESET"
-    say "       Reboot    $BOLD$reboot$RESET"
+    if (( ${#PACKAGES_ADD[@]} )); then
+        say "       Found     ${PACKAGES_ADD[0]}, which adds packages here"
+        say "       How       $BOLD${install[*]}$RESET"
+        say "       Reboot    $BOLD$reboot$RESET"
+    else
+        say "       How       In your system's own way. I don't know how it adds packages,"
+        say "                 and there the names can be different."
+    fi
     say "   $BOLD$YELLOW$line$RESET"
+    (( ${#PACKAGES_ADD[@]} )) || die "I can't install this for you." "Nothing was changed." \
+        "installing it yourself, then run this installer again"
 
     # Never covered by --yes.
     (( TTY )) || die "Something is missing, and there is no terminal to ask you in." \

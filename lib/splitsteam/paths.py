@@ -1,4 +1,5 @@
 """Where everything lives, and the small files we read."""
+import contextlib
 import functools
 import os
 import subprocess
@@ -20,7 +21,12 @@ PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": "", "share_games": "yes"}
+            "gamescope_args": "", "share_games": "yes", "folders": ""}
+# Where the PC's games and their files usually are. What a PC doesn't have is skipped.
+FOLDERS = "~:/run/media:/media:/var/mnt:/mnt:/var/lib/flatpak"
+# The player image has its own of these. The second ones also with everything in them.
+NEVER_SHARED = ("/", "/home", "/var/home", "/var", "/run", "/tmp")
+NEVER_INSIDE = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/sbin", "/sys", "/usr")
 
 
 class Problem(Exception):
@@ -81,7 +87,44 @@ def config(path=CONFIG):
             raise Problem(f"{key} in {path} must be a whole number")
     if settings["share_games"] not in ("yes", "no"):
         raise Problem(f"share_games in {path} must be yes or no")
+    for folder in folders(settings):
+        text = str(folder)
+        if (not folder.is_absolute() or ".." in folder.parts or text in NEVER_SHARED
+                or any(text == other or text.startswith(other + "/") for other in NEVER_INSIDE)):
+            raise Problem(f"folders in {path} has one that can't be shared: {folder}")
     return settings
+
+
+def folders(settings=None):
+    """The PC's folders that the players may see."""
+    chosen = (settings or config())["folders"] or FOLDERS
+    return [HOME / name[2:] if name == "~" or name.startswith("~/") else Path(name)
+            for name in map(str.strip, chosen.split(":")) if name]
+
+
+SETTINGS = f"""# SplitSteam's settings. Remove the # in front of a line to change it.
+
+# The PC's folders that the players can see, with a : between them. ~ is your home folder.
+# They see them at the same place, and what they change is only for them. Steam's games
+# are found in there by themselves. What your PC doesn't have is skipped.
+#folders={FOLDERS}
+
+# no: the players see nothing of this PC, and download their games themselves
+#share_games=yes
+
+# What each player's games run at. Lower is faster. Without these: as large as their part
+# of the screen
+#width=1280
+#height=720
+#refresh=60
+"""
+
+
+def write_settings():
+    """So that people can see what there is to change. Never touches a file that is there."""
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(FileExistsError), open(CONFIG, "x") as file:
+        file.write(SETTINGS)
 
 
 def version():

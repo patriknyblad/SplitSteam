@@ -220,7 +220,7 @@ the join screen. Games then see a normal screen of that shape.
 
 ## Settings
 
-Settings go in `~/.config/splitsteam/config`. All are optional:
+They are in `~/.config/splitsteam/config`. All are optional. A `#` in front of a line turns it off:
 
     # Or top-bottom, or columns and rows such as 2x2. Only used until you choose one
     layout=side-by-side
@@ -232,3 +232,19 @@ Settings go in `~/.config/splitsteam/config`. All are optional:
     refresh=60
     # Give the players the games installed on this PC
     share_games=yes
+    # Which of the PC's folders they can see, with a : between them
+    folders=~:/run/media:/media:/var/mnt:/mnt:/var/lib/flatpak
+
+### Your games are somewhere else?
+
+Add that folder to `folders`, and start SplitSteam again:
+
+    folders=~:/data/roms:/data/SteamLibrary
+
+- The players see each folder at the same place. What they change is only for them.
+- If it's a Steam library, its games are in everyone's Steam.
+- To show less, only name what they need, such as `folders=~/Emulation`.
+- Documents, pictures and downloads are hidden unless you name them, such as `~/Documents/ROMs`.
+- If a folder can't be shown, `splitsteam logs play` says why.
+
+Without any of this, SplitSteam works too. The players then download their games themselves.

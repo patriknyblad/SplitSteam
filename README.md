@@ -4,7 +4,7 @@
 <a href="https://github.com/patriknyblad/splitsteam/releases/latest"><img src="https://img.shields.io/github/v/release/patriknyblad/splitsteam?label=release&color=4db5ff" alt="Latest release"></a>
 <a href="https://github.com/patriknyblad/splitsteam/actions/workflows/check.yml"><img src="https://github.com/patriknyblad/splitsteam/actions/workflows/check.yml/badge.svg?event=pull_request" alt="Checks"></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/patriknyblad/splitsteam?color=5fd68a" alt="License"></a>
-<img src="https://img.shields.io/badge/made_for-Bazzite_KDE-e47bff" alt="Made for Bazzite KDE">
+<img src="https://img.shields.io/badge/built_for-Bazzite_and_SteamOS-e47bff" alt="Built for Bazzite and SteamOS">
 <img src="https://img.shields.io/badge/status-early_days-ff9a52" alt="Status: early days">
 </p>
 
@@ -43,9 +43,8 @@ anti-cheat may refuse to run like this.
 
 You need:
 
-- An x86_64 PC with AMD graphics and Linux. Bazzite with KDE is what we test on. SteamOS on a
-  Steam Deck is experimental. Others such as Fedora, Arch or Ubuntu (24.04 or newer) are
-  allowed, but nobody has tried them yet. Be the first
+- An x86_64 PC with AMD graphics. SplitSteam is built for Bazzite and SteamOS, but should run on
+  other Linux systems too, such as Fedora, Arch and Ubuntu 24.04
 - One to sixteen controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
   don't work yet
 - Normally a Steam account for each screen. The same account can be on several, but Steam
