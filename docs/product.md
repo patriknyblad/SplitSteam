@@ -43,7 +43,8 @@ When two goals conflict, these decide:
 - Experimental: SteamOS on a Steam Deck, with external controllers.
 - Wanted: [Nvidia and Intel graphics](specs/graphics-cards.md), an
   [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
-  [Macs](specs/apple-silicon.md).
+  [Macs](specs/apple-silicon.md) and [other ARM computers](specs/arm.md).
+- To explore: [other systems](specs/other-systems.md), with Batocera first.
 
 ## What it won't do
 
@@ -59,8 +60,7 @@ When two goals conflict, these decide:
 - Change games, or add split screen to them.
 - Stream to other devices. Others do that well.
 
-Other desktops and Linux systems aren't ruled out, but not planned. Each needs somebody who can
-test it.
+Each system and each kind of hardware needs somebody who can test it.
 
 ## Features
 
@@ -91,7 +91,9 @@ test it.
 
 - [Graphics cards](specs/graphics-cards.md): AMD, Intel and Nvidia
 - [Portable drive](specs/portable-drive.md): an image that starts on a friend's PC, with SplitSteam in it
+- [ARM](specs/arm.md): one installer for both kinds of processors
 - [Macs with Apple Silicon](specs/apple-silicon.md): in Valve's SteamOS for ARM
+- [Other systems](specs/other-systems.md): need less from the system, and try Batocera
 
 **More devices**
 

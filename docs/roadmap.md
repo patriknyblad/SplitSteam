@@ -83,6 +83,11 @@ Nvidia graphics.
 The first two steps in [Macs with Apple Silicon](specs/apple-silicon.md). We have a Mac to try it on.
 They tell if it's worth building. Nothing else waits for it.
 
+### To explore: other systems
+
+The first two steps in [other systems](specs/other-systems.md): an emulator menu for every player on Bazzite,
+and a KWin from the player image. Both are useful on Bazzite too. After that we know if Batocera makes sense.
+
 ## Before version 1.0
 
 - No open tests in [TESTING.md](TESTING.md) for deleting, uninstalling and emulator saves, because

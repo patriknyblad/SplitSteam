@@ -31,11 +31,8 @@ It's the same SplitSteam, inside SteamOS for ARM.
 
 ## What has to change
 
-- **A player image for ARM.** Ours is based on Arch Linux, which has no official version for ARM, and has
-  the x86 Steam. We need another base, Valve's ARM Steam, and FEX.
-- **The installer and releases** accept ARM, and have two images. A build must not take twice as long
-  for everybody.
-- **The broker** uses nothing special to x86. But it tells real controllers from Steam's virtual ones by
+- **Everything in [ARM](arm.md):** a player image and an installer for that processor.
+- **The broker** tells real controllers from Steam's virtual ones by
   where Linux shows them. If Steamac makes its controllers in the same way as Steam does, the broker
   ignores them, and needs another way to tell.
 
@@ -54,20 +51,16 @@ in an image.
 
 - The Steam Frame itself. Only the person who wears it sees the picture. Its SteamOS matters to us, because
   that's what runs on the Mac
-- Other ARM computers, until Valve has a SteamOS for them
+- Other ARM computers. They are in [ARM](arm.md)
 - Making our own virtual machine for macOS
-- ARM handhelds and Android
 
 ## Decisions
 
-- **Steam for ARM, with FEX only for the games.** Running all of the x86 Steam in FEX would cost more
-  speed, once for each player.
-- **The Mac first, and not Asahi.** In Steamac, the whole system already has the memory blocks that Steam
+- **Steamac, and not Asahi.** In Steamac, the whole system already has the memory blocks that Steam
   expects. In Asahi, all players would have to be in a virtual machine too, and we'd have to make that.
 
 ## Open questions
 
-- May we put Valve's ARM Steam in an image, or must each player download it at the first start?
 - How fast is it? Each game is translated twice, for the processor and for Apple's graphics, and the
   players share one Mac.
 - How much memory does each player need? The Mac itself needs some too.

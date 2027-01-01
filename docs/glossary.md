@@ -44,6 +44,7 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
   Steam also calls it a shortcut.
 - **Proton**: what Steam uses to run Windows games on Linux. It keeps a Windows folder for each game.
 - **Steamac**: a program by others that runs SteamOS in a virtual machine on a Mac.
+- **Batocera**: a system that turns a PC into a console for emulators.
 - **FEX**: what Valve uses to run x86 programs on ARM processors.
 - **Mesa**: the free graphics drivers for AMD and Intel. They are in the player image.
 - **Portable drive**: an external drive with our image: Bazzite for AMD and Intel, Bazzite for Nvidia, and a
