@@ -18,7 +18,7 @@ Games for PCs are made for x86. On ARM, Valve's Steam uses FEX to run them, and 
 | **Macs** | SteamOS in a virtual machine | Has its own spec: [Macs with Apple Silicon](apple-silicon.md) |
 | **[Armada](https://armadaos.dev/)** | Fedora with KDE, Steam for ARM, FEX and Proton | The closest to Bazzite, so probably the least work. Calls itself a prototype, and is for handhelds |
 | **SteamOS for ARM** | By Valve, for now only on the Steam Frame | When Valve has it for other computers |
-| **Batocera and ROCKNIX** | Small systems for handhelds | Only after [Batocera on a PC](other-systems.md). ROCKNIX [has Steam](https://retrolunch.com/blog/posts/2026-04-15-rocknix-steam-support.html) for some Snapdragon chips |
+| **Batocera and ROCKNIX** | Small systems for handhelds | Only after [Batocera on a PC](run-anywhere.md). ROCKNIX [has Steam](https://retrolunch.com/blog/posts/2026-04-15-rocknix-steam-support.html) for some Snapdragon chips |
 
 Handhelds only make sense with a TV and controllers, and most are too slow for two PC games at once. Light
 games may work.

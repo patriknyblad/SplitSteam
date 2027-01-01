@@ -32,7 +32,15 @@ What is done and what is next. The specs in [specs/](specs/) say how each featur
 **Done when** two players each hear only their own game in their own headset, one of them
 Bluetooth, and can change that from the menu while they play. Voice chat hears only the right person.
 
-### 2. A test for keyboard and mouse
+### 2. A KWin of our own
+
+Step 1 of [run anywhere](specs/run-anywhere.md): KWin comes from our image, and no longer from the PC. It's
+before keyboards, mice and Nvidia, because all of them depend on how windows are shown.
+
+**Done when** the same session works in Desktop Mode and in Game Mode with only our KWin, and nobody
+notices a difference in speed or delay.
+
+### 3. A test for keyboard and mouse
 
 A small test, before we build the rest: does a mouse that we pass to a player's Gamescope feel
 right in a fast game? See [keyboard and mouse](specs/keyboard-and-mouse.md).
@@ -40,13 +48,13 @@ right in a fast game? See [keyboard and mouse](specs/keyboard-and-mouse.md).
 **Done when** we know whether aiming is as good as without SplitSteam, and whether two mice can
 be used at once. If not, we stop here and write down why.
 
-### 3. Keyboards and mice
+### 4. Keyboards and mice
 
 **Done when** one player with a keyboard and mouse and another with a controller play at the same
 time, and neither the PC nor the other player reacts to the wrong one. The
 [button combinations](specs/button-combinations.md) work on the keyboard.
 
-### 4. Nvidia graphics
+### 5. Nvidia graphics
 
 The driver comes from the PC, and not from the player image. See
 [graphics cards](specs/graphics-cards.md). First on our RTX 3080, and then on a GTX 1080 or 1080 Ti.
@@ -54,7 +62,7 @@ The driver comes from the PC, and not from the player image. See
 **Done when** two screens run on the RTX 3080, in Desktop Mode, and still do after an update of Bazzite, and
 we know whether the older cards work too.
 
-### 5. A portable drive, by hand
+### 6. A portable drive, by hand
 
 Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
 a shared home folder. It can start at any time with only the AMD version, because it needs nothing of the
@@ -63,14 +71,14 @@ above.
 **Done when** the same players went on where they left off on a PC with AMD and on one with Nvidia, and both
 PCs started as before afterwards.
 
-### 6. Intel graphics
+### 7. Intel graphics
 
 Two packages in the player image, and a check in the installer. See
 [graphics cards](specs/graphics-cards.md).
 
 **Done when** somebody with an Intel Arc card has played with two screens.
 
-### 7. The image for a portable drive
+### 8. The image for a portable drive
 
 One [image](specs/portable-drive.md) with both systems and SplitSteam in it, for as much hardware as
 possible.
@@ -78,15 +86,21 @@ possible.
 **Done when** somebody else has written it to a drive, and it has started on PCs with AMD, Intel and
 Nvidia graphics.
 
+### 9. Any Linux PC
+
+Steps 2 and 3 of [run anywhere](specs/run-anywhere.md): no Steam needed on the PC, and the installer checks what
+a PC can do instead of its name.
+
+**Done when** two screens run on a PC with GNOME, without Steam and without KDE.
+
+### To explore: Batocera
+
+The last steps of [run anywhere](specs/run-anywhere.md): no desktop, no systemd, and our own Podman.
+
 ### To explore: a Mac
 
 The first two steps in [Macs with Apple Silicon](specs/apple-silicon.md). We have a Mac to try it on.
 They tell if it's worth building. Nothing else waits for it.
-
-### To explore: other systems
-
-The first two steps in [other systems](specs/other-systems.md): an emulator menu for every player on Bazzite,
-and a KWin from the player image. Both are useful on Bazzite too. After that we know if Batocera makes sense.
 
 ## Before version 1.0
 
