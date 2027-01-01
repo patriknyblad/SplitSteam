@@ -6,8 +6,12 @@ client in Big Picture, in their own container, controlled only by the controller
 that chose that screen. They can play different games, or the same game together
 over a virtual LAN.
 
-The full plan and current phase are in `docs/PLAN.md`. Hardware test results
-are in `docs/TESTING.md`.
+- `docs/product.md`: who it's for, and the principles that settle trade-offs
+- `docs/roadmap.md`: what is done and what is next. Only there, because it goes out of date
+- `docs/specs/`: how each feature should behave, built or not. Read the spec before you change a
+  feature, and update it if the behaviour ends up different
+- `docs/glossary.md`: what our words mean. Use the same ones everywhere
+- `docs/TESTING.md`: results on real hardware
 
 ## How it works
 
@@ -120,7 +124,7 @@ are in `docs/TESTING.md`.
   "Back" is only for going up a page. Say what happens, to whom, and when.
 - `force_quit.py` lets any controller open the menu (Guide three times, and hold) or end a
   session (five times). Don't use other buttons for that, because games and emulators have
-  combinations with all of them.
+  combinations with all of them. `docs/specs/button-combinations.md` has the rules for new ones.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
   session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,

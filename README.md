@@ -44,7 +44,7 @@ anti-cheat may refuse to run like this.
 You need:
 
 - Bazzite with KDE, on an x86_64 PC with AMD graphics. SteamOS on a Steam Deck is
-  experimental: it installs, but nobody has played on it yet
+  experimental: it runs, but has hardly been tested
 - One to sixteen controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
   don't work yet
 - Normally a Steam account for each screen. The same account can be on several, but Steam
@@ -202,7 +202,7 @@ I hope it brings your friends to your couch too.
 ## Help out
 
 Tell us which games work and which don't, on which PC. That helps most right now.
-[docs/PLAN.md](docs/PLAN.md) has what's next, and [docs/TESTING.md](docs/TESTING.md) what has been
+[docs/roadmap.md](docs/roadmap.md) has what's next, [docs/product.md](docs/product.md) what it should become, and [docs/TESTING.md](docs/TESTING.md) what has been
 tested. To check a change to the code, run `make -j4 check`.
 
 ## License

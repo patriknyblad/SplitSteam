@@ -22,7 +22,7 @@ describe an older version.
 | 10 | After the next release, run the one-liner | It shows the notes and updates. Both players are still logged in | Pass, 2026-12-28, 0.1.1 |
 | 11 | `splitsteam rollback` | `splitsteam version` shows the old version | Pass, 2026-12-28, 0.1.3 |
 | 12 | `splitsteam doctor` | It names your main screen, with the right resolution and refresh rate | Pass, 2026-12-28, 0.1.2 |
-| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV) |
+| 13 | `splitsteam play` | Player 1 fills the left half and player 2 the right, over the panel, without gaps or borders. The picture is sharp | Pass, 2026-12-28, 0.1.1, but with banding on gradients (HDR OLED TV). Only in the intro video of Steam, so it's probably the video |
 | 14 | Open another window with Meta or Alt+Tab, then click a player | The players go behind it, and both come back | Pass, 2026-12-28, 0.1.2 |
 | 15 | `splitsteam play --layout top-bottom` | Player 1 fills the top half and player 2 the bottom | Pass, 2026-12-28, 0.1.2 |
 | 16 | Install a game in normal Steam, quit it, and run `splitsteam play` | It says how many games each player gets. The game is in the library of a player who owns it, and starts without a download | Pass, 2026-12-28, 0.1.2 |
@@ -222,6 +222,7 @@ Tested here with the real lock screen of KWin 6, but not with a whole desktop, a
 | 102 | In Desktop Mode, set the screen to lock and turn off after 1 minute, in the system settings. Start a session, and touch nothing for 3 minutes | The picture stays on | |
 | 103 | End the session, move the mouse, and then touch nothing for 2 minutes | The screen locks and turns off, as before | |
 | 104 | On the Deck in Game Mode, set the shortest time to sleep. Start a session, and play with a controller for longer than that | Write down if the screen gets dark, or the Deck sleeps | |
+| 152 | While a game runs on two screens, put the PC to sleep with its power button or from the desktop. Wake it, and wait 10 seconds | Both games are still there, with picture and sound, and each controller works in its own game. Write down what doesn't | |
 
 ## SD card, after the fix
 
@@ -246,8 +247,8 @@ the fix makes it go away.
 | 113 | Press Guide five times quickly without holding it, and hold it once for 3 seconds | The session goes on | Fail, 2026-12-30: everything closed. A hold within four seconds of the first press counts as the last press, so the step was unclear. 113a and 113b replace it |
 | 113a | Press Guide five times quickly, don't hold it, and leave it alone for 10 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
 | 113b | Then hold Guide once for 3 seconds | The session goes on | Pass, 2026-12-30, 0.7.1 |
-| 142 | After 0.7.1: press Guide five times quickly, wait two seconds, and hold it for 3 seconds. The same with three presses | Neither closes the session or opens the menu | |
-| 143 | Then do both without the wait | Three presses and a hold open the menu, and five end the session | |
+| 142 | After 0.7.1: press Guide five times quickly, wait two seconds, and hold it for 3 seconds. The same with three presses | Neither closes the session or opens the menu | Pass, 2027-01-01, 0.8.0 |
+| 143 | Then do both without the wait | Three presses and a hold open the menu, and five end the session | Pass, 2027-01-01, 0.8.0 |
 | 110 | With non-Steam games on the PC, start two screens. One has "New player" | "New on screen …" before the start. That screen says that the first time takes a few minutes | |
 | 115 | Log in to Steam there | The PC's Steam games are there, with "Play". Write down if they only appear after a restart | |
 | 115b | Choose "Restart" in that player's Steam menu. Not "Restart Steam", if there is one | "Restarting Steam…", then Steam, at the same place. The other player keeps playing. The PC's non-Steam games are there, and the controller works on that screen only | |
@@ -294,9 +295,9 @@ From the version after 0.7.1. Tested here with a real KWin, and pictures of up t
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 144 | Join with two controllers, and move with both at the same time | Each has its own colour, and P1 or P2 at what it has selected. If both select the same, it's white, with both names | |
-| 145 | Go up with the D-pad, from Start to the top | Picture, Layout, Screens, then the screens on the left, then Storage | |
-| 146 | On the screens, press right a few times, with 2 × 2 too | It goes around all screens. Up and down go to the one above or below | |
-| 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | |
-| 148 | Press L1 and R1 on both controllers | Each still goes to another screen | |
-| 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | |
+| 144 | Join with two controllers, and move with both at the same time | Each has its own colour, and P1 or P2 at what it has selected. If both select the same, it's white, with both names | Pass, 2027-01-01, 0.8.0 |
+| 145 | Go up with the D-pad, from Start to the top | Picture, Layout, Screens, then the screens on the left, then Storage | Pass, 2027-01-01, 0.8.0 |
+| 146 | On the screens, press right a few times, with 2 × 2 too | It goes around all screens. Up and down go to the one above or below | Pass, 2027-01-01, 0.8.0 |
+| 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | Pass, 2027-01-01, 0.8.0 |
+| 148 | Press L1 and R1 on both controllers | Each still goes to another screen | Pass, 2027-01-01, 0.8.0 |
+| 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | Pass, 2027-01-01, 0.8.0 |
