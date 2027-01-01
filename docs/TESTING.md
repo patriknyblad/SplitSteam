@@ -325,11 +325,11 @@ layout, so that you can compare.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 157 | In Desktop Mode, start SplitSteam | The join screen fills the screen, without the panel, and says `kwin=own` at the top right | Pass, 2027-01-01, Steam Deck, 0.9.1. Pass, 2027-01-01, Bazzite, 0.9.2 |
+| 158 | Start two players, and play | Both have their half, sharp and without borders. Sound and controllers work | Pass, 2027-01-01, Steam Deck, 0.9.1. Works on Bazzite, 0.9.2 |
 | 159 | Compare speed, stutter and delay with `kwin=pc` | No difference that you notice. Write down the frame rate for both | Pass, 2027-01-01, Steam Deck, 0.9.1. No frame rates written down |
 | 160 | Open the menu, change the layout, swap the players, and Resume | As before | Pass, 2027-01-01, Steam Deck, 0.9.1 |
-| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | Pass, 2027-01-01, Steam Deck, 0.9.1 |
+| 161 | Press Alt+Tab, and come back | You get to other windows of the PC, and back to all players at once | Pass, 2027-01-01, Steam Deck, 0.9.1. Pass, 2027-01-01, Bazzite, 0.9.2 |
 | 162 | End the session | The desktop is as before, and no window is left | Pass, 2027-01-01, Steam Deck, 0.9.1 |
 | 163 | 157 to 160 and 162 in Game Mode | The same. If the screen stays black or shows Steam, write that down with `splitsteam logs kwin` | Pass, 2027-01-01, Steam Deck, 0.9.1. Also works on Bazzite, 0.9.2. Speed there not compared yet |
 | 164 | During a session, run `pkill -9 -f "splitsteam play"` in a terminal. Start SplitSteam again | The players disappear within a few seconds, and the next start works | Pass, 2027-01-01, Steam Deck, 0.9.1 |
@@ -360,3 +360,12 @@ From 0.9.2. The unit tests use a fake kernel, so only these show that it works.
 | 174 | In the menu, take a controller to another screen with R1. Resume | It works only there. The game that it came from may say that it's gone | Pass, 2027-01-01, Bazzite with `kwin=own`, 0.9.2 |
 | 175 | Repeat 170 with each kind of controller that you have, with a cable and with Bluetooth | The same | Pass with an 8BitDo Lite 2, 2027-01-01, 0.9.2. Others not written down yet |
 | 176 | Open the menu while the controller vibrates | Write down if it goes on vibrating until Resume | |
+
+## Our own KWin is the default
+
+From the version after 0.9.2.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 177 | Update, and set the launch options to only `play` | The join screen says `kwin=own`, in Desktop Mode and in Game Mode | |
+| 178 | Set them to `play --kwin pc`, and start | It says `kwin=pc`, and playing works | |

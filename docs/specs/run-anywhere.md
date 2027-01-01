@@ -51,11 +51,11 @@ What's left is the installer's wording, the entry in the menu, and trying it.
            ├─ the join screen and menu
            └─ each player: Gamescope, in a container of their own
 
-It's one way to show the players instead of two, and the same version of KWin for everyone. `kwin=own` in the
-settings turns it on. The PC's KWin is the default until the hardware tests are done.
+It's one way to show the players instead of two, and the same version of KWin for everyone. It's the
+default. The PC's KWin stays as a way back for now, and goes away when nobody needs it for a release.
 
-- For one entry in Steam: `--kwin own` after `play`, in the launch options.
-- The join screen says at the top right which one is used, until ours is the default.
+- For one entry in Steam, the way back is `--kwin pc` after `play`, in the launch options.
+- The join screen says at the top right which one is used, until the PC's is gone.
 - If ours doesn't start, SplitSteam says so, and uses the PC's.
 - It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
 - On the desktop it fills the screen, and takes the size and the scale from there.
@@ -65,8 +65,11 @@ settings turns it on. The PC's KWin is the default until the hardware tests are 
 - **Game Mode only shows the window of the game that runs.** It looks for the program that Steam started, and
   that isn't Podman's container. So we put the game's number on the window.
 - **Priority:** the PC's KWin may ask for a higher priority than other programs. In a container it can't.
-- **Speed:** every picture goes through one more program. In Game Mode that was fine. On the desktop we have to
-  measure it, and keep the present way if it's worse.
+- **Speed:** every picture goes through one more program. In Game Mode that was fine before. With
+  ours, nobody noticed a difference on a Steam Deck. We have no measurements yet.
+- **The mouse:** if a game captures the mouse, KWin keeps it in that player's window, but doesn't tell the desktop.
+  The cursor that you see then goes on without it, and clicks go to the wrong player. That has to be fixed before we
+  rely on mice. Controllers don't go through KWin.
 - **Size:** KWin and what it needs make the download about 150 MB larger, once. A smaller window manager
   would be about 1 MB, but we'd have to write the placing of windows again, and maintain it.
 - **The bare screen:** KWin normally asks the system's login service for the screen. We don't know yet if

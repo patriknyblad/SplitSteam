@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- SplitSteam's own KWin is now used for everyone. The launch options in Steam can be just `play` again. If something looks wrong, `play --kwin pc` is the way back
+
 ## 0.9.2
 
 - Opening the menu no longer disconnects the controllers, so games such as Megabonk keep working after it. Games don't pause by themselves any more when it opens

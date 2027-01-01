@@ -167,13 +167,15 @@ class SessionTests(unittest.TestCase):
     def test_the_setting(self):
         file = self.top / "config"
         file.write_text("kwin=pc\n")
-        for words, kwin in (([], "pc"), (["--kwin", "own"], "own")):
+        for words, kwin in (([], "pc"), (["--kwin", "own"], "own"), (["--kwin", "pc"], "pc")):
             args = cli.parser().parse_args(["play", *words])
             with mock.patch.object(session, "play", return_value=0) as play:
                 cli.cmd_play(args)
             play.assert_called_once()
             self.assertEqual(paths.config(file)["kwin"], kwin)  # also after starting again
         del os.environ[paths.KWIN_CHOICE]
+        file.write_text("")
+        self.assertEqual(paths.config(file)["kwin"], "own")
         file.write_text("kwin=mine\n")
         with self.assertRaises(Problem):
             paths.config(file)

@@ -101,12 +101,12 @@ over a virtual LAN.
 
 - All windows are called "gamescope". `kwin/tile.js` tells them apart by process
   ID, which `lib/splitsteam/tiling.py` finds below each container.
-- Game Mode has no desktop. `nested.py` starts a KWin of our own there, which runs
-  `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
-- With `kwin=own`, KWin is a container of our own, for both modes (`own_kwin.py`, `own-kwin.sh`).
+- KWin is a container of our own, for Desktop and Game Mode (`own_kwin.py`, `own-kwin.sh`).
   Only that one has `--pid host`, so that KWin sees the players' real process IDs. In Game Mode
-  its window needs the label `STEAM_GAME`, or Gamescope doesn't show it. It's the PC's KWin until
-  hardware tests show that ours is as good.
+  its window needs the label `STEAM_GAME`, or Gamescope doesn't show it.
+- The PC's KWin is the way back, with `kwin=pc` or if ours doesn't start. It goes away when nobody needs
+  it for a release. Game Mode has no desktop, so `nested.py` starts the PC's KWin there, which runs
+  `splitsteam play` again inside. It passes the screen in `SPLITSTEAM_SCREEN`.
 - `tiling.arrange` decides where the tiles are, for KWin, Gamescope and the join screen's
   preview. The join screen stays behind them as a black backdrop. Gamescope takes its window away
   while Steam shows nothing, so the backdrop says what is going on (`Table.what_happens`).

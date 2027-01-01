@@ -304,7 +304,7 @@ def parser():
                            "and rows such as 3x2 (default: what you chose last)")
     play.add_argument("--kwin", choices=["pc", "own"],
                       help="which KWin shows the players: the PC's, or the one that comes with "
-                           "SplitSteam (default: what the settings say, or pc)")
+                           "SplitSteam (default: what the settings say, or own)")
     play.set_defaults(run=cmd_play)
     commands.add_parser("stop", help="end the session").set_defaults(run=cmd_stop)
     doctor = commands.add_parser("doctor", help="check that everything is ready")

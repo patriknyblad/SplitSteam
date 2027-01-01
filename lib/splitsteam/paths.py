@@ -20,7 +20,7 @@ PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": "", "share_games": "yes", "kwin": "pc"}
+            "gamescope_args": "", "share_games": "yes", "kwin": "own"}
 
 # What "play --kwin" chose. In the environment, because SplitSteam can start itself again.
 KWIN_CHOICE = "SPLITSTEAM_USE_KWIN"

@@ -86,7 +86,8 @@ class LogTests(unittest.TestCase):
                 say("Asked to stop")
                 return 0
 
-            with mock.patch.object(nested, "play", play):
+            with mock.patch.object(nested, "play", play), \
+                    mock.patch.object(paths, "config", return_value={"kwin": "pc"}):
                 cli.cmd_play(mock.Mock(layout=None, kwin=None))
             self.assertEqual(log.read_text(), "Game Mode\nStarting\nAsked to stop\n")
 
