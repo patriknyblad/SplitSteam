@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.10.0
+
 - SplitSteam always uses its own KWin now, and needs nothing of the PC's KDE. The launch options in Steam can be just `play` again
 - The setting `kwin` and the label on the join screen are gone. `--kwin` in the launch options does no harm
 - Known problem: on the desktop, clicks can go to the wrong player while a game captures the mouse. Controllers are fine
