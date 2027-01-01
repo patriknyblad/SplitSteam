@@ -46,6 +46,32 @@ be used at once. If not, we stop here and write down why.
 time, and neither the PC nor the other player reacts to the wrong one. The
 [button combinations](specs/button-combinations.md) work on the keyboard.
 
+### 4. Intel graphics
+
+Two packages in the player image, and a check in the installer. See
+[graphics cards](specs/graphics-cards.md).
+
+**Done when** somebody with an Intel Arc card has played with two screens.
+
+### 5. A portable drive, by hand
+
+The guide and the check from [portable drive](specs/portable-drive.md), on AMD first. It can start
+at any time, because it needs little of the above.
+
+**Done when** the same drive has started on two different PCs, two people played on each, and both PCs
+started as before afterwards.
+
+### 6. Nvidia graphics
+
+The drive helps here: a friend's PC can be the test.
+
+**Done when** two screens run on an RTX card, in Desktop Mode, and still do after an update of Bazzite.
+
+### To explore: ARM
+
+The first two steps in [ARM](specs/arm.md), with a Mac. They tell if it's worth building. Nothing else
+waits for it.
+
 ## Before version 1.0
 
 - No open tests in [TESTING.md](TESTING.md) for deleting, uninstalling and emulator saves, because
@@ -62,9 +88,11 @@ time, and neither the PC nor the other player reacts to the wrong one. The
   controller. Joining takes one press, so this only helps if people always use the same one.
 - **Turn off Steam Input by ourselves** for the entry in the PC's Steam. Now the user has to.
 - **Button combinations for controllers without a Guide button.** There is a
-  [proposal](specs/button-combinations.md). It needs such a controller to try.
+  [proposal](specs/button-combinations.md), to try with an 8BitDo Lite 2.
 - **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
 - **The Steam Deck's own controls** as one of the controllers.
+
+- **Our own image for the portable drive,** and a friend's installed games.
 
 ## Open questions
 

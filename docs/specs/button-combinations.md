@@ -74,7 +74,9 @@ controller is on.
 
 ## Open questions
 
-- Is Select pressed like this in any game or emulator by accident? To try with a controller that has
-  no Guide button.
+- Is Select pressed like this in any game or emulator by accident?
+- What does an 8BitDo Lite 2 send? Its manual has a Home button that turns it on, but maybe that one
+  never reaches the PC, or only in one of its two modes (S and D). If it does, it's a normal Guide button,
+  and we need nothing new for this controller.
 - Does Steam or Gamescope do something with the Super key by itself?
 - What do controllers with neither button use, such as some arcade sticks?

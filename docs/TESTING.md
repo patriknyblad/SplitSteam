@@ -301,3 +301,12 @@ From the version after 0.7.1. Tested here with a real KWin, and pictures of up t
 | 147 | Press A on a screen, and choose somebody. Meanwhile, press buttons on the other controller | A list of players, in the colour of the first controller. The other one can't change it. After that, the screen has the player you chose | Pass, 2027-01-01, 0.8.0 |
 | 148 | Press L1 and R1 on both controllers | Each still goes to another screen | Pass, 2027-01-01, 0.8.0 |
 | 149 | Repeat 144 to 148 in the menu while you play | The same, and nothing happens to the games before Resume | Pass, 2027-01-01, 0.8.0 |
+
+## An 8BitDo Lite 2
+
+Can it open the menu, and with which button? Try it with the switch on S, and again on D.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 153 | Start a session with it, and run `splitsteam doctor --input` in a second terminal. Press Home and then Select (the − button) shortly | Write down which names appear for each, or that nothing does | |
+| 154 | Press Home three times quickly, and hold it the last time for a second | The menu, if Home appeared in 153. Write down if the controller turns off instead | |

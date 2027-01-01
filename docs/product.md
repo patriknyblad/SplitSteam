@@ -39,8 +39,11 @@ When two goals conflict, these decide:
 
 ## Where it runs
 
-- Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
-- SteamOS on a Steam Deck is experimental, with external controllers.
+- Now: Bazzite with KDE, on an x86_64 PC with AMD graphics, in Desktop Mode and in Game Mode.
+- Experimental: SteamOS on a Steam Deck, with external controllers.
+- Wanted: [Intel and Nvidia graphics](specs/graphics-cards.md), a
+  [drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
+  [Macs and other ARM computers](specs/arm.md).
 
 ## What it won't do
 
@@ -51,8 +54,8 @@ When two goals conflict, these decide:
 - Change games, or add split screen to them.
 - Stream to other devices. Others do that well.
 
-Other graphics cards, desktops and Linux systems aren't ruled out, but not planned. Each needs
-somebody who can test it.
+Other desktops and Linux systems aren't ruled out, but not planned. Each needs somebody who can
+test it.
 
 ## Features
 
@@ -78,6 +81,12 @@ somebody who can test it.
 
 - [The PC's games](specs/pc-games.md): shared without copies, also emulators
 - [Storage](specs/storage.md): what takes space, and how to delete it
+
+**More places**
+
+- [Graphics cards](specs/graphics-cards.md): AMD, Intel and Nvidia
+- [Portable drive](specs/portable-drive.md): start a friend's PC from it, and play
+- [ARM](specs/arm.md): Macs with Apple Silicon, and the Steam Frame
 
 **More devices**
 
