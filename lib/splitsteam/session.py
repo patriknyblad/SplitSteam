@@ -502,7 +502,7 @@ class Table:
         except lobby.NoWindow:
             self.window.close()
         wayland = host_socket(os.environ["WAYLAND_DISPLAY"], os.environ["XDG_RUNTIME_DIR"])
-        self.window = lobby.Window(lobby.podman_args(self.image, wayland, self.screen),
+        self.window = lobby.Window(lobby.podman_args(self.image, wayland),
                                    paths.STATE / "join.log")
         self.window.wait_until_ready()
 

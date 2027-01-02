@@ -553,6 +553,19 @@ exit 3
         self.assertEqual((table.running, self.stopped, self.started), (running, [], []))
         self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
 
+    def test_the_menu_gets_a_new_window(self):
+        """If the join screen has stopped, it must not end the session."""
+        with mock.patch.object(lobby, "Window") as new, mock.patch.dict(
+                os.environ, WAYLAND_DISPLAY="/w/kwin", XDG_RUNTIME_DIR="/run/user/1"):
+            table = session.Table(mock.Mock(), "image", {}, lobby.Choices(2), tiling.FALLBACK,
+                                  mock.Mock(), window=mock.Mock())
+            old = table.window
+            old.words.side_effect = lobby.NoWindow("gone")
+            table.open_window()
+        old.close.assert_called_once_with()
+        self.assertIn("/w/kwin:/hostsock/wayland", new.call_args.args[0])
+        new.return_value.wait_until_ready.assert_called_once_with()
+
     def test_joining_without_the_join_screen(self):
         events = [{"event": "joined", "pad": number, "name": "Pad"} for number in (1, 2, 3)]
         broker = mock.Mock()
