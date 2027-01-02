@@ -84,20 +84,21 @@ if (( failed )) && [[ -e $top/rule ]]; then
     echo "busybox as crun: $(exec -a cat "$(readlink -f "$d/../../x/bin/crun")" /proc/self/attr/current)"
     labels() { ps -eo pid,ppid,label:40,args | grep -E '[s]leep 3|[p]odman|[c]run' | cut -c1-220; }
     echo "- our Podman"; "$top/podman/podman" unshare sleep 3 & sleep 1; labels; wait
-    fake=$(readlink -f "$d/../../x/bin/crun"); cp "$fake" "${fake%crun}podman"; fakep=${fake%crun}podman
-    uname -r; ls -lai "$d/podman" "$fake"; getfattr -d -m - "$d/podman" "$fake"; file "$d/podman" "$d/crun" "$fake"
-    echo "busybox as podman, from sh: $(sh -c "exec $fakep cat /proc/self/attr/current"; "$fakep" cat /proc/self/attr/current)"
-    echo "in our userns: $("$top/podman/podman" unshare "$fake" cat /proc/self/attr/current)"
-    "$top/podman/podman" unshare grep -E "NoNew|Seccomp|CapBnd" /proc/self/status
-    mkdir -p "$d/../../y/bin"; cp "$d/podman" "$d/../../y/bin/podman"; cp "$d/podman" "$top/elsewhere"
+    store=$(readlink -f "$top/data/podman"); src=$store/id/bin/podman
     envs=(env CONTAINERS_CONF="$top/podman/containers.conf" CONTAINERS_STORAGE_CONF="$top/podman/storage.conf" XDG_DATA_HOME="$top/podman/data")
-    for p in "$d/podman" "$(readlink -f "$d/../../y/bin/podman")"; do
-        echo "directly $p: $("${envs[@]}" "$p" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"
-        mkdir -p -m 700 "$top/rt"
-        echo "no pause $p: $("${envs[@]}" XDG_RUNTIME_DIR="$top/rt" "$p" --root "$top/podman/data/n" --runroot "$top/rt/n" --tmpdir "$top/rt/tmp" unshare cat /proc/self/attr/current 2>&1)"
-        (trap '' PIPE; "$p" --help > >(sleep 2; cat > /dev/null) & q=$!; kill -STOP $q; sleep 0.2; ps -o pid,stat,label:40,args -p $q; kill -CONT $q)
-    done
-    echo "system's: $(podman unshare cat /proc/self/attr/current)"; cat /etc/apparmor.d/podman /etc/apparmor.d/crun
+    show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
+    sudo apparmor_parser --remove "$top/rule"
+    for i in fresh ran both; do mkdir -p "$store/$i/bin"; done
+    mkdir -p "$top/m1/bin" "$top/m2/bin"; rmdir "$store/both/bin" "$store/both"
+    cp "$src" "$store/fresh/bin/"; cp "$src" "$store/ran/bin/"; cp "$src" "$top/m1/bin/"; cp "$src" "$top/m2/bin/"
+    "$store/ran/bin/podman" --version; "$top/m2/bin/podman" --version
+    mv "$top/m1" "$store/moved"; mv "$top/m2" "$store/both"
+    mkdir -p "$store/mode/bin"; cp -p "$src" "$store/mode/bin/"
+    sudo apparmor_parser --replace "$top/rule"
+    for i in id fresh ran moved both mode; do show "$i"; done
+    echo "moved again:"; mv "$store/fresh" "$store/fresh2"; show fresh2
+    mkdir "$store/again"; cp -rp "$store/id/bin" "$store/again/"; show again
+    echo "id, without the link:"; rm "$top/podman"; cp -rp "$store/id" "$top/podman"; show id
     sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
     sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
     echo "--- the same with the system's Podman"
