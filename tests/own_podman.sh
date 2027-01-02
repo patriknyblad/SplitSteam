@@ -69,6 +69,24 @@ if (( failed )) && [[ -e $top/rule ]]; then
     grep -H . /proc/sys/kernel/apparmor_restrict_unprivileged_* /sys/module/apparmor/parameters/enabled
     sudo grep -E 'splitsteam|podman|crun|unpriv|unshare|busybox' /sys/kernel/security/apparmor/profiles
     sudo dmesg | grep -i apparmor | grep -v STATUS | tail -n 15
+    echo "--- ways to write the rule"
+    readlink -f "$top"; findmnt -T "$top"; grep NoNewPrivs /proc/self/status
+    try() {  # NAME ATTACHMENT FLAGS
+        mkdir -p "$top/try/$1/bin" && cp /bin/busybox "$top/try/$1/bin/cat"
+        printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile try-%s %s flags=(%s) {\n  userns,\n}\n' "$@" > "$top/try/$1/rule"
+        sudo apparmor_parser --replace "$top/try/$1/rule"
+        echo "$1: $("$top/try/$1/bin/cat" /proc/self/attr/current 2>&1)"
+        sudo apparmor_parser --remove "$top/try/$1/rule"
+    }
+    try plain "$top/try/plain/bin/cat" unconfined
+    try quoted "\"$top/try/quoted/bin/cat\"" unconfined
+    try braces "$top/try/braces/bin/{cat,dog}" unconfined
+    try both "\"$top/try/both/bin/{cat,dog}\"" unconfined
+    try star "$top/try/*/bin/cat" unconfined
+    try deep "\"$top/**/bin/cat\"" unconfined
+    try resolved "$(readlink -f "$top")/try/resolved/bin/cat" unconfined
+    ls -l "$top/podman/bin"; "$top/podman/bin/podman" unshare cat /proc/self/attr/current
+    "$top/podman/bin/podman" --version; strace -V > /dev/null 2>&1 && strace -f -e trace=execve "$top/podman/podman" --version 2>&1 | tail -n 5
     echo "--- the same with the system's Podman"
     podman --version
     podman run --rm --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined \
