@@ -45,6 +45,8 @@ jobs:
         run: |
           make -j4 --output-sync check
           digest=sha256:$(printf '0%.0s' {1..64})
+          podman_file=$(scripts/podman.sh podman-out)
+          export "${podman_file?}"
           IMAGE=dry-run@$digest IMAGE_LAYERS=$digest:0 make package
 
       # Both or neither. It fails if main has changed since we started.

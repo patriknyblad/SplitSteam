@@ -68,6 +68,17 @@ class NextVersionTests(unittest.TestCase):
         self.assertEqual((self.top / "dist" / podman.name).read_text(), "podman")
         self.assertTrue(release.endswith("note=One\nnote=Two\n"), release)
 
+    def test_workflows_bring_podman_for_packaging(self):
+        found = 0
+        for workflow in sorted((REPO / ".github/workflows").glob("*.yml")):
+            text = workflow.read_text()
+            if "make package" in text:
+                found += 1
+                self.assertLess(-1, text.find("scripts/podman.sh podman-out"), workflow.name)
+                self.assertLess(text.find("scripts/podman.sh podman-out"), text.find("make package"),
+                                workflow.name)
+        self.assertEqual(found, 2)
+
     def test_mistakes_change_nothing(self):
         empty = CHANGELOG.replace("- One\n- Two\n", "")
         for size, version, changelog in (
