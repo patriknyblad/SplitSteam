@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.13.2
+
 - With "Gyro and touchpads" on, a controller that was there from the start keeps working after the menu, and can come back to the same player
 
 ## 0.13.1
