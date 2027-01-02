@@ -1124,10 +1124,11 @@ install_uinput_rule() {
 
 # Ubuntu only lets programs that it knows make sandboxes. It knows the Podman of its own
 # package, but not ours.
+# AppArmor's * alone misses names of two characters. Ours are checksums, so this is exact too.
 render_sandbox_rule() {
     printf '%s\n' "# Installed by splitsteam. Lets its own Podman make containers." \
         'abi <abi/4.0>,' 'include <tunables/global>' '' \
-        "profile splitsteam-podman \"$(realpath -m "$DATA")/podman/*/bin/{podman,crun}\" flags=(unconfined) {" \
+        "profile splitsteam-podman \"$(realpath -m "$DATA")/podman/[0-9a-f]*/bin/{podman,crun}\" flags=(unconfined) {" \
         '  userns,' '}' > "$1"
 }
 

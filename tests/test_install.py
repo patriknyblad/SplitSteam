@@ -865,7 +865,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(rule.exists())  # the PC's has one
         output = self.run_script("--podman", "own", "--yes")
         self.assertIn("may make containers", output)
-        self.assertIn(f'"{self.data}/podman/*/bin/{{podman,crun}}"', rule.read_text())
+        self.assertIn(f'"{self.data}/podman/[0-9a-f]*/bin/{{podman,crun}}"', rule.read_text())
         calls = self.calls.read_text()
         self.assertIn(f"apparmor_parser --replace {rule}", calls)
         self.assertLess(calls.index("--replace"), calls.rindex(" pull "))

@@ -16,7 +16,6 @@ finish() {
     rm -rf "${top:?}"
 }
 trap finish EXIT
-file=$(realpath "$1")
 tar -C "$top" -xzf "${1:?say which file}"
 
 # Ubuntu needs the rule from the installer. In CI, sudo doesn't ask.
@@ -24,13 +23,15 @@ if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null)
     ! "$top/podman/podman" unshare true 2> /dev/null || echo "This works without a rule too"
     (
         DATA=$top/data
-        mkdir -p "$DATA/podman" && mv "$top/podman" "$DATA/podman/id" && ln -s "$DATA/podman/id" "$top/podman"
+        id=$(sha256sum "$1" | cut -d ' ' -f 1)  # the folder's name, as the installer does it
+        mkdir -p "$DATA/podman" && mv "$top/podman" "$DATA/podman/$id" && ln -s "$DATA/podman/$id" "$top/podman"
         function=$(sed -n '/^render_sandbox_rule() {/,/^}/p' "$(dirname "$0")/../install.sh")
         eval "$function"
         render_sandbox_rule "$top/rule"
     )
     cat "$top/rule"
     sudo apparmor_parser --replace "$top/rule" || exit 1
+    "$top/podman/podman" system migrate  # as on a PC without a Podman of its own
 fi
 
 # check WHAT EXPECTED COMMAND...: does the last line of its output match?
@@ -59,75 +60,6 @@ check "uses only its own programs" "^$(realpath "$top/podman")/bin/crun .*/bin/c
     "${podman[@]}" info --format '{{.Host.OCIRuntime.Path}} {{.Host.Conmon.Path}} {{.Store.GraphDriverName}} {{.Host.NetworkBackend}} {{.Host.NetworkBackendInfo.Path}}'
 check "our user ID" "^1000$" "${none[@]}" "$image" id -u
 check "a sandbox in the container" "^0$" "${none[@]}" "$image" unshare -Ur id -u
-if (( failed )) && [[ -e $top/rule ]]; then
-    echo "--- why, as AppArmor sees it"
-    # shellcheck disable=SC2016  # the container's shell reads it
-    label='cat /proc/self/attr/current; cat /proc/1/attr/current; readlink -f "$(command -v unshare)"'
-    "${none[@]}" "$image" sh -c "$label"
-    "$top/podman/podman" unshare cat /proc/self/attr/current
-    # shellcheck disable=SC2009  # pgrep shows no labels
-    ps -eo label:60,args | grep -E '[c]atatonit|[c]onmon'
-    grep -H . /proc/sys/kernel/apparmor_restrict_unprivileged_* /sys/module/apparmor/parameters/enabled
-    sudo grep -E 'splitsteam|podman|crun|unpriv|unshare|busybox' /sys/kernel/security/apparmor/profiles
-    sudo dmesg | grep -i apparmor | grep -v STATUS | tail -n 15
-    echo "--- ways to write the rule"
-    readlink -f "$top"; findmnt -T "$top"; grep NoNewPrivs /proc/self/status
-    try() {  # NAME ATTACHMENT FLAGS
-        mkdir -p "$top/try/$1/bin" && cp /bin/busybox "$top/try/$1/bin/cat"
-        printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile try-%s %s flags=(%s) {\n  userns,\n}\n' "$@" > "$top/try/$1/rule"
-        sudo apparmor_parser --replace "$top/try/$1/rule"
-        echo "$1: $("$top/try/$1/bin/cat" /proc/self/attr/current 2>&1)"
-        sudo apparmor_parser --remove "$top/try/$1/rule"
-    }
-    try star "$top/try/*/bin/cat" unconfined
-    d=$(readlink -f "$top/podman")/bin; echo "$d"
-    cp /bin/busybox "$d/../../../busybox"; mkdir -p "$d/../../x/bin"; cp /bin/busybox "$d/../../x/bin/crun"
-    echo "busybox as crun: $(exec -a cat "$(readlink -f "$d/../../x/bin/crun")" /proc/self/attr/current)"
-    labels() { ps -eo pid,ppid,label:40,args | grep -E '[s]leep 3|[p]odman|[c]run' | cut -c1-220; }
-    echo "- our Podman"; "$top/podman/podman" unshare sleep 3 & sleep 1; labels; wait
-    store=$(readlink -f "$top/data/podman"); src=$store/id/bin/podman
-    envs=(env CONTAINERS_CONF="$top/podman/containers.conf" CONTAINERS_STORAGE_CONF="$top/podman/storage.conf" XDG_DATA_HOME="$top/podman/data")
-    show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
-    sudo apparmor_parser --remove "$top/rule"
-    unpack() { mkdir -p "$store/$1" && tar -C "$store/$1" --strip-components 1 -xzf "$file"; }
-    sudo apparmor_parser --version | head -n 1
-    tryall() {  # NAME PATTERN
-        printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile tryall "%s/%s" flags=(unconfined) {\n  userns,\n}\n' "$top/names" "$2" > "$top/rule2"
-        sudo apparmor_parser --replace "$top/rule2"
-        python3 - "$top/names" "$1" <<'P'
-import hashlib, os, subprocess, sys
-top, what = sys.argv[1:]
-def names():
-    yield from ("x", "y", "id", "ie", "ab", "abc", "xy", "zz", "00", "a1", "abcd", "abcde", "a" * 64, "a" * 65, "b" * 20)
-    yield from (hashlib.sha256(str(i).encode()).hexdigest() for i in range(1000))
-bad = []
-for n in names():
-    for program in ("podman", "crun"):
-        f = f"{top}/{n}/bin/{program}"
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        if not os.path.exists(f):
-            os.path.exists(top + "/one") or subprocess.run(["cp", "/bin/busybox", top + "/one"])
-            os.link(top + "/one", f)
-        out = subprocess.run(["cat", "/proc/self/attr/current"], executable=f, capture_output=True, text=True).stdout
-        if "tryall" not in out:
-            bad.append((n[:12], program))
-print(what, "not matched:", len(bad), bad[:20])
-P
-    }
-    tryall star '*/bin/{podman,crun}'
-    tryall deep '**/bin/{podman,crun}'
-    tryall hex '[0-9a-z]*/bin/{podman,crun}'
-    tryall deeper '**'
-    sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
-    sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
-    echo "--- the same with the system's Podman"
-    podman --version
-    podman run --rm --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined \
-        --security-opt unmask=ALL "$image" sh -c "$label; unshare -Ur id -u"
-    echo "--- the same with a new pause process"
-    "$top/podman/podman" system migrate
-    "${none[@]}" "$image" sh -c "$label; unshare -Ur id -u"
-fi
 check "the PC's processes" "^[0-9]+$" "${podman[@]}" run --rm --pull=never --pid host --network none "$image" \
     sh -c 'ls -d /proc/[0-9]* | wc -l'
 
