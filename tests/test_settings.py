@@ -61,7 +61,9 @@ class SettingsTests(unittest.TestCase):
         shown = self.shown()
         self.assertIn("eight players", shown["about"])
         self.assertIn("github.com/patriknyblad/splitsteam", shown["link"])
-        facts = dict(shown["facts"])
+        facts = {name: version for name, version, _ in shown["facts"]}
+        for name, _, use in shown["facts"]:
+            self.assertTrue(0 < len(use) <= 60, name)  # one line, or the first setting is out of view
         self.assertEqual((facts["SplitSteam"], facts["Podman"]), ("0.12.0", "This PC’s, 5.6.0"))
         self.assertEqual((facts["Gamescope"], facts["KWin"], facts["Mesa"]),
                          ("3.16.17-1", "6.8.4-1", "unknown"))

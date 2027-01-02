@@ -106,6 +106,7 @@ scrollbar slider { background: #5b6473; border: none; border-radius: 0.3em; marg
                    min-width: 0.4em; min-height: 3em; }
 .list { padding: 0.3em; }  /* or the outlines are cut off */
 .fact { color: #a9b2c0; }
+.use { color: #a9b2c0; font-size: 0.9em; }
 .setting { background: #1b222d; border-radius: 0.8em; padding: 0.7em 1.2em; }
 .setting.focused { outline: 0.22em solid #ffffff; }
 .now { font-weight: 700; }
@@ -365,11 +366,12 @@ def settings(size):
     wide = '<property name="hexpand">1</property>'
     middle = '<property name="valign">center</property>'
 
-    def fact(name, width):
-        return named(name, box([
+    def fact(name, width, more=()):
+        line = box([
             label("fact", f"{name}-name", more=f'<property name="width-request">{width * size}</property>'
                                                '<property name="yalign">0</property>'),
-            label("", f"{name}-text", more=wide)], spacing=size // 2))
+            label("", f"{name}-text", more=wide)], spacing=size // 2)
+        return named(name, box([line, *more], vertical=True))
 
     def setting(number):
         segments = box([button(f"option-{number}-{option}", "",
@@ -384,8 +386,8 @@ def settings(size):
             named(f"segments-{number}", segments)], spacing=2 * size, classes="setting"))
 
     half = FACTS // 2
-    facts = box([box([fact(f"fact-{number}", 7) for number in numbers], vertical=True,
-                     spacing=size // 5) for numbers in (range(half), range(half, FACTS))],
+    facts = box([box([fact(f"fact-{number}", 7, [label("use", f"fact-{number}-use")])
+                      for number in numbers], vertical=True, spacing=size // 3) for numbers in (range(half), range(half, FACTS))],
                 spacing=2 * size, more='<property name="homogeneous">1</property>')
     content = named("settings-list", box([
         box([label("dialog-text", "about"), label("now", "link")],
@@ -662,6 +664,8 @@ class Window:
                 if number < len(facts):
                     self.text(f"{kind}-{number}-name", facts[number][0])
                     self.text(f"{kind}-{number}-text", facts[number][1])
+                    if kind == "fact":
+                        self.text(f"fact-{number}-use", facts[number][2])
         items = dialog["settings"]
         for number in range(ITEMS):
             self.visible(f"setting-{number}", number < len(items))

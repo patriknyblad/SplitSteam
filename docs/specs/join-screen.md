@@ -48,7 +48,8 @@ with these differences:
 One page, from top to bottom:
 
 1. **What SplitSteam is,** for somebody who forgot, and where to read more: the project's page on GitHub.
-2. **What it uses on this PC:** the versions of SplitSteam, Podman, Gamescope, KWin and Mesa, and the PC's system and kernel.
+2. **What it uses on this PC:** the versions of SplitSteam, Podman, Gamescope, KWin and Mesa, and the PC's system and kernel. One line
+   for each says what we use it for, so that people learn how SplitSteam works.
 3. **The settings.** Each has a title, a description, what is used now, and its choices next to each other.
 4. **What is only in [the file](../SETTINGS.md),** and how to open that.
 

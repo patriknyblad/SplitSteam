@@ -11,6 +11,17 @@ from .lobby import CONTAINER, Page
 from .update import RELEASES_URL
 
 PACKAGES = (("Gamescope", "gamescope"), ("KWin", "kwin"), ("Mesa", "mesa"))
+# What we use each thing for. One line on the page has room for about 60 characters.
+USES = {
+    "SplitSteam": "Starts all of this, and brings each controller to its player",
+    "Podman": "Keeps the players apart, each in a container of their own",
+    "Gamescope": "Gives each player a screen of their own for Steam and games",
+    "KWin": "Puts the players’ pictures in their places on your screen",
+    "Mesa": "Lets the games use your graphics card",
+    "Steam": "Each player’s own, with their login, friends and games",
+    "System": "What this PC runs, and all of this runs on it",
+    "Kernel": "The core of the system. It talks to screen and controllers",
+}
 ASK_SECONDS = 20
 RESCUE = "splitsteam settings podman=auto"
 ABOUT = ("SplitSteam divides the screen of this PC among up to eight players. Each of them has their "
@@ -61,7 +72,7 @@ def has_image(kind):
 
 
 def facts():
-    """What is used now: (name, version)."""
+    """What is used now: (name, version, what for)."""
     found = dict(line.split()[:2] for line in ask(
         *paths.podman_command(), "exec", CONTAINER, "pacman", "-Q",
         *(package for _, package in PACKAGES)).splitlines() if len(line.split()) > 1)
@@ -69,10 +80,11 @@ def facts():
         system = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
     except OSError:
         system = "Linux"
-    return [("SplitSteam", paths.version()), ("Podman", podman_name(paths.podman_kind())),
+    used = [("SplitSteam", paths.version()), ("Podman", podman_name(paths.podman_kind())),
             *((name, found.get(package, "unknown")) for name, package in PACKAGES),
             ("Steam", "Updates itself, for each player"),
             ("System", system), ("Kernel", os.uname().release)]
+    return [(name, version, USES[name]) for name, version in used]
 
 
 def others(now):

@@ -430,7 +430,7 @@ On Bazzite, which has a Podman of its own.
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 204 | Update, and start | All is as before. On the join screen, "Settings" says "Now: This PC's" for Podman | |
-| 205 | Open Settings | On top is what SplitSteam is, and below that the versions of SplitSteam, Podman, Gamescope, KWin, Mesa and the system. None is "unknown" | |
+| 205 | Open Settings | On top is what SplitSteam is, and below that what it uses, with a line that says what for: SplitSteam, Podman, Gamescope, KWin, Mesa and the system. None is "unknown" | |
 | 206 | Turn off "This PC's games and files", and choose "Restart SplitSteam" | It starts again by itself. The players don't see the PC's games. Turn it on again the same way | |
 | 207 | Choose "SplitSteam's own" for Podman, wait, and restart | The join screen appears again. Two players start, with their logins and games. If not, run `splitsteam settings podman=auto` and send `splitsteam logs play` and `splitsteam logs install` | |
 | 208 | With that, play the same game over the LAN, use non-Steam games, and close with "End for everyone" | All of it works, and Steam's library comes back without "Abort game" | |
