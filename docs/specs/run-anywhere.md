@@ -63,7 +63,9 @@ KDE is used.
 - **The screen's size** comes from the desktop, over Wayland. With more than one screen, the desktop chooses
   where our KWin goes.
 - **No screen saver:** we ask the desktop for that over D-Bus, in the way that KDE and GNOME both know. It ends
-  with our connection, also after a crash. In Game Mode, that is up to Steam.
+  with our connection, also after a crash. In Game Mode, the screen saver is Steam's. It starts if
+  Gamescope's count of key presses stays the same (`GAMESCOPE_INPUT_COUNTER`), and the players' controllers don't change that. So we
+  raise it every 20 seconds. No key is pressed, because that would end up in a game.
 - If it doesn't start, SplitSteam says so and ends. `splitsteam logs kwin` has the details.
 - It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
 - **Steam sees when it ends.** It waits for everything that a game started. Podman keeps one process for as long as

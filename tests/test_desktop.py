@@ -1,13 +1,17 @@
 """Tests for asking the desktop, with small stand-ins for Wayland, D-Bus and Game Mode."""
 import contextlib
+import ctypes
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
@@ -171,6 +175,81 @@ class GameModeTests(unittest.TestCase):
     def test_no_display(self):
         with self.assertRaises(Problem):
             game_mode.read_screen(":987")
+
+
+class SteamAwakeTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("Xvfb"), "needs a virtual display")
+    def test_the_counter_on_a_real_display(self):
+        ours, theirs = os.pipe()
+        server = subprocess.Popen(["Xvfb", "-displayfd", str(theirs), "-screen", "0", "64x64x24",
+                                   "-noreset"], pass_fds=[theirs], stderr=subprocess.DEVNULL)
+        self.addCleanup(lambda: (server.terminate(), server.wait()))
+        os.close(theirs)
+        with os.fdopen(ours) as answer:
+            display = ":" + answer.readline().strip()
+        self.assertIn(display, game_mode.displays())
+        self.assertFalse(game_mode.raise_counter(display), "not a display of Gamescope's")
+
+        pointer, number = ctypes.c_void_p, ctypes.c_ulong
+        x11 = ctypes.CDLL("libX11.so.6")
+        x11.XOpenDisplay.restype = pointer
+        x11.XDefaultRootWindow.restype = x11.XInternAtom.restype = number
+        connection = pointer(x11.XOpenDisplay(display.encode()))
+        root = number(x11.XDefaultRootWindow(connection))
+        counter = number(x11.XInternAtom(connection, game_mode.COUNTER, 0))
+
+        def read():
+            kind, size, items, rest, value = number(), ctypes.c_int(), number(), number(), pointer()
+            x11.XGetWindowProperty(connection, root, counter, number(0), number(1), 0, number(6),
+                                   *map(ctypes.byref, (kind, size, items, rest, value)))
+            return ctypes.cast(value, ctypes.POINTER(number))[0], size.value, items.value
+
+        self.assertFalse(game_mode.raise_counter(display), "it has no number yet")
+        for before, after in ((41, 42), (2 ** 32 - 1, 0)):
+            data = number(before)
+            x11.XChangeProperty(connection, root, counter, number(6), 32, 0, ctypes.byref(data), 1)
+            x11.XSync(connection, 0)
+            self.assertTrue(game_mode.raise_counter(display))
+            self.assertEqual(read(), (after, 32, 1))
+        x11.XCloseDisplay(connection)
+
+    def test_no_display(self):
+        self.assertFalse(game_mode.raise_counter(":987"))
+
+    def test_as_long_as_the_session(self):
+        raised, enough, missing = [], threading.Event(), mock.Mock()
+
+        def raise_counter(display):
+            raised.append(display)
+            if len(raised) >= 6:
+                enough.set()
+            return display == ":0"
+
+        with mock.patch.object(game_mode, "displays", lambda: [":0", ":1"]), \
+                mock.patch.object(game_mode, "raise_counter", raise_counter), \
+                mock.patch.object(game_mode, "AWAKE_SECONDS", 0.01):
+            awake = game_mode.Awake(missing)
+            self.assertTrue(enough.wait(5))
+            awake.close()
+            self.assertFalse(awake.thread.is_alive())
+        self.assertEqual(raised[:4], [":0", ":1", ":0", ":1"])
+        missing.assert_not_called()
+
+    def test_says_once_if_it_cannot(self):
+        rounds, enough, missing = [], threading.Event(), mock.Mock()
+
+        def displays():
+            rounds.append(1)
+            if len(rounds) >= 3:
+                enough.set()
+            return []
+
+        with mock.patch.object(game_mode, "displays", displays), \
+                mock.patch.object(game_mode, "AWAKE_SECONDS", 0.01):
+            awake = game_mode.Awake(missing)
+            self.assertTrue(enough.wait(5))
+            awake.close()
+        missing.assert_called_once()
 
 
 if __name__ == "__main__":

@@ -616,8 +616,12 @@ class AwakeTests(unittest.TestCase):
     def test_a_desktop_that_cannot(self):
         self.assertIn("screen saver can start", self.awake({}, None)[1][0])
 
-    def test_steam_does_it_in_game_mode(self):
-        self.assertEqual(self.awake({"DISPLAY": ":0"}, None), (False, []))
+    def test_game_mode(self):
+        with mock.patch.object(session.game_mode, "Awake") as awake:
+            self.assertEqual(self.awake({"DISPLAY": ":0"}, None), (False, []))
+        awake.return_value.close.assert_called_once()
+        with mock.patch.object(session.game_mode, "displays", lambda: []):
+            self.assertIn("under Power", self.awake({"DISPLAY": ":0"}, None)[1][0])
 
 
 class ClientTests(unittest.TestCase):
