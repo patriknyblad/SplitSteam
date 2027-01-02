@@ -87,7 +87,7 @@ class ConfigTests(unittest.TestCase):
                     Path(folder, name).write_text(f'#!/bin/sh\n[ -s "$1" ] && echo {name} > {folder}/out\n'
                                                   f"exit {status}\n")
                     Path(folder, name).chmod(0o755)
-                cli.cmd_settings(None)
+                cli.cmd_settings(mock.Mock(change=None))
                 out = Path(folder, "out")
                 return out.read_text().strip() if out.exists() else said.call_args[0][0][:14]
 

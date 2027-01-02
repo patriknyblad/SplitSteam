@@ -157,8 +157,9 @@ class LayersTest(unittest.TestCase):
         self.assertTrue(layers.mount_points())
 
     def test_usable(self):
-        with mock.patch.object(layers.subprocess, "run", return_value=subprocess.CompletedProcess(
-                [], 1, stdout="/a\n", stderr="")):
+        with mock.patch.object(layers.paths, "podman_command", lambda: ("podman",)), \
+                mock.patch.object(layers.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 1, stdout="/a\n", stderr="")):
             self.assertEqual(layers.usable([Path("/a"), Path("/b")], self.store), [Path("/a")])
 
 

@@ -212,6 +212,7 @@ class Updater:
         self.text, self.focus = "", 0
         self.answered = self.cancelled = False
         self.keyboard = Keyboard()
+        self.job = self.then = None  # instead of an update: its title, and what comes after it
         if notice == UPDATED:
             self.label = f"Updated to {self.version}"
         elif notice:
@@ -241,7 +242,7 @@ class Updater:
                          keys=self.keyboard.keys(),
                          at=[self.keyboard.row, self.keyboard.column])
         elif self.working:
-            shown["title"] = f"Updating to {self.release['version']}"
+            shown["title"] = self.job or f"Updating to {self.release['version']}"
         return shown
 
     def tell(self, text):
@@ -277,7 +278,7 @@ class Updater:
         elif word in ("ok", "enter") and buttons:
             self.choose(buttons[self.focus])
         elif word in ("back", "escape") and not self.working:
-            self.phase = "idle"
+            self.leave()
 
     def type(self, word):
         done = self.keyboard.press(word)
@@ -296,7 +297,14 @@ class Updater:
             self.text = "Stopping"
             self.task.process.send_signal(signal.SIGTERM)
         else:
-            self.phase = "idle"
+            self.leave()
+
+    def leave(self):
+        """Close the dialog."""
+        self.phase, self.job = "idle", None
+        then, self.then = self.then, None
+        if then:
+            then()
 
     # --- The work
 
@@ -311,6 +319,7 @@ class Updater:
             again = self.answered
             self.phase = "password"
             self.text = ("That wasn't right. Try again.\n" if again else
+                         "This adds a rule for AppArmor, which belongs to root.\n" if self.job else
                          "This update changes the controller service, which runs as root.\n"
                          ) + ("Use a real keyboard if you can. The keys you choose here can be "
                               "seen by others, and in recordings and streams.")
@@ -323,7 +332,7 @@ class Updater:
         if self.phase == "checking":
             self.checked(task)
         elif self.phase == "fetching" and not task.process.returncode and not self.cancelled:
-            self.run_installer(task.output)
+            self.run_installer(task.output, "--yes", "--no-steam")
         else:
             self.done(task)
 
@@ -350,7 +359,13 @@ class Updater:
         self.task = Task(curl("install.sh"), stdin=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)
 
-    def run_installer(self, script):
+    def change(self, title, flags, then):
+        """Let the installer that we have do something else. then: what to call afterwards."""
+        self.job, self.then, self.focus = title, then, 0
+        self.answered = self.cancelled = False
+        self.run_installer((paths.RELEASE / "install.sh").read_bytes(), *flags, "--yes")
+
+    def run_installer(self, script, *flags):
         self.phase, self.text = "installing", "Checking your system"
         self.askpass = Askpass()
         environ = {**os.environ, **self.askpass.environ()}
@@ -361,7 +376,7 @@ class Updater:
         with tempfile.TemporaryFile() as file:
             file.write(script)
             file.seek(0)
-            self.task = Task(["bash", "-s", "--", "--yes", "--no-steam"], stdin=file,
+            self.task = Task(["bash", "-s", "--", *flags], stdin=file,
                              stderr=subprocess.STDOUT, env=environ, pass_fds=inherit)
 
     def progress(self):
@@ -374,13 +389,15 @@ class Updater:
         if self.askpass:
             self.askpass.close()
             self.askpass = None
-        if self.phase != "fetching" and task.process.returncode == 0:
+        if self.job and task.process.returncode == 0:
+            self.leave()
+        elif self.phase != "fetching" and task.process.returncode == 0:
             self.restart = UPDATED
             self.tell("Updated. Starting again…")
         elif self.cancelled:
-            self.tell("The update was cancelled. Nothing was changed.")
+            self.tell(f"{'This' if self.job else 'The update'} was cancelled. Nothing was changed.")
         else:
-            self.tell("The update didn't work.\n" + failure(task.lines()))
+            self.tell(f"{'This' if self.job else 'The update'} didn't work.\n" + failure(task.lines()))
 
     def close(self):
         if self.askpass:  # first, so that sudo stops waiting

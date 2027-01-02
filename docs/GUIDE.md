@@ -90,6 +90,7 @@ If your terminal says that it doesn't know `splitsteam`, which is normal on Stea
 | `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
 | `splitsteam storage` | show what takes space, and delete it |
 | `splitsteam settings` | open the [settings](SETTINGS.md) in an editor |
+| `splitsteam settings podman=auto` | change one setting. Some are also on the join screen, under "Settings" |
 | `splitsteam add-to-steam` | add it to your Steam library |
 | `splitsteam remove-from-steam` | take it out again, while Steam is closed |
 | `splitsteam update` | install the newest version |

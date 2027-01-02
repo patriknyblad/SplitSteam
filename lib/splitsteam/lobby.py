@@ -28,6 +28,7 @@ CALM_SECONDS = 0.8
 RELEASE_SECONDS = 0.3  # the game must not see the press that closed the menu
 SONY = ("DualSense", "DualShock", "DUALSHOCK", "PLAYSTATION", "PS4", "PS5",
         "Sony")
+ON_TOP = ("storage", "update", "settings")  # next to each other
 MOVES = {"up", "down", "left", "right"}
 FLASH_SECONDS = 0.6  # a press lights up the controller's number, so that you find yourself
 MEMORY_PER_SCREEN = 2 << 30  # a guess: Steam alone, without a game
@@ -136,11 +137,12 @@ class Controller:
 class Page:
     """A question or a list in front of the menu. An action returns what press returns."""
 
-    def __init__(self, lobby, title, text, rows=(), buttons=(), focus=0):
+    def __init__(self, lobby, title, text, rows=(), buttons=(), focus=0, back=None):
         self.lobby, self.title, self.text = lobby, title, text
         self.rows = list(rows)        # (text, detail, action)
         self.buttons = list(buttons)  # (text, action)
         self.focus = focus            # the buttons come after the rows
+        self.back = back              # an action too: for a page that came from another one
 
     def dialog(self):
         rows = len(self.rows)
@@ -157,6 +159,8 @@ class Page:
         place = None
         if word in ("back", "escape"):
             self.lobby.page = None
+            if self.back:
+                self.back()
         elif word in ("up", "down") and rows:
             self.focus = max(0, min(self.focus + (1 if word == "down" else -1), rows))
         elif word in ("left", "right") and self.focus >= rows:
@@ -383,7 +387,7 @@ class Lobby:
             return "players", pad.screen if pad else 0
         focus = cursor.focus
         # Somebody else can have made it go away.
-        if focus not in (*self.rows(), "start", "exit", "update"):
+        if focus not in (*self.rows(), "start", "exit", *ON_TOP[1:]):
             focus = "screens"
         return focus, min(cursor.slot, self.choices.screens - 1)
 
@@ -398,9 +402,10 @@ class Lobby:
 
     def move(self, direction, number=None):
         cursor, rows = self.cursor(number), self.rows()
-        if cursor.focus in ("storage", "update"):  # next to each other
+        if cursor.focus in ON_TOP:
             if direction in ("left", "right"):
-                cursor.focus = "update" if direction == "right" else "storage"
+                place = ON_TOP.index(cursor.focus) + (1 if direction == "right" else -1)
+                cursor.focus = ON_TOP[max(0, min(place, len(ON_TOP) - 1))]
                 return
             cursor.focus = "storage"
         if direction in ("up", "down"):
@@ -440,7 +445,7 @@ class Lobby:
     def press(self, button, now, number=None):
         """Handle a button, or a key without a controller.
 
-        Returns "start", "exit", "update", "storage" or "leave" if that has to happen now.
+        Returns "start", "exit", "update", "storage", "settings" or "leave" if that has to happen now.
         """
         cursor, place = self.cursor(number), self.where(number)
         self.typing = number is None
@@ -475,7 +480,7 @@ class Lobby:
     def click(self, word):
         """Handle a button in the window. Returns what press returns."""
         name, _, number = word.partition(" ")
-        if name in ("exit", "update", "storage") or name == "start" and self.ready:
+        if name in ("exit", *ON_TOP) or name == "start" and self.ready:
             return self.confirm(name)
         if name in ("fewer", "more"):
             self.set_screens(self.choices.screens + (1 if name == "more" else -1))
@@ -743,7 +748,7 @@ class Nothing:
     close = step
 
 
-def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None):
+def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None, settings=None):
     """Let everyone join and choose. Return "start", "exit" or "restart".
 
     step: called about twice a second, to look after the players during a session.
@@ -779,7 +784,7 @@ def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None):
             return None
         action = (lobby.press(word, now, number) if number or word in MOVES | {"ok", "back"}
                   else lobby.click(word))
-        if lobby.page or action in ("update", "storage"):
+        if lobby.page or action in ON_TOP:
             lobby.owner = number
         if action == "leave":
             lobby.left(number)
@@ -790,6 +795,8 @@ def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None):
             updater.check()
         elif action == "storage":
             cleaner.open()
+        elif action == "settings":
+            settings.open()
         else:
             return action
         return None

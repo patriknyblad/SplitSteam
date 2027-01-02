@@ -5,6 +5,10 @@ about what the player notices.
 
 ## Unreleased
 
+- New page "Settings" on the join screen: choose which Podman is used and if the players see this PC's games, and look up all versions
+- SplitSteam brings its own Podman, so a PC without one needs no package for it. If your PC has Podman, nothing changes, and you can choose
+- `splitsteam settings NAME=VALUE` changes a setting without opening the file
+
 ## 0.11.1
 
 - In Game Mode, closing SplitSteam takes you back to Steam, and no longer to a black screen that says "Abort game"

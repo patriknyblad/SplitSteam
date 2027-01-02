@@ -27,8 +27,9 @@ echo "sudo $*" >> "$CALLS"
 [ "$1" = -v ] || exec "$@"''',
     "podman": '''
 echo "podman $*" >> "$CALLS"
-if [ "$1" = --root ]; then  # another drive has its own images
+if [ "$1" = --root ]; then  # another drive has its own images, and so has our own Podman
     mkdir -p "$2"; IMAGES=$2/images; touch "$IMAGES"; shift 4
+    [ "$1" != --tmpdir ] || shift 2
     [ "$1" != pull ] || echo "TMPDIR=$TMPDIR" >> "$CALLS"
 fi
 case "$1 $2" in
@@ -76,6 +77,14 @@ echo "udevadm $*" >> "$CALLS"
 }
 
 
+# Our own Podman in the releases. Nothing of it calls the one of the PC.
+OWN_PODMAN = """#!/bin/sh
+echo own >> "$CALLS"
+[ "$1" != --version ] || { echo "podman version 6.2.1"; exit; }
+exec "$OWN_PODMAN_STUB" "$@"
+"""
+
+
 def digest(version):
     return "ghcr.io/patriknyblad/splitsteam@sha256:" + version.replace(".", "").ljust(64, "0")
 
@@ -93,6 +102,14 @@ class InstallerTest(unittest.TestCase):
         """Build three real releases. Only 0.4.0 changes the broker."""
         cls.shared = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.shared.cleanup)
+        # 0.4.0 has a newer one.
+        for version in ("6.2.1", "6.3.0"):
+            folder = Path(cls.shared.name, version, "podman")
+            folder.mkdir(parents=True)
+            (folder / "podman").write_text(OWN_PODMAN.replace("6.2.1", version))
+            (folder / "podman").chmod(0o755)
+            subprocess.run(["tar", "-czf", f"{cls.shared.name}/podman-{version}-x86_64.tar.gz",
+                            "-C", folder.parent, "podman"], check=True)
         for version in ("0.2.0", "0.3.0", "0.4.0"):
             source = Path(cls.shared.name, "source")
             shutil.copytree(REPO, source, ignore=shutil.ignore_patterns(".git", "dist"))
@@ -106,7 +123,9 @@ class InstallerTest(unittest.TestCase):
                 [REPO / "scripts/package.sh", source,
                  Path(cls.shared.name, f"releases/download/v{version}")],
                 check=True, capture_output=True,
-                env={**os.environ, "IMAGE": digest(version), "IMAGE_LAYERS": layers(version)})
+                env={**os.environ, "IMAGE": digest(version), "IMAGE_LAYERS": layers(version),
+                     "PODMAN_FILE": "{}/podman-{}-x86_64.tar.gz".format(
+                         cls.shared.name, "6.3.0" if version == "0.4.0" else "6.2.1")})
             shutil.rmtree(source)
 
         # Every real command except the faked ones, so that a missing command
@@ -140,6 +159,12 @@ class InstallerTest(unittest.TestCase):
         for name, script in STUBS.items():
             if script is not None:
                 self.stub(name, script)
+        own = top / "own-podman"
+        own.write_text("#!/bin/sh\n" + STUBS["podman"] + "\n")
+        own.chmod(0o755)
+        (self.root / "sys/fs/cgroup").mkdir(parents=True)
+        (self.root / "sys/fs/cgroup/cgroup.controllers").touch()
+        self.stub("nft", "")
         (self.root / "dev").mkdir()
         (self.root / "dev/uinput").touch()
         self.env = {
@@ -148,6 +173,7 @@ class InstallerTest(unittest.TestCase):
             "CALLS": str(self.calls), "IMAGES": str(self.images),
             "SPLITSTEAM_BASE_URL": f"file://{self.server}",
             "SPLITSTEAM_TEST_ROOT": str(self.root),
+            "OWN_PODMAN_STUB": str(own), "XDG_RUNTIME_DIR": str(top / "run"),
         }
         self.top = top
 
@@ -469,8 +495,6 @@ class InstallerTest(unittest.TestCase):
             self.assertFalse(self.data.exists())
 
         refused("root", FAKE_UID="0")
-        refused("Podman 4.2.1 is too old", PODMAN_VERSION="4.2.1")
-        refused("Podman 3.4.4 is too old", PODMAN_VERSION="3.4.4")
         refused("no user IDs for containers", ID_RANGES="1")
         refused("Podman can't start containers", ID_RANGES="")
         self.gpu("0x10de")
@@ -576,7 +600,7 @@ class InstallerTest(unittest.TestCase):
         self.uninstall()
         self.assertEqual([p for p in self.root.rglob("*splitsteam*")], [])
 
-        (self.stubs / "podman").unlink()
+        (self.stubs / "newuidmap").unlink()
         self.assertIn("update SteamOS", self.run_script("--yes", status=1))
         self.assertNotIn("rpm-ostree", self.calls.read_text())
 
@@ -721,17 +745,161 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(list(card.iterdir()), [])
         self.assertFalse((self.data / "current").exists())
 
-    def test_missing_dependency(self):
+    # --- Our own Podman
+
+    def own_images(self):
+        return (self.data / "own-containers/images").read_text().split()
+
+    def test_own_podman_always_comes_along(self):
+        output = self.run_script("--yes")
+        self.assertIn("Podman 6.2.1", output)
+        self.assertEqual(len(os.listdir(self.data / "podman")), 1)
+        self.assertFalse((self.data / "own-containers").exists())  # but the PC's is used
+        # The next one is the same, so nothing is downloaded.
+        self.publish("0.2.0")
+        (self.server / "releases/download/v0.2.0/podman-6.2.1-x86_64.tar.gz").unlink()
+        self.run_script("--yes")
+        self.assertEqual(self.installed(), "0.2.0")
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        self.assertEqual(len(os.listdir(self.data / "podman")), 2)  # for going back
+        self.run_script("--rollback", "--yes")
+        self.assertEqual(self.installed(), "0.2.0")
+        self.assert_tidy()
+
+    def test_damaged_podman(self):
+        for content in (b"bad", None):
+            file = self.server / "releases/download/v0.3.0/podman-6.2.1-x86_64.tar.gz"
+            file.unlink() if content is None else file.write_bytes(content)
+            self.assertIn("The download of Podman", self.run_script("--yes", status=1))
+            self.assertFalse((self.data / "current").exists())
+
+    def test_a_pc_without_podman(self):
+        for version in (None, "4.2.1", "3.4.4", ""):
+            with self.subTest(version):
+                if version is None:
+                    (self.stubs / "podman").unlink()
+                else:
+                    self.stub("podman", f'[ "$1" = --version ] && echo "podman version {version}" '
+                                        '|| echo "podman $*" >> "$CALLS.wrong"')
+                output = self.run_script("--yes")
+                self.assertIn("Podman comes with SplitSteam", output)
+                self.assertEqual(self.own_images(), [digest("0.3.0")])
+                self.publish("0.4.0")
+                self.run_script("--yes")
+                self.publish("0.2.0")
+                self.run_script("--yes")
+                self.assertNotIn(digest("0.3.0"), self.own_images())
+                save = self.save()
+                self.uninstall()
+                self.assertFalse(save.exists())
+                self.assertFalse(self.data.exists())
+                wrong = Path(f"{self.calls}.wrong")
+                self.assertNotRegex(wrong.read_text() if wrong.exists() else "", "pull|run|unshare")
+                self.publish("0.3.0")
+
+    def test_uninstall_after_a_failed_install_with_own_podman(self):
         (self.stubs / "podman").unlink()
+        self.run_script("--yes", status=1, FAIL_RUN="broken")
+        self.assertTrue((self.data / "own-containers").exists())
+        self.clear_calls()
+        self.uninstall()
+        self.assertFalse(self.data.exists())
+        self.assertIn(f"unshare rm -rf {self.data}/own-containers", self.calls.read_text())
+
+    def test_own_podman_on_another_drive(self):
+        (self.stubs / "podman").unlink()
+        card = self.drive()
+        self.run_script("--yes", "--storage", str(card))
+        self.assertIn(digest("0.3.0"), (card / "splitsteam/own-containers/images").read_text())
+        self.assertEqual(self.drives_calls(), ["open", "close"])
+        self.uninstall()
+        self.assertEqual(list(card.iterdir()), [])
+
+    def test_changing_podman(self):
+        self.run_script("--yes")
+        config = self.home / ".config/splitsteam/config"
+        self.clear_calls()
+        self.run_script("--podman", "own", "--yes", status=1, FAIL_PULL="1")
+        self.assertNotIn("\npodman=", config.read_text())  # it stays as it was
+        output = self.run_script("--podman", "own", "--yes")
+        self.assertIn("Done!", output)
+        self.assertIn("\npodman=own\n", config.read_text())
+        self.assertEqual(self.own_images(), [digest("0.3.0")])
+        self.assertNotIn("sudo", self.calls.read_text())
+        self.assertEqual(self.images.read_text().split(), [digest("0.3.0")])  # until asked
+        self.run_script("--remove-unused-image", "--yes")
+        self.assertEqual(self.images.read_text().split(), [])
+        self.assertEqual(self.own_images(), [digest("0.3.0")])
+
+        # Updates know about it.
+        self.publish("0.4.0")
+        self.run_script("--yes")
+        self.assertIn(digest("0.4.0"), self.own_images())
+        self.assertEqual(self.images.read_text().split(), [])
+
+        self.run_script("--podman", "auto", "--yes")
+        self.assertNotIn("\npodman=", config.read_text())
+        self.assertEqual(self.images.read_text().split(), [digest("0.4.0")])
+        self.run_script("--remove-unused-image", "--yes")
+        self.assertFalse((self.data / "own-containers").exists())
+        self.assertIn("needs own or auto", self.run_script("--podman", "x", status=1))
+
+    def test_what_own_podman_needs(self):
+        self.stub("podman", "exit 1")
+        (self.stubs / "nft").unlink()
+        self.assertIn("Package   nftables", re.sub(r"\x1b\[\d*m", "", self.run_script(
+            "--yes", status=1)))
+        self.stub("nft", "")
+        (self.root / "sys/fs/cgroup/cgroup.controllers").unlink()
+        self.assertIn("cgroups", self.run_script("--yes", status=1))
+        self.assertFalse(self.data.exists())
+
+    def test_ubuntu_needs_a_rule_for_own_podman(self):
+        rule = self.root / "etc/apparmor.d/splitsteam-podman"
+        limit = self.root / "proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+        limit.parent.mkdir(parents=True)
+        limit.write_text("1\n")
+        self.stub("apparmor_parser", 'echo "apparmor_parser $*" >> "$CALLS"')
+        self.run_script("--yes")
+        self.assertFalse(rule.exists())  # the PC's has one
+        output = self.run_script("--podman", "own", "--yes")
+        self.assertIn("may make containers", output)
+        self.assertIn(f'"{self.data}/podman/*/bin/{{podman,crun}}"', rule.read_text())
+        calls = self.calls.read_text()
+        self.assertIn(f"apparmor_parser --replace {rule}", calls)
+        self.assertLess(calls.index("--replace"), calls.rindex(" pull "))
+        self.clear_calls()
+        self.run_script("--yes")
+        self.assertNotIn("sudo", self.calls.read_text())
+        self.uninstall()
+        self.assertFalse(rule.exists())
+
+    def test_going_back_to_a_version_without_podman(self):
+        self.publish("0.2.0")
+        self.run_script("--yes")
+        self.publish("0.3.0")
+        self.run_script("--yes")
+        file = self.data / "releases/0.2.0/release.txt"
+        file.write_text(re.sub("(?m)^podman.*\n", "", file.read_text()))
+        self.run_script("--podman", "own", "--yes")
+        self.assertIn("can't use its own Podman", self.run_script("--rollback", "--yes", status=1))
+        self.assertEqual(self.installed(), "0.3.0")
+        self.run_script("--podman", "auto", "--yes")
+        self.run_script("--rollback", "--yes")
+        self.assertEqual(self.installed(), "0.2.0")
+
+    def test_missing_dependency(self):
+        (self.stubs / "newuidmap").unlink()
         output = self.run_terminal("--yes", answers=[("Install it now?", "")])
         self.assertIn("NEEDS SOMETHING THAT YOUR SYSTEM DOESN'T HAVE", output)
-        self.assertIn("sudo rpm-ostree install podman", output)
+        self.assertIn("sudo rpm-ostree install shadow-utils", output)
         self.assertNotIn("rpm-ostree", self.calls.read_text())
         # No terminal means no.
         self.run_script("--yes", status=1)
         self.assertNotIn("rpm-ostree", self.calls.read_text())
         output = self.run_terminal(answers=[("Install it now?", "y")])
-        self.assertIn("rpm-ostree install podman", self.calls.read_text())
+        self.assertIn("rpm-ostree install shadow-utils", self.calls.read_text())
         self.assertIn("reboot", output)
         self.assertFalse(self.data.exists())
 

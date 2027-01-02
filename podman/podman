@@ -1,0 +1,15 @@
+#!/bin/sh
+# SplitSteam's own Podman. It works from any folder, and uses nothing of the PC's Podman:
+# not its programs, its settings or its images. Whoever runs this says where the images are.
+# What else it would write in the home folder goes in data/ here.
+here=$(dirname "$(readlink -f "$0")")
+export CONTAINERS_CONF="$here/containers.conf" \
+    CONTAINERS_STORAGE_CONF="$here/storage.conf" \
+    CONTAINERS_REGISTRIES_CONF="$here/registries.conf" \
+    CONTAINERS_POLICY_JSON="$here/policy.json" \
+    CONTAINERS_HELPER_BINARY_DIR="$here/bin" \
+    XDG_DATA_HOME="$here/data" \
+    CONTAINERS_RUNROOT="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/splitsteam-podman/none" \
+    PATH="$here/bin:$PATH:/usr/sbin:/sbin"  # the last two for nft
+# These two would otherwise be the ones of the PC, if it has them.
+exec "$here/bin/podman" --conmon "$here/bin/conmon" --runtime "$here/bin/crun" "$@"

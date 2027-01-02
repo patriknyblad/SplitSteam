@@ -2,13 +2,15 @@
 
 SplitSteam needs no settings. It fits itself to your screen, and finds your games in the usual places. Use them
 if you want something else. Players, screens and the picture's shape aren't here. You choose those on the join
-screen.
+screen. It also has a page "Settings", for `podman` and `share_games`.
 
 Open the file with:
 
     splitsteam settings
 
-It's `~/.config/splitsteam/config`. The installer also offers to open it.
+It's `~/.config/splitsteam/config`. The installer also offers to open it. To change one without opening it:
+
+    splitsteam settings refresh=60
 
 - Each setting has its own line: `name=value`, without quotes.
 - A line that starts with `#` is off. Remove the `#` to turn it on. A `#` after a value doesn't work.
@@ -25,6 +27,7 @@ It's `~/.config/splitsteam/config`. The installer also offers to open it.
 | [`refresh`](#refresh) | Pictures per second | What your screen does |
 | [`layout`](#layout) | How the screen is split the first time | `side-by-side` |
 | [`gamescope_args`](#gamescope_args) | Extra options for Gamescope | None |
+| [`podman`](#podman) | Which Podman runs the players | `auto` |
 
 ## folders
 
@@ -102,3 +105,17 @@ options, for all players. The example makes a smaller picture look sharper with 
 
 For people who know what they do: a wrong option keeps the players from starting. Then remove it, and look at
 `splitsteam logs p1`.
+
+## podman
+
+    podman=own
+
+[Podman](https://podman.io) runs each player's Steam in a container.
+
+- `auto`: your PC's Podman, if it's 4.3 or newer. Otherwise SplitSteam's own, which always comes along.
+- `own`: always SplitSteam's own. It has its own images and settings, and doesn't touch your PC's.
+
+Change it on the join screen, under "Settings", or with `splitsteam settings podman=own`. Both also get the player image for
+it, which each Podman needs for itself. Players, games and saves stay as they are.
+
+If SplitSteam doesn't start after that, run `splitsteam settings podman=auto`.

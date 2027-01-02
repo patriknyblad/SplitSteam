@@ -65,7 +65,10 @@ def cmd_stop(_args):
 def checks():
     """Yield (what, passed, what to do about it)."""
     yield f"SplitSteam {paths.version()}", True, ""
-    yield "podman", bool(shutil.which("podman")), "run the installer again"
+    kind = paths.podman_kind()
+    found = paths.pc_podman() if kind == "pc" else (paths.own_podman() or [None])[0]
+    yield (f"Podman {found}, {'of this PC' if kind == 'pc' else 'SplitSteam’s own'}" if found
+           else "Podman", bool(found), "run the installer again")
     if paths.STORAGE.is_symlink():
         yield (f"storage: {os.readlink(paths.STORAGE)}",
                (paths.STORAGE / paths.STORAGE_MARKER).exists(), "connect that drive")
@@ -153,8 +156,27 @@ def cmd_add_to_menu(_args):
     return 0
 
 
-def cmd_settings(_args):
-    """Open the settings in the desktop's editor, or else in the terminal's."""
+def cmd_settings(args):
+    """Open the settings in the desktop's editor, or else in the terminal's. Or change one."""
+    if args.change:
+        name, equals, value = map(str.strip, args.change.partition("="))
+        if not equals or name not in paths.DEFAULTS:
+            raise Problem(f"say which setting, such as podman=auto. There are: {', '.join(paths.DEFAULTS)}")
+        if name == "podman" and not args.write:  # it may need the player image too
+            return subprocess.run(["bash", str(paths.RELEASE / "install.sh"), "--podman", value],
+                                  check=False).returncode
+        old = paths.CONFIG.read_text() if paths.CONFIG.exists() else None
+        paths.change_setting(name, value)
+        try:
+            paths.config()
+        except Problem:
+            if old is None:
+                paths.CONFIG.unlink()
+            else:
+                paths.CONFIG.write_text(old)
+            raise
+        say(f"{name}={value}. It counts from the next start.")
+        return 0
     paths.write_settings()
     if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"):
         try:
@@ -343,8 +365,10 @@ def parser():
     add.set_defaults(run=cmd_add_to_steam)
     commands.add_parser("add-to-menu", help="add SplitSteam to this PC's menu, and its settings file"
                         ).set_defaults(run=cmd_add_to_menu)
-    commands.add_parser("settings", help="open the settings in an editor"
-                        ).set_defaults(run=cmd_settings)
+    changing = commands.add_parser("settings", help="open the settings in an editor, or change one")
+    changing.add_argument("change", nargs="?", metavar="NAME=VALUE", help="such as podman=auto")
+    changing.add_argument("--write", action="store_true", help=argparse.SUPPRESS)  # for the installer
+    changing.set_defaults(run=cmd_settings)
     commands.add_parser("remove-from-steam", help="take it out again, while Steam is closed"
                         ).set_defaults(run=cmd_remove_from_steam)
     updating = commands.add_parser("update", help="install the newest version")

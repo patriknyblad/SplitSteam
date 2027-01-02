@@ -1,0 +1,14 @@
+SplitSteam's own Podman
+
+These programs are not SplitSteam's. They come unchanged from podman-static, which builds
+them without any dependencies: https://github.com/mgoltzsche/podman-static (Apache-2.0).
+The exact image is in scripts/podman.sh of SplitSteam. Each has its own licence, and its
+source code is here:
+
+  podman        Apache-2.0                     https://github.com/containers/podman
+  conmon        Apache-2.0                     https://github.com/containers/conmon
+  crun          GPL-2.0-or-later               https://github.com/containers/crun
+  netavark      Apache-2.0                     https://github.com/containers/netavark
+  aardvark-dns  Apache-2.0                     https://github.com/containers/aardvark-dns
+  passt, pasta  GPL-2.0-or-later, BSD-3-Clause https://passt.top
+  catatonit     GPL-2.0-or-later               https://github.com/openSUSE/catatonit

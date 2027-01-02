@@ -2,6 +2,8 @@
 import contextlib
 import functools
 import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -19,9 +21,11 @@ BROKER_SOCKET = "/run/splitsteam/broker.sock"
 # so can the number of controllers. The broker has the same list.
 PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 
+OLDEST_PODMAN = (4, 3)
+
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": "", "share_games": "yes", "folders": ""}
+            "gamescope_args": "", "share_games": "yes", "folders": "", "podman": "auto"}
 # Where the PC's games and their files usually are. What a PC doesn't have is skipped.
 FOLDERS = "~:/run/media:/media:/var/mnt:/mnt:/var/lib/flatpak"
 # The player image has its own of these. The second ones also with everything in them.
@@ -42,18 +46,70 @@ def check_storage():
 
 
 @functools.cache
-def podman_command():
-    """Podman, with its images on the chosen drive.
+def pc_podman():
+    """The version of the PC's Podman, or None if it has none that we can use."""
+    if not shutil.which("podman"):
+        return None
+    try:
+        done = subprocess.run(["podman", "--version"], check=False, timeout=20,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"(\d+)\.(\d+)\S*\s*$", done.stdout)
+    if not found or (int(found[1]), int(found[2])) < OLDEST_PODMAN:
+        return None
+    return found[0].strip()
 
-    Podman notices a reboot only once for all storage folders. Whoever comes later
-    keeps containers that look like they still run. So the user's own go first.
-    """
+
+def own_podman():
+    """Ours, which comes with this release: (version, program). None if it isn't there."""
+    release = read_pairs(RELEASE / "release.txt")
+    program = DATA / "podman" / release.get("podman_id", "-") / "podman"
+    return (release["podman"], str(program)) if program.exists() else None
+
+
+@functools.cache
+def podman_kind():
+    """Which Podman we use: "pc" or "own". install.sh decides the same way."""
+    if read_pairs(CONFIG).get("podman") == "own" or not pc_podman():
+        return "own"
+    return "pc"
+
+
+def podman_program():
+    """What to start, as a full path. None if there is no Podman at all."""
+    if podman_kind() == "own":
+        own = own_podman()
+        return own and own[1]
+    return shutil.which("podman")
+
+
+def image_folder(kind):
+    """Where that Podman keeps our images. None if it's Podman's normal folder."""
+    if kind == "own":
+        return (STORAGE if STORAGE.is_symlink() else DATA).resolve() / "own-containers"
+    return STORAGE.resolve() / "containers" if STORAGE.is_symlink() else None
+
+
+@functools.cache
+def podman_command(kind=None):
+    """Podman, with its images on the chosen drive. kind: see podman_kind."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    if (kind or podman_kind()) == "own":
+        own = own_podman()
+        if not own:
+            raise Problem("SplitSteam's own Podman is missing. Run the installer again to repair it")
+        # Nothing in common with the PC's Podman, or they could break each other's files.
+        return (own[1], "--root", str(image_folder("own")),
+                "--runroot", f"{runtime}/splitsteam-podman/containers",
+                "--tmpdir", f"{runtime}/splitsteam-podman/tmp")
     if not STORAGE.is_symlink():
         return ("podman",)
+    # Podman notices a reboot only once for all storage folders. Whoever comes later
+    # keeps containers that look like they still run. So the user's own go first.
     subprocess.run(["podman", "ps", "--quiet"], check=False, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
-    return ("podman", "--root", f"{STORAGE.resolve()}/containers",
+    return ("podman", "--root", str(image_folder("pc")),
             "--runroot", f"{runtime}/splitsteam-containers")
 
 
@@ -88,6 +144,8 @@ def config(path=CONFIG):
             raise Problem(f"{key} in {path} must be a whole number")
     if settings["share_games"] not in ("yes", "no"):
         raise Problem(f"share_games in {path} must be yes or no")
+    if settings["podman"] not in ("auto", "own"):
+        raise Problem(f"podman in {path} must be auto or own")
     for folder in folders(settings):
         if not can_share(folder):
             raise Problem(f"folders in {path} has one that can't be shared: {folder}")
@@ -168,6 +226,11 @@ SETTINGS = f"""# SplitSteam's settings. You don't need any of them.
 # More options for Gamescope, which shows each player's picture. A wrong one keeps the
 # players from starting. This one makes a smaller picture look sharper:
 #gamescope_args=-F fsr --sharpness 5
+
+# SplitSteam runs each player with Podman. It uses your PC's, or brings its own if your PC
+# has none. This always uses its own. Change it on the join screen, under Settings, because
+# that also gets what it needs:
+#podman=own
 """
 
 
@@ -176,6 +239,31 @@ def write_settings():
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(FileExistsError), open(CONFIG, "x") as file:
         file.write(SETTINGS)
+
+
+def change_setting(name, value):
+    """Change one line of the settings, and leave the rest alone. The default: no line."""
+    write_settings()
+    path = CONFIG.resolve()  # it can be a link
+    lines, place, found = path.read_text().splitlines(), None, False
+    kept = []
+    for line in lines:
+        key, equals, _ = line.partition("=")
+        if equals and key.strip() == name:
+            if value == DEFAULTS[name] or found:
+                continue
+            line, found = f"{name}={value}", True
+        kept.append(line)
+        if line.startswith(f"#{name}="):  # below its explanation
+            place = len(kept)
+    if value != DEFAULTS[name] and not found:
+        if place is None and kept and kept[-1].strip():
+            kept.append("")
+        kept.insert(len(kept) if place is None else place, f"{name}={value}")
+    new = path.with_name(f"{path.name}.new")
+    new.write_text("".join(f"{line}\n" for line in kept))
+    new.chmod(path.stat().st_mode & 0o777)
+    new.replace(path)
 
 
 def version():
