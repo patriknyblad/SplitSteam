@@ -90,17 +90,20 @@ if (( failed )) && [[ -e $top/rule ]]; then
     show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
     sudo apparmor_parser --remove "$top/rule"
     unpack() { mkdir -p "$store/$1" && tar -C "$store/$1" --strip-components 1 -xzf "$file"; }
-    for i in tarred tarunshared cpunshared; do unpack "$i"; done
-    mkdir "$store/copy"; cp -rp "$store/tarred/bin" "$store/copy/"
-    show tarunshared
-    rm "$store/cpunshared/bin/podman"; cp "$src" "$store/cpunshared/bin/"; show cpunshared
+    cp -r "$store/id" "$top/settings"
+    envs=(env CONTAINERS_CONF="$top/settings/containers.conf" CONTAINERS_STORAGE_CONF="$top/settings/storage.conf" XDG_DATA_HOME="$top/settings/data")
+    show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/settings/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
     sudo apparmor_parser --replace "$top/rule"
-    for i in id tarred tarunshared cpunshared copy; do show "$i"; done
-    mv "$store/id" "$store/renamed"; show renamed; mv "$store/copy" "$store/id"; show id
-    mkdir "$store/late"; cp -p "$store/renamed/bin/podman" "$store/late/podman"; mkdir "$store/late/bin"; mv "$store/renamed/bin/podman" "$store/late/bin/"; show late
-    stat "$store/late/bin/podman" "$store/id/bin/podman"; lsattr "$store/late/bin/podman" "$store/id/bin/podman"
-    python3 -c 'import os,sys; [print(p, {a: os.getxattr(p, a) for a in os.listxattr(p)}) for p in sys.argv[1:]]' "$store/late/bin/podman" "$store/id/bin/podman"
-    sudo lsof "$store/late/bin/podman" 2>/dev/null; ps -eo pid,args | grep "[o]wn-podman" | cut -c1-200
+    unpack tarred; show id; show tarred
+    mv "$store/id" "$store/renamed"; show renamed
+    mv "$store/tarred" "$store/id"; show id; mv "$store/renamed" "$store/back"; show back
+    mv "$store/id" "$store/ie"; show ie; cp -r "$store/ie" "$store/id"; show id
+    hash=$(sha256sum "$file" | cut -d' ' -f1); mkdir "$top/new"; tar -C "$top/new" -xzf "$file"; mv "$top/new" "$store/$hash"
+    "$store/$hash/podman/podman" --version; mkdir "$store/h"; mv "$store/$hash/podman" "$store/h/x"
+    mv "$store/h/x" "$store/$hash.2"; show "$hash.2"
+    "$store/$hash.2/podman" unshare cat /proc/self/attr/current
+    w=("$store/$hash.2/podman" --root "$top/images" --runroot "$runtime/run" --tmpdir "$runtime/tmp")
+    "${w[@]}" run --rm --pull=never --init --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined --security-opt unmask=ALL --security-opt label=disable "$image" sh -c 'cat /proc/self/attr/current; unshare -Ur id -u'
     sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
     sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
     echo "--- the same with the system's Podman"
