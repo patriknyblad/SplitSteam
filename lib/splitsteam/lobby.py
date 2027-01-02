@@ -550,10 +550,10 @@ class Stick:
     AXES = {0: ("left", "right"), 1: ("up", "down")}  # ABS_X and ABS_Y
     PUSHED, RELEASED = 0.6, 0.3    # of the way to the edge
 
-    def __init__(self, fd):
+    def __init__(self, file):
         self.ranges, self.pushed = {}, set()
         for axis in self.AXES:
-            found = inputs.axis_range(fd, axis)
+            found = file.stick_range(axis)
             if found:
                 self.ranges[axis] = found
 
@@ -577,7 +577,8 @@ class Pads:
 
     broker: for the menu. Then those of the players count too. They stay with their player, so
     that the games don't lose them, but only we get what is pressed until close().
-    hear: gets all of that too, because force_quit.Watcher doesn't.
+    hear: gets all of that too, because force_quit.Watcher doesn't. Raw files can't be grabbed,
+    but the broker keeps them from the games in the menu. There, the Watcher still gets it.
     """
 
     WORDS = {"A": "ok", "B": "back", "LB": "previous", "RB": "next",
@@ -585,13 +586,13 @@ class Pads:
 
     def __init__(self, broker=None, hear=None):
         self.broker, self.hear = broker, hear
-        self.open = {}     # Device -> fd
+        self.open = {}     # Device -> File
         self.sticks = {}   # Device -> Stick
         self.numbers = {}  # Device -> the number of the controller
 
     @staticmethod
     def _devices(place):
-        return {device for path in inputs.PLAYER_INPUT.glob(f"{place}*/event*")
+        return {device for path in inputs.files_of(f"{place}*")
                 if (device := inputs.describe(path.parent.name, path))}
 
     def _numbers(self):
@@ -611,7 +612,7 @@ class Pads:
             found.update((device, self.numbers[device]) for device in theirs
                          if self.numbers[device])
         for device in self.open.keys() - found.keys():
-            os.close(self.open.pop(device))
+            self.open.pop(device).close()
         self.numbers.update(found)
         for device in found.keys() - self.open.keys():
             self._open(device)
@@ -619,32 +620,30 @@ class Pads:
     def _open(self, device):
         playing = device.player in PLAYERS
         try:
-            fd = os.open(device.path, (os.O_RDWR if playing else os.O_RDONLY) | os.O_NONBLOCK)
+            file = inputs.File(device.path, os.O_RDWR if playing else os.O_RDONLY)
         except OSError:  # gone, or still being handed over
             return
-        if playing:
+        if playing and not file.raw:
             try:
-                inputs.grab(fd)
+                inputs.grab(file.fd)
             except OSError:
                 # Then it has to be unplugged for the game. It comes back in another folder.
-                os.close(fd)
+                file.close()
                 self.broker.ask("assign", pad=self.numbers[device], player=None)
                 return
-        self.open[device], self.sticks[device] = fd, Stick(fd)
+        self.open[device], self.sticks[device] = file, Stick(file)
 
     def read(self):
         """Return (controller's number, word) for every press since the last time."""
         found = []
-        for device, fd in list(self.open.items()):
+        for device, file in list(self.open.items()):
             try:
-                data = os.read(fd, inputs.EVENT.size * 256)
-            except BlockingIOError:
-                continue
+                data = file.read()
             except OSError:  # unplugged
-                os.close(self.open.pop(device))
+                self.open.pop(device).close()
                 continue
             number = self.numbers[device]
-            if self.hear and device.player in PLAYERS:
+            if self.hear and device.player in PLAYERS and not file.raw:
                 self.hear(device, data)
             found += [(number, self.WORDS[press.button])
                       for press in inputs.presses(device, data) if press.button in self.WORDS]
@@ -652,8 +651,8 @@ class Pads:
         return found
 
     def close(self):
-        for fd in self.open.values():
-            os.close(fd)
+        for file in self.open.values():
+            file.close()
         self.open = {}
 
 
@@ -806,8 +805,8 @@ def run(broker, window, lobby, updater, cleaner, say, step=None, hear=None, sett
         while True:
             pads.scan()
             show()
-            select.select([*([] if gone else [broker.sock]), window, *pads.open.values(),
-                           *updater.files(), *cleaner.files()], [], [], 0 if broker.events else inputs.SCAN_SECONDS)
+            inputs.wait(pads.open.values(), 0 if broker.events else inputs.SCAN_SECONDS,
+                        [*([] if gone else [broker.sock]), window, *updater.files(), *cleaner.files()])
             for event in events():
                 if event["event"] == "joined":
                     lobby.joined(event["pad"], event["name"], time.monotonic())

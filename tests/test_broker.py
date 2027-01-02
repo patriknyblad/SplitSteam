@@ -32,8 +32,9 @@ class FakeHardware:
         self.pipes = {}
         self.dirs = None
         self.added = []
+        self.can_be_quiet = lambda path, place: False
         self.modes, self.revoked, self.replugged = {}, [], []
-        self.pressed = broker.pressed
+        self.pressed, self.steam_pressed = broker.pressed, broker.steam_pressed
 
     def plug(self, pad, number):
         self.pads.append(pad)
@@ -76,6 +77,9 @@ class FakeHardware:
 
     def remove_dirs(self):
         self.dirs = None
+
+    def set_quiet(self, place, on):
+        self.quiet = on
 
     def add_node(self, player, name, numbers, uid, gid):
         assert not any(name in nodes for nodes in self.dirs.values()), "node in two places"
@@ -150,6 +154,130 @@ class SysfsTests(unittest.TestCase):
                 os.waitpid(pid, 0)
                 for fd in (ready, ready_child, done, done_child):
                     os.close(fd)
+
+
+class SteamControllerTests(unittest.TestCase):
+    """A folder like /sys, with what a real one has."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name).resolve()
+        (self.top / "class").mkdir()
+        patch = mock.patch.object(broker, "SYS_RAW", self.top / "class")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def device(self, path, raw=None, events=(), phys=""):
+        device = self.top / path
+        device.mkdir(parents=True)
+        (device / "uevent").write_text(f"HID_NAME=Valve\nHID_PHYS={phys}\nHID_UNIQ=FX\n")
+        for number in events:
+            event = device / f"input/input{number}/event{number}"
+            event.mkdir(parents=True)
+            (event / "dev").write_text(f"13:{number}")
+        if raw is not None:
+            (device / f"hidraw/hidraw{raw}").mkdir(parents=True)
+            (device / f"hidraw/hidraw{raw}/dev").write_text(f"243:{raw}")
+            (device / f"hidraw/hidraw{raw}/device").symlink_to(device)
+            (self.top / f"class/hidraw{raw}").symlink_to(device / f"hidraw/hidraw{raw}")
+        return device
+
+    def interface(self, number):
+        folder = self.top / f"5-1:1.{number}"
+        folder.mkdir()
+        (folder / "bInterfaceNumber").write_text(f"0{number}\n")
+
+    def puck(self):
+        for number in (2, 3, 6):
+            self.interface(number)
+        self.device("5-1:1.6/0003:28DE:1304.0005", raw=4)  # the puck itself
+        return [self.device("5-1:1.2/0003:28DE:1304.0001", events=[3], phys="usb-1/input2"),
+                self.device("5-1:1.2/0003:28DE:1304.0007", raw=0),
+                self.device("5-1:1.3/0003:28DE:1304.0002", events=[5, 9], phys="usb-1/input3"),
+                self.device("5-1:1.3/0003:28DE:1304.000B", raw=7)]
+
+    def test_puck(self):
+        """From a real PC with Linux 7.3: a second device has the raw file."""
+        one, _, two, _ = self.puck()
+        self.device("0005:054C:0CE6.0010", raw=9)
+        self.assertEqual({path: raw.name for path, raw in broker.steam_controllers().items()},
+                         {one: "hidraw0", two: "hidraw7"})
+        with mock.patch.object(broker, "SYS_INPUT", self.top / "none"):
+            self.assertEqual(sorted(broker.physical_pads()), [
+                Pad(one, "Steam Controller", "FX", "usb-1/input2"),
+                Pad(two, "Steam Controller", "FX", "usb-1/input3")])
+        self.assertEqual(broker.raw_nodes(two), {"hidraw7": (243, 7)})
+        self.assertEqual(sorted(broker.host_nodes(two)),
+                         [Path("/dev/hidraw7"), Path("/dev/input/event5"), Path("/dev/input/event9")])
+        self.assertEqual(len(broker.pointer_nodes(two)), 2)
+
+    def test_its_gamepad_is_not_another_controller(self):
+        """Linux makes one as soon as no program has the raw file open."""
+        one, *_ = self.puck()
+        pad = one / "input/input8"
+        (pad / "capabilities").mkdir(parents=True)
+        (pad / "capabilities/key").write_text("7fdb000000000000 0 0 0 0")
+        (self.top / "inputs/event8").mkdir(parents=True)
+        (self.top / "inputs/event8/device").symlink_to(pad)
+        with mock.patch.object(broker, "SYS_INPUT", self.top / "inputs"):
+            self.assertEqual(len(broker.physical_pads()), 2)
+
+    def test_who_has_it_open(self):
+        device = self.device("uhid/0003:28DE:1302.0001", raw=1, events=[4])
+        (self.top / "p1").mkdir()
+        file, library = self.top / "p1/hidraw1", self.top / "quiet-controllers.so"
+        file.touch()
+        source = REPO / "container/quiet-controllers.c"
+        subprocess.run(["gcc", "-shared", "-fPIC", "-o", library, source], check=True)
+        here = os.readlink("/proc/self/ns/user")
+
+        def check(library=None, inside=True):
+            environ = {**os.environ, **({"LD_PRELOAD": str(library)} if library else {})}
+            with open(file, "rb") as opened, subprocess.Popen(
+                    ["sh", "-c", "echo; read x"], env=environ, pass_fds=[opened.fileno()],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE) as program:
+                program.stdout.readline()
+                real = os.readlink
+
+                def readlink(path):
+                    return ("another" if inside and str(path) == f"/proc/{program.pid}/ns/user"
+                            else here if str(path).endswith("ns/user") else real(path))
+                with mock.patch.object(broker, "ROOT", self.top), \
+                        mock.patch.object(broker.os, "readlink", readlink):
+                    return broker.can_be_quiet(device, "p1")
+        self.assertTrue(check(inside=False), "the menu itself")
+        self.assertFalse(check())
+        self.assertTrue(check(library))
+        other = self.device("uhid/0005:057E:2009.0001", raw=2, events=[5])
+        self.assertFalse(broker.can_be_quiet(other / "input/input5", "p1"), "the library can't do it")
+
+    def test_older_linux(self):
+        device = self.device("uhid/0003:28DE:1302.0001", raw=1, events=[4])
+        self.assertEqual(broker.raw_nodes(device), {"hidraw1": (243, 1)})
+
+    def test_bluetooth(self):
+        one = self.device("uhid/0005:28DE:1303.0001", events=[4])
+        self.device("uhid/0005:28DE:1303.0002", raw=1)
+        self.assertEqual(list(broker.steam_controllers()), [one])
+        self.device("uhid/0005:28DE:1303.0003", events=[5])
+        self.device("uhid/0005:28DE:1303.0004", raw=2)
+        self.assertEqual(broker.steam_controllers(), {}, "a guess could mix up the players")
+
+    def test_pressed(self):
+        reader, writer = os.pipe2(os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+
+        def send(*buttons, before):
+            for each in buttons:
+                os.write(writer, (b"\x42\0" + each.to_bytes(4, "little")).ljust(64, b"\0"))
+            return broker.steam_pressed(reader, before)
+        self.assertEqual(send(before=None), (False, None))
+        self.assertEqual(send(1, 1, before=None), (False, 1), "held since before")
+        self.assertEqual(send(0, 1, before=1), (True, 1))
+        self.assertEqual(send(1, before=1), (False, 1))
+        self.assertEqual(send(1 << 20, 1 << 29, before=0), (False, 0), "only touched")
 
 
 class MatchTests(unittest.TestCase):
@@ -438,6 +566,73 @@ class SessionTests(unittest.TestCase):
                 self.hw.unplug(one)
                 session.tick()
                 self.assertEqual(self.used(), {})
+
+    def test_steam_controller(self):
+        """It only has a raw file, whatever the setting says. Steam never sees it in the menu."""
+        joined = []
+        session = broker.Session(self.hw, 1000, 1000, joined.append)
+        one = Pad(Path("/sys/5-1:1.2/0003:28DE:1304.0001"), "Steam Controller", "FX", "usb-1/input2")
+        self.hw.pads, self.hw.raw = [one], {one.path: {"hidraw0": (243, 0)}}
+        self.hw.pointers[one.path] = ["event3"]
+        self.hw.modes["event3"] = 0o660
+        session.listen(True)
+        fd, = session.listening
+        for buttons in (0, 1):
+            self.hw.send(one, (b"\x42\0" + bytes([buttons])).ljust(64, b"\0"))
+            session.input_ready(fd)
+            self.assertEqual(len(session.pads), buttons)
+        self.assertEqual(session.buttons, {})
+        self.assertEqual(self.used(), {"c1": {"silent-hidraw0": (243, 0)}})
+        self.assertEqual((self.hw.modes["event3"], self.hw.taken), (0o600, ["event3"]), "no mouse")
+        session.assign(1, "p2")
+        self.assertEqual(self.used(), {"p2": {"hidraw0": (243, 0)}})
+        session.menu(True)
+        self.assertEqual(self.used(), {"p2": {"silent-hidraw0": (243, 0)}})
+        session.menu(False)
+        self.assertEqual(self.used(), {"p2": {"hidraw0": (243, 0)}})
+        session.close()
+        self.assertEqual((self.hw.modes["event3"], self.hw.replugged), (0o660, [one.path]))
+
+    def test_the_menu_with_our_library(self):
+        """Then nobody loses a controller. Without it in a program that opens the file, it goes."""
+        session = broker.Session(self.hw, 1000, 1000, lambda event: None)
+        steam = Pad(Path("/sys/5-1:1.2/0003:28DE:1304.0001"), "Steam Controller", "FX", "usb-1/input2")
+        sony = pad(1, phys="a")
+        self.hw.plug(sony, 1)
+        self.hw.pads.append(steam)
+        self.hw.raw = {steam.path: {"hidraw0": (243, 0)}, sony.path: {"hidraw1": (243, 1)}}
+        session.pads = {1: sony, 2: steam}
+        session.raw(True)
+        session.assign(1, "p1")
+        session.assign(2, "p2")
+        self.wait()
+        session.tick()
+        before = self.used()
+        self.assertEqual(before, {"p1": {"event1": (13, 65), "hidraw1": (243, 1)},
+                                  "p2": {"hidraw0": (243, 0)}})
+        self.hw.can_be_quiet = lambda path, place: True
+        self.hw.added.clear()
+        session.menu(True)
+        self.assertEqual((self.used(), self.hw.added, self.hw.quiet), (before, [], True))
+        self.hw.can_be_quiet = lambda path, place: False
+        session.tick()
+        self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}, "p2": {"silent-hidraw0": (243, 0)}})
+        session.menu(False)
+        self.assertFalse(self.hw.quiet)
+
+    def test_the_menu_takes_raw_files(self):
+        session = broker.Session(self.hw, 1000, 1000, lambda event: None)
+        one = pad(1, phys="a")
+        self.hw.plug(one, 1)
+        self.hw.raw[one.path] = {"hidraw1": (243, 1)}
+        session.pads[1] = one
+        session.raw(True)
+        session.assign(1, "p1")
+        self.assertEqual(self.used(), {"p1": {"hidraw1": (243, 1)}})
+        session.menu(True)
+        self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}})
+        session.menu(False)
+        self.assertEqual(self.used(), {"p1": {"hidraw1": (243, 1)}})
 
     def test_the_pcs_pointer(self):
         session = broker.Session(self.hw, 1000, 1000, lambda event: None)

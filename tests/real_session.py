@@ -36,6 +36,12 @@ CREATE, DESTROY, INPUT = 11, 1, 12  # UHID_CREATE2, UHID_DESTROY, UHID_INPUT2
 REPORTS = bytes.fromhex("05010905a101" "0509190129101500250175019510" "8102"
                         "05010930093109330934150026ff0075089504" "8102"
                         "0939150125083500463b016514750495018142" "750495018103" "c0")
+# A Steam Controller, as far as we use it: a mouse, and reports with everything. Its number here is 3.
+STEAM_REPORTS = bytes.fromhex("05010902a10185400901a1000509190129021500250175019502" "8102750695018101"
+                              "050109300931158125" "7f750895028106c0c0"
+                              "0600ff0901a101854209011500" "26ff00750895358102c0")
+STEAM_BITS = {A: 0, B: 1, X: 2, Y: 3, LB: 19, RB: 9, SELECT: 14, GUIDE: 16}
+NAMES = {1: "Test controller 1", 2: "Test controller 2", 3: "Steam Controller"}
 
 
 class Broken(Exception):
@@ -63,6 +69,10 @@ def as_root():
     files = {}
 
     def send(pad, buttons):
+        if pad == "3":
+            bits = sum(1 << to for button, to in STEAM_BITS.items() if buttons >> button & 1)
+            os.write(files[pad], struct.pack("<IHBBI48x", INPUT, 54, 0x42, 0, bits))
+            return
         os.write(files[pad], struct.pack("<IHHBBBBB", INPUT, 7, buttons, 127, 127, 127, 127, 0))
 
     for line in sys.stdin:
@@ -70,6 +80,12 @@ def as_root():
         bit = 1 << int(number[0]) if number else 0
         if what == "plug":
             files[pad] = os.open("/dev/uhid", os.O_RDWR | os.O_CLOEXEC)
+            if pad == "3":
+                os.write(files[pad], struct.pack(
+                    "<I128s64s64sHHIIII", CREATE, b"Valve Software Steam Controller", b"test/3", b"serial3",
+                    len(STEAM_REPORTS), 3, 0x28de, 0x1302, 0, 0) + STEAM_REPORTS)
+                print("done", flush=True)
+                continue
             os.write(files[pad], struct.pack(
                 "<I128s64s64sHHIIII", CREATE, f"Test controller {pad}".encode(), f"test/{pad}".encode(),
                 f"serial{pad}".encode(), len(REPORTS), 3, 0x1209, int(pad), 0, 0) + REPORTS)
@@ -78,6 +94,8 @@ def as_root():
             os.close(files.pop(pad))
         else:
             if what in ("press", "down"):
+                if pad == "3":
+                    send(pad, 0)  # a real one sends this all the time
                 send(pad, bit)
                 time.sleep(0.06)
             if what in ("press", "up"):
@@ -320,7 +338,7 @@ def session(pads, screen, pictures):
         player.forget()
         other.forget()
         pads.press(pad, button)
-        for name in (f"Test controller {pad}", f"Virtual {player.player}"):
+        for name in (NAMES[pad], f"Virtual {player.player}"):
             player.gets(f"{name} {CODES[button]} 1")
         nobody_hears(other)
 
@@ -421,6 +439,37 @@ def session(pads, screen, pictures):
         only(1, X, one, two)
         ok("the menu opens again after its window was gone")
 
+        menu(1, SELECT)
+        pads.press(3, A)
+        play.says("Controller 3: Steam Controller")
+        time.sleep(1)
+        pads.press(3, X)
+        nobody_hears(one, two)
+        pads.press(3, RB)
+        resume(2)
+        until("somebody gets the Steam Controller", lambda: [
+            each for each in (one, two) if f"found {NAMES[3]}" in each.new()], 15)
+        where = [each for each in (one, two) if f"found {NAMES[3]}" in each.new()]
+        if len(where) != 1:
+            raise Broken("both players have the Steam Controller")
+        mine, other = (one, two) if where == [one] else (two, one)
+        only(3, X, mine, other)
+        mouse = [path for path in Path("/sys/class/input").glob("event*")
+                 if "28DE:1302" in str(path.resolve())]
+        if not mouse or any(Path("/dev/input", path.name).stat().st_mode & 0o77 for path in mouse):
+            raise Broken(f"the desktop can still use the Steam Controller as a mouse: {mouse}")
+        menu(3, GUIDE)
+        pads.press(3, X)
+        nobody_hears(one, two)
+        resume(3)
+        only(3, X, mine, other)
+        # Many games never notice that a controller came back.
+        since = mine.file.read_text().rpartition(f"found {NAMES[3]}")[2]
+        if "lost" in since:
+            raise Broken(f"{mine.player} lost a controller in the menu: {since}")
+        only(1, X, one, two)
+        ok("a Steam Controller joins, plays, opens the menu and goes on, never disconnects, and is no mouse")
+
         pads.several(1, SELECT, 5, 2.5)
         play.says("everything stops")
         code = play.ends()
@@ -450,7 +499,7 @@ def run(folder):
     screen = pads = None
     try:
         screen, pads = Screen(folder), Pads()
-        for pad in (1, 2):
+        for pad in NAMES:
             pads.do(pad, "plug")
         session(pads, screen, folder)
     finally:

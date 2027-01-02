@@ -7,6 +7,7 @@ those files to the user. It also reads gamepads that no player has.
 import collections
 import fcntl
 import os
+import re
 import select
 import struct
 import subprocess
@@ -21,6 +22,8 @@ from .paths import PLAYERS, Problem, container
 PLAYER_INPUT = Path("/dev/splitsteam")  # the same as ROOT in the broker
 HOST_INPUT = Path("/dev/input")
 SYS_INPUT = Path("/sys/class/input")
+SYS_RAW = Path("/sys/class/hidraw")
+STEAM_CONTROLLER = re.compile(r"HID_ID=[0-9A-F]{4}:000028DE:0000130[2345]")  # as in the broker
 EVENT = struct.Struct("llHHi")
 EV_KEY, EV_ABS = 1, 3
 KEY_A = 30
@@ -32,6 +35,9 @@ BUTTONS = {0x130: "A", 0x131: "B", 0x133: "X", 0x134: "Y", 0x136: "LB", 0x137: "
            0x220: "up", 0x221: "down", 0x222: "left", 0x223: "right"}
 HATS = {(HAT_X, -1): "left", (HAT_X, 1): "right", (HAT_Y, -1): "up", (HAT_Y, 1): "down"}
 SCAN_SECONDS = 0.5
+# A Steam Controller's raw file has to be read at least this often. Linux keeps the last 64 of its
+# reports, and there are 250 a second. Waiting for each of them would keep us busy.
+RAW_SECONDS = 0.03
 # How soon a virtual pad should follow a press. Slower ones count as unexplained,
 # so if this is too short, the result is "no proof" and never a false pass.
 CAUSE_SECONDS = 0.1
@@ -58,6 +64,92 @@ def read(path):
         return ""
 
 
+def is_raw(path):
+    """A Steam Controller's raw file, and not one that was added to a controller's normal file."""
+    if "hidraw" not in path.name:
+        return False
+    name = path.name.rpartition("-")[2]
+    return bool(STEAM_CONTROLLER.search(read(SYS_RAW / name / "device/uevent")))
+
+
+def files_of(place):
+    """The files that we read, in the folders of these players or controllers. place: a pattern."""
+    return [*sorted(PLAYER_INPUT.glob(f"{place}/event*")),
+            *filter(is_raw, sorted(PLAYER_INPUT.glob(f"{place}/*hidraw*")))]
+
+
+class SteamController:
+    """Turns the reports of a Steam Controller's raw file into what a normal file would say.
+
+    The places are from Linux's hid-steam.c and SDL's controller_structs.h.
+    """
+
+    REPORTS = (0x42, 0x45, 0x47)
+    BUTTONS = {0: 0x130, 1: 0x131, 2: 0x133, 3: 0x134, 4: 0x126, 5: 0x13e, 6: 0x13b, 7: 0x225,
+               8: 0x227, 9: 0x137, 10: 0x221, 11: 0x223, 12: 0x222, 13: 0x220, 14: 0x13a,
+               15: 0x13d, 16: 0x13c, 17: 0x224, 18: 0x226, 19: 0x136, 22: 0x122, 23: 0x139,
+               26: 0x121, 27: 0x138}
+    STICK = struct.Struct("<hh")  # the left one, right and up
+    STEPS = 1024  # a stick is never quite still
+
+    def __init__(self):
+        self.held = None
+        self.stick = (0, 0)
+
+    def translate(self, report, now):
+        if len(report) < 14 or report[0] not in self.REPORTS:
+            return b""
+        held = int.from_bytes(report[2:6], "little")
+        x, y = self.STICK.unpack_from(report, 10)
+        stick = (int(x / self.STEPS), int(-y / self.STEPS))
+        when = int(now), int(now % 1 * 1e6)
+        changed = 0 if self.held is None else held ^ self.held
+        found = [EVENT.pack(*when, EV_KEY, code, held >> bit & 1)
+                 for bit, code in self.BUTTONS.items() if changed >> bit & 1]
+        found += [EVENT.pack(*when, EV_ABS, axis, value * self.STEPS)
+                  for axis, value in enumerate(stick) if value != self.stick[axis]]
+        self.held, self.stick = held, stick
+        return b"".join(found)
+
+
+class File:
+    """A controller, open for reading. Raises OSError if it's gone."""
+
+    def __init__(self, path, flags=os.O_RDONLY):
+        self.raw = SteamController() if "hidraw" in path.name else None
+        self.fd = os.open(path, (os.O_RDONLY if self.raw else flags) | os.O_NONBLOCK)
+
+    def read(self):
+        """All events since the last time. Empty if there are none."""
+        if not self.raw:
+            try:
+                return os.read(self.fd, EVENT.size * 256)
+            except BlockingIOError:
+                return b""
+        found = []
+        while True:
+            try:
+                report = os.read(self.fd, 64)
+            except BlockingIOError:
+                report = b""
+            if not report:
+                return b"".join(found)
+            found.append(self.raw.translate(report, time.time()))
+
+    def stick_range(self, axis):
+        return (-32768, 32767) if self.raw else axis_range(self.fd, axis)
+
+    def close(self):
+        os.close(self.fd)
+
+
+def wait(files, timeout, others=()):
+    """Wait until one of these may have something to read."""
+    if any(each.raw for each in files):
+        timeout = min(timeout, RAW_SECONDS)
+    return select.select([*others, *(each.fd for each in files if not each.raw)], [], [], timeout)[0]
+
+
 def is_gamepad(node):
     """Virtual keyboards can claim to have every button. Never listen to those."""
     words = read(SYS_INPUT / node / "device/capabilities/key").split()[::-1]
@@ -75,6 +167,8 @@ def describe(player, path):
         info = path.stat()
     except OSError:
         return None
+    if "hidraw" in path.name:
+        return Device(player, path, (info.st_rdev, info.st_ino), "Steam Controller", "physical")
     system = SYS_INPUT / path.name / "device"
     virtual = "/devices/virtual/input/" in str(system.resolve())
     return Device(player, path, (info.st_rdev, info.st_ino),
@@ -134,7 +228,7 @@ def grab(fd):
 def find_devices():
     """All devices the players have, and the gamepads that nobody has."""
     found = [describe(player, path) for player in PLAYERS
-             for path in sorted((PLAYER_INPUT / player).glob("event*"))]
+             for path in files_of(player)]
     given = {device.file[0] for device in found if device}
     for path in sorted(HOST_INPUT.glob("event*")):
         if is_gamepad(path.name):
@@ -277,7 +371,7 @@ class Monitor:
 
     def __init__(self, report, say):
         self.report, self.say = report, say
-        self.open = {}       # Device -> fd
+        self.open = {}       # Device -> File
         self.refused = collections.Counter()
 
     def scan(self):
@@ -289,7 +383,7 @@ class Monitor:
             if device in self.open:
                 continue
             try:
-                self.open[device] = os.open(device.path, os.O_RDONLY | os.O_NONBLOCK)
+                self.open[device] = File(device.path)
             except OSError as error:
                 # Once is normal: the broker is still handing it over.
                 self.refused[device] += 1
@@ -299,25 +393,23 @@ class Monitor:
             self.say(f"  {device.player or 'nobody':<7} has {device.name} ({device.kind})")
 
     def forget(self, device):
-        os.close(self.open.pop(device))
+        self.open.pop(device).close()
         self.say(f"  {device.player or 'nobody':<7} lost {device.name} ({device.kind})")
 
     def read(self, timeout):
         """Wait for input, and report all of it in the order it was made."""
-        by_fd = {fd: device for device, fd in self.open.items()}
+        wait(self.open.values(), timeout)
         batch = []
-        for fd in select.select(list(by_fd), [], [], timeout)[0]:
+        for device, file in list(self.open.items()):
             try:
-                batch += presses(by_fd[fd], os.read(fd, EVENT.size * 256))
-            except BlockingIOError:
-                pass
+                batch += presses(device, file.read())
             except OSError:  # unplugged
-                self.forget(by_fd[fd])
+                self.forget(device)
         self.report.add(batch)
 
     def close(self):
-        for fd in self.open.values():
-            os.close(fd)
+        for file in self.open.values():
+            file.close()
         self.open = {}
 
 

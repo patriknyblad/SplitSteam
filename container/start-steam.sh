@@ -13,4 +13,8 @@ if [[ -n ${PICTURE_SHAPE:-}${PICTURE_WIDTH:-}${PICTURE_HEIGHT:-} ]]; then
     picture-size.py &
 fi
 
+# For the menu. $LIB is for the program that loads it: lib or lib32.
+# shellcheck disable=SC2016
+export LD_PRELOAD='/usr/$LIB/quiet-controllers.so'
+
 exec steam -gamepadui

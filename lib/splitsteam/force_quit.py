@@ -11,7 +11,6 @@ count again, so that a hold some time after those presses does nothing.
 This reads the controllers itself, so it doesn't matter what the containers do.
 """
 import os
-import select
 import signal
 import threading
 import time
@@ -70,7 +69,7 @@ class Watcher:
     def __init__(self, quit_all):
         self.quit = quit_all
         self.menu = threading.Event()
-        self.pads = {}  # Device -> (fd, Pattern)
+        self.pads = {}  # Device -> (File, Pattern)
         self.lock = threading.Lock()
         self.closed = False
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -78,29 +77,24 @@ class Watcher:
 
     def scan(self):
         joined = [inputs.describe(path.parent.name, path)  # they're in the menu
-                  for path in inputs.PLAYER_INPUT.glob("c*/event*")]
+                  for path in inputs.files_of("c*")]
         devices = {device for device in [*inputs.find_devices(), *joined]
                    if device and device.kind == "physical"}
         for device in self.pads.keys() - devices:
-            os.close(self.pads.pop(device)[0])
+            self.pads.pop(device)[0].close()
         for device in devices - self.pads.keys():
             try:
-                self.pads[device] = os.open(device.path, os.O_RDONLY | os.O_NONBLOCK), Pattern()
+                self.pads[device] = inputs.File(device.path), Pattern()
             except OSError:
                 pass  # gone, or still being handed over
 
     def read(self, timeout):
-        devices = {fd: device for device, (fd, _) in self.pads.items()}
-        for fd in select.select(list(devices), [], [], timeout)[0]:
-            device = devices[fd]
+        inputs.wait([file for file, _ in self.pads.values()], timeout)
+        for device, (file, pattern) in list(self.pads.items()):
             try:
-                data = os.read(fd, inputs.EVENT.size * 256)
-            except BlockingIOError:
-                continue
+                self.follow(pattern, file.read())
             except OSError:  # unplugged
-                os.close(self.pads.pop(device)[0])
-                continue
-            self.follow(self.pads[device][1], data)
+                self.pads.pop(device)[0].close()
 
     def hear(self, device, data):
         """For a controller that the menu has for itself. Then we don't get anything from it."""
@@ -134,8 +128,8 @@ class Watcher:
                             self.quit(wishes["quit"])
                     return
         finally:
-            for fd, _ in self.pads.values():
-                os.close(fd)
+            for file, _ in self.pads.values():
+                file.close()
 
     def close(self):
         """After this, it calls nothing any more."""

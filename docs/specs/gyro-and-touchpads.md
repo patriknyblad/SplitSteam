@@ -12,7 +12,8 @@ and simple vibration. So each player gets the raw file of their own controllers 
 - A raw file reaches only the player who has the controller, exactly as the [normal files](controllers.md#behaviour). Neither
   other players nor the PC's own Steam can read it.
 - Joining, the menu, changing player and reconnecting work as for any other controller.
-- While the menu is open, nothing that you do on the controller reaches a game.
+- While the menu is open, nothing that you do on the controller reaches a game. For Steam and the game, the controller
+  stays connected, and nobody touches it. Many games never notice that a controller came back.
 - A finger on a touchpad doesn't move the PC's pointer.
 - Several Steam Controllers on one puck can go to different players.
 
@@ -21,17 +22,21 @@ and simple vibration. So each player gets the raw file of their own controllers 
 1. **A test with PlayStation controllers.** Built, and off. `gyro=yes`, or "Gyro and touchpads" in Settings on the join screen,
    turns it on. It answers whether Steam in a container finds and uses a raw file.
 2. **The full version for PlayStation controllers:** the menu, and the PC's pointer. Built. Once it was tried, it's always on.
-3. **The Steam Controller.**
+3. **The Steam Controller.** Built, and always on. Nobody has tried it with a real one.
 
 ## How it works
 
 - **The broker** already knows the raw file of a controller, to hide it from the PC's Steam. It puts a file for it into the
   player's folder, next to the normal ones. When the controller moves, programs that have it open lose it. Linux can do that
   since 6.12.
-- **When the menu opens,** the broker takes the raw files away from all players, and gives them back after it has closed. A
-  program can keep a normal file for itself, as the menu does, but not a raw one. The normal file stays, and Steam
-  changes to that one within a second. So it still has a controller, only without gyro and touchpads, and nobody presses anything on it.
-- **When the menu closes,** the normal file goes away, and the raw one comes back. The normal one follows 1.5 seconds later. Steam
+- **When the menu opens,** each controller rests. A program can keep a normal file for itself, as the menu does, but not
+  a raw one. So a small library of ours (`container/quiet-controllers.c`) is loaded into Steam and all that it starts. While the
+  menu is open, it changes what they read from a raw file: no button, no finger, sticks in the middle, no motion. The
+  clock and the battery in there go on, or Steam would think that the controller is gone.
+- **If that isn't possible, the raw file goes away.** The broker looks at each program that has it open. If our library isn't
+  in there, or doesn't know the controller, it takes the file away until the menu closes. The normal file stays, and Steam
+  changes to that one within a second. A game may lose the controller then.
+- **When the menu closes after that,** the normal file goes away, and the raw one comes back. The normal one follows 1.5 seconds later. Steam
   ignores it then, because it already has the controller. The other way around, it would see two.
 - **The PC's pointer:** a PlayStation controller's touchpad is a device of its own for Linux, and the desktop uses it as a
   mouse. The broker takes that from the desktop for the whole session.
@@ -46,20 +51,26 @@ and simple vibration. So each player gets the raw file of their own controllers 
 
 ## The Steam Controller
 
-What we found in the code of Linux and SDL. Nothing of it has been tried.
+This is Valve's controller of 2026, with the puck, a cable or Bluetooth. Everything that we know about it is from the code of Linux
+and SDL, and the device list of one PC.
 
-- Linux sees it as a gamepad since 7.3. Before that, it's only a mouse and a keyboard, so nobody can join with it.
-- Linux takes its normal files away as long as a program has the raw file open. Steam always has. So the join screen, the
-  menu and the button combinations have to read the raw file themselves. SDL's code shows what is in it.
-- Its raw file belongs to a second device next to the first one. The broker looks only at the first, so it doesn't hide
-  it from the PC's Steam yet.
-- Each controller on a puck has a raw file of its own, up to four.
-- Without Steam, its touchpads are the PC's mouse. That has to stop as soon as it joins.
+- **It only has its raw file.** Linux has a normal one for it since 7.3, but only while no program has the raw one open,
+  and Steam always has. That one also doesn't know all the formats that the controller can send. So the broker, the join screen, the
+  menu and the button combinations read the raw file themselves, and older Linux versions work too.
+- **So the setting `gyro` doesn't count for it.** Its player always gets the raw file.
+- **The menu reads the same raw file as Steam.** If the library can't do its work, and before the start, the file is called
+  `silent-hidrawN`. Steam doesn't look for that, and has no controller then.
+- **It's no mouse or keyboard during a session.** Without Steam, its touchpads move the PC's pointer. The broker takes that from
+  the desktop as soon as it joins.
+- **Each controller on a puck has a raw file of its own,** up to four. So they can go to different players. The
+  files are there without a controller too. So we can't tell if one is off, and never show it as gone. When it's turned
+  on again, it just works.
+- **Only one over Bluetooth.** With more, Linux doesn't say which raw file belongs to which, and we don't guess.
 
 ## Out of scope
 
 - Choosing what gyro and touchpads do. Steam Input does that, for each player and game
-- The Steam Deck's own controls
+- The Steam Deck's own controls, and the Steam Controller of 2015
 - The controller's speaker, microphone and headphone jack. See [sound](sound.md)
 
 ## Decisions
@@ -67,15 +78,13 @@ What we found in the code of Linux and SDL. Nothing of it has been tried.
 - **Steam gets the whole raw file,** and we don't translate gyro or touchpads ourselves. So all features work, also of
   controllers that we don't know.
 - **The PC's Steam still loses the controller.** Two Steams that write to one controller would disturb each other.
-- **The raw file is taken away in the menu, and not replaced.** A copy of the controller that we could silence would mean that the
-  broker passes on everything that is pressed, and knows what each kind of controller sends. If games lose the controller after the menu, we
-  have to think again.
+- **We change what Steam reads, and don't make a copy of the controller.** A copy that we could silence would mean that the
+  broker passes on everything that is pressed, which costs time, and also all that Steam sends. At first, the raw file was taken away in
+  the menu. But then Megabonk lost the controller, and never took it back.
 - **Off until it was tried on real hardware.** Then the setting goes away, or stays as a way out.
 
 ## Open questions
 
 - Does Steam use the raw file in a container? A test with SDL runs in CI, but that isn't Steam.
-- What does a game notice when Steam changes between the two files? For Steam, the controller goes away and comes back, both
-  when the menu opens and when it closes. Steam may make a new virtual pad, and some games
-  never notice that a controller came back.
+- Does Steam keep our library loaded in all its parts, and in games through Proton?
 - Games with their own support for the PS5 controller read the raw file directly. Does that work through Proton here?

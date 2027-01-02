@@ -2,7 +2,7 @@
 """Stands in for Steam: reads its controllers, and makes a virtual one as Steam Input does.
 
 It writes down in ~/heard what it gets: "NAME CODE VALUE" for each button, and the same press
-comes out of the virtual controller. "steam -shutdown" ends it, as with the real one.
+comes out of the virtual controller. A Steam Controller only has a raw file. "steam -shutdown" ends it, as with the real one.
 """
 import fcntl
 import os
@@ -17,6 +17,7 @@ EVENT = struct.Struct("llHHi")
 EV_SYN, EV_KEY = 0, 1
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_DEV_SETUP, UI_DEV_CREATE = 0x40045564, 0x40045565, 0x405c5503, 0x5501
 BUTTONS = range(0x130, 0x13f)
+STEAM_CONTROLLER = {0: 0x130, 1: 0x131, 2: 0x133, 3: 0x134, 9: 0x137, 14: 0x13a, 16: 0x13c, 19: 0x136}
 
 if "-shutdown" in sys.argv:
     os.kill(int(PID.read_text()), signal.SIGTERM)
@@ -35,12 +36,30 @@ fcntl.ioctl(virtual, UI_DEV_SETUP,
             struct.pack("HHHH80sI", 3, 0x28de, 0x11ff, 1, f"Virtual {player}".encode(), 0))
 fcntl.ioctl(virtual, UI_DEV_CREATE)
 
+
+
+def raw_events(fd, path):
+    """What is new in a Steam Controller's reports, as from the other files."""
+    data = b""
+    while True:
+        try:
+            report = os.read(fd, 64)
+        except BlockingIOError:
+            return data
+        now, before = int.from_bytes(report[2:6], "little"), held.get(path, 0)
+        held[path] = now
+        for bit, code in STEAM_CONTROLLER.items():
+            if (now ^ before) >> bit & 1:
+                data += EVENT.pack(0, 0, EV_KEY, code, now >> bit & 1)
+
+
+held = {}  # path of a raw file -> its buttons
 pads = {}  # path -> (number of the file, fd, name)
 with open(Path.home() / "heard", "a", buffering=1) as heard:
     print("started", file=heard)
     while True:
         found = {}
-        for path in Path("/dev/input").glob("event*"):
+        for path in [*Path("/dev/input").glob("event*"), *Path("/dev").glob("hidraw*")]:
             try:
                 found[path] = path.stat().st_rdev
             except OSError:
@@ -50,15 +69,18 @@ with open(Path.home() / "heard", "a", buffering=1) as heard:
         for path in found.keys() - pads.keys():
             try:
                 fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-                name = bytearray(80)
-                fcntl.ioctl(fd, 0x80504506, name)  # EVIOCGNAME
+                name = bytearray(b"Steam Controller")
+                if path.name.startswith("event"):
+                    name = bytearray(80)
+                    fcntl.ioctl(fd, 0x80504506, name)  # EVIOCGNAME
             except OSError:
                 continue  # still being handed over
             pads[path] = found[path], fd, name.decode().strip("\0")
             print("found", pads[path][2], file=heard)
         for path, (_, fd, name) in list(pads.items()):
             try:
-                data = os.read(fd, EVENT.size * 64)
+                data = (os.read(fd, EVENT.size * 64) if path.name.startswith("event")
+                        else raw_events(fd, path))
             except BlockingIOError:
                 continue
             except OSError:

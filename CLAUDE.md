@@ -87,9 +87,12 @@ over a virtual LAN.
 - udev events do not reach containers. SDL uses inotify instead
   (`SDL_JOYSTICK_DISABLE_UDEV=1`).
 - Gyro and touchpads are in a controller's raw file, `hidraw`. With `gyro=yes`, the broker gives it to the player too, and
-  `raw-controllers.sh` links it into the container's `/dev`. Nobody can grab a raw file, so the broker takes it away while the menu is open.
+  `raw-controllers.sh` links it into the container's `/dev`. Nobody can grab a raw file. So in the menu, `quiet-controllers.c`, which is loaded into Steam and games, makes the controller rest. Where that
+  library is missing or doesn't know the controller, the broker takes the file away.
   SDL lists raw files from `/sys/class/hidraw`, and never tries one again that it couldn't open. So that folder is ours in the
-  containers, with only what is there. The raw file comes first, and the normal one later, or Steam sees two controllers. `docs/specs/gyro-and-touchpads.md` has what is missing.
+  containers, with only what is there. The raw file comes first, and the normal one later, or Steam sees two controllers. `docs/specs/gyro-and-touchpads.md` has the details.
+- Valve's Steam Controller only has a raw file that works. So we read that one ourselves (`inputs.File`, and `steam_controllers` in the
+  broker), and its player always gets it, whatever `gyro` says.
 - The PC's own Steam would react to the players' pads too. While a pad is a
   player's, the broker takes the PC's device files away from Steam: `hide` for the
   permissions, `revoke` for files that are already open. Steam ignores a pad that is
