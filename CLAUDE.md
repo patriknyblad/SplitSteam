@@ -41,7 +41,9 @@ over a virtual LAN.
   storage pages (`storage.py`), after saying what is lost. Each choice does one thing.
 - Uninstalling is the exception: it removes everything that we ever added, after the user
   typed "uninstall". So whatever SplitSteam writes somewhere new, `uninstall` must remove.
-- `storage.py` deletes by name, never by a path it was given, and never follows a link out
+- Resetting an app moves its folder to `players/pN/backups`, and never deletes. Only what isn't an app
+  is left out (`NO_APPS`), so no game needs a rule of its own.
+- `storage.py` deletes and moves by name, never by a path it was given, and never follows a link out
   of a player's folder.
 - Never let two Steam clients write to one library. A player sees the PC's games in layers
   (`games.py`). Steam's manifest must fit the files that it sees, so we lend it for one

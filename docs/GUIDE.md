@@ -88,7 +88,7 @@ If your terminal says that it doesn't know `splitsteam`, which is normal on Stea
 | `splitsteam doctor` | check that everything is ready |
 | `splitsteam doctor --input` | while playing, show which player receives each button press |
 | `splitsteam logs p1` | show a log: `play`, `join`, `p1` to `p8`, `kwin`, `broker` or `install` |
-| `splitsteam storage` | show what takes space, and delete it |
+| `splitsteam storage` | show what takes space, delete it, or reset an app |
 | `splitsteam settings` | open the [settings](SETTINGS.md) in an editor |
 | `splitsteam settings podman=auto` | change one setting. Some are also on the join screen, under "Settings" |
 | `splitsteam add-to-steam` | add it to your Steam library |
@@ -188,6 +188,7 @@ them is under "Undo changes to the PC's files". Each of these does one thing, fo
 - **Clear caches** deletes what Steam makes again by itself. Nothing else is lost.
 - **Undo changes to the PC's files** makes the player see a game or folder as it is on the
   PC. It also brings back a game of the PC that the player uninstalled.
+- **Reset an app or game** lets it start over, see below.
 - **Delete data of Windows games** deletes what Proton keeps for a game: its settings, and
   saves that aren't in Steam Cloud. The game stays.
 - **Reinstall Steam** deletes the Steam program, which is downloaded again at the next
@@ -196,6 +197,22 @@ them is under "Undo changes to the PC's files". Each of these does one thing, fo
   the list by size or by name.
 - **Delete player** deletes everything of that player, with the login and all saves that
   aren't in Steam Cloud.
+
+### If a game kept a wrong setting
+
+Some games remember the size of the screen, and then don't fit when you change the layout. Choose "Reset an app or
+game" for that player, and then the game. Its folder is moved to a backup, and the game makes a new one the next time.
+
+- Settings are often in the same folder as saves, so the saves are gone too until you put them back.
+- "Backups of apps and games" puts a folder back, or deletes the backup. Nothing else deletes it, except
+  deleting the player or uninstalling. What the game made meanwhile becomes a backup too.
+- Steam Cloud can bring old files back when the game starts, also the wrong setting. You can turn it off for that game in the
+  player's Steam, under Properties, before you start the game.
+- Games that save in their own installation folder aren't in the list. For a game of the PC, use "Undo changes
+  to the PC's files". For one that the player downloaded, remove it and install it again.
+- A game can have more than one folder in the list, such as one of its own and one by Proton.
+
+In a terminal, `splitsteam storage p1` lists them, and `splitsteam storage p1 --reset 'config NAME'` resets one.
 
 ## On another drive
 

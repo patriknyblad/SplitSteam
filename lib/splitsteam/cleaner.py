@@ -6,7 +6,8 @@ from . import paths, storage
 from .update import Task
 
 ROWS_SHOWN = 8
-LISTS = ("games", "data", "changes")
+LISTS = ("games", "data", "changes", "apps", "backups")
+BUSY = {"delete": "Deleting…", "reset": "Resetting…", "put-back": "Putting it back…"}
 
 
 class Row(NamedTuple):
@@ -27,6 +28,11 @@ def detail(item):
     """What a list says about one entry."""
     if "on_pc" in item:
         return "Also on this PC" if item["on_pc"] else "Not on this PC"
+    if "when" in item:
+        return ", ".join(filter(None, (
+            item["detail"], item["when"] and f"reset on {storage.date(item['when'], clock=True)}")))
+    if item.get("changed") and item.get("detail"):
+        return f"{item['detail']}, changed {storage.date(item['changed'])}"
     return item.get("detail", "")
 
 
@@ -35,6 +41,7 @@ class Question(NamedTuple):
     text: str
     button: str
     what: str  # for the worker
+    command: str = "delete"
 
 
 def clear_caches(_scan):
@@ -96,6 +103,32 @@ def delete_all_data(items):
                     "data all")
 
 
+def reset_app(item):
+    if item["id"].startswith("proton "):
+        text = ("This is the Windows folder that Proton keeps for the game. It gets a new one at the "
+                "next start. ")
+    else:
+        text = (f"This is the folder {item['name']} in {item['detail']}. The app makes a new one at the "
+                "next start. ")
+    return Question(f"Reset {item['name']}?", text + "Its settings are gone then, and also saves that "
+                    "are in the same folder. Steam Cloud can bring some of it back.\nIt's moved to a "
+                    "backup, so you can put it back. That doesn't free any space.", "Reset",
+                    item["id"], "reset")
+
+
+def put_back(item):
+    text = "The app gets this folder back, with the settings and saves that were in it. "
+    if item["there"]:
+        text += "What the app has now is moved to a backup of its own, so nothing is lost."
+    return Question(f"Put {item['name']} back?", text, "Put back", item["id"], "put-back")
+
+
+def delete_backup(item):
+    return Question(f"Delete the backup of {item['name']}?", "The settings in it are lost for good, and "
+                    "also saves that aren't in Steam Cloud. What the app has now stays as it is.",
+                    "Delete the backup", f"backup {item['id']}")
+
+
 def reinstall_steam(_scan):
     return Question("Reinstall Steam for this player?", "The Steam program is deleted, and "
                     "downloaded again at the next start. That takes a few minutes. Games, "
@@ -109,7 +142,7 @@ def delete_player(_scan):
                     "stay as they are.", "Delete", "player")
 
 
-# For each list: what its first row says, and the questions about one entry and about all.
+# For each list where deleting is the only choice: what its first row says, and the questions about one entry and about all.
 ASK = {"games": ("Remove all games", remove_game, remove_games),
        "data": ("Delete all data", delete_data, delete_all_data),
        "changes": ("Undo all changes", undo_changes, undo_all_changes)}
@@ -122,7 +155,8 @@ class Cleaner:
         self.name = name  # player -> what to call them
         self.exists = players or (lambda: [player for player in paths.PLAYERS
                                            if (paths.PLAYER_DATA / player).is_dir()])
-        self.page = None  # or players, player, one of LISTS, question, deleting, notice
+        self.page = None  # or players, player, one of LISTS, backup, question, deleting, notice
+        self.item = None  # the chosen backup
         self.scans, self.player = {}, None
         self.image = None    # its size
         self.task = self.question = None
@@ -148,22 +182,37 @@ class Cleaner:
                                 "graphics drivers", storage.text(self.image)))
             return rows
         scan = self.scans.get(self.player)
+        if self.page == "backup":
+            return [Row("Put back", "The app gets these settings and saves again", "",
+                        lambda: self.ask(put_back(self.item))),
+                    Row("Delete the backup", "For good", storage.text(self.item["size"]),
+                        lambda: self.ask(delete_backup(self.item)))]
         if self.page in LISTS:
-            title, about_one, about_all = ASK[self.page]
             items = scan[self.page]  # what frees the most first
             if self.by_name:
                 items = sorted(items, key=lambda item: item["name"].casefold())
+            everything = []
+            if self.page in ASK:
+                title, choose, about_all = ASK[self.page]
+                everything = [Row(title, f"{len(items)} in this list",
+                                  amount(sum(item["size"] for item in items),
+                                         sum(item.get("back", item["size"]) for item in items)),
+                                  lambda: self.ask(about_all(items)))]
+                def act(item):
+                    self.ask(choose(item))
+            elif self.page == "backups":
+                act = self.open_backup
+            else:
+                def act(item):
+                    self.ask(reset_app(item))
             return [*([
-                Row(title, f"{len(items)} in this list",
-                    amount(sum(item["size"] for item in items),
-                           sum(item.get("back", item["size"]) for item in items)),
-                    lambda: self.ask(about_all(items))),
+                *everything,
                 Row(f"Sorted by {'name' if self.by_name else 'size'}",
                     f"Choose this to sort by {'size' if self.by_name else 'name'}", "", self.sort)
             ] if len(items) > 1 else []),
                 *(Row(item["name"], detail(item),
                       amount(item["size"], item.get("back", item["size"])),
-                      lambda item=item: self.ask(about_one(item))) for item in items)]
+                      lambda item=item: act(item)) for item in items)]
         if self.page == "player":
             parts, listed = scan["parts"], scan["games"]
             size = amount(sum(game["size"] for game in listed),
@@ -177,6 +226,10 @@ class Cleaner:
                     lambda: self.ask(clear_caches(scan))),
                 Row("Undo changes to the PC's files", "In games and by emulators",
                     storage.text(parts["changes"]), go("changes")),
+                Row("Reset an app or game", "It starts over, and you can put it back",
+                    f"{len(scan['apps'])} in the list", go("apps")),
+                *([Row("Backups of apps and games", "From before a reset",
+                       storage.text(parts["backups"]), go("backups"))] if scan["backups"] else []),
                 Row("Delete data of Windows games", "Settings and saves, by Proton",
                     storage.text(parts["data"]), go("data")),
                 Row("Reinstall Steam", "The program itself", storage.text(parts["client"]),
@@ -212,10 +265,18 @@ class Cleaner:
         if self.page == "changes":
             return f"{name}: changes to the PC's files", ("Choose one to undo it. The PC's own "
                                                           "files never change.")
+        if self.page == "apps":
+            return f"{name}: reset an app or game", (
+                "Choose one to let it start over, for example if it kept a wrong screen size. What it has "
+                "now is moved to a backup. This list has every folder that an app made in this player's home.")
+        if self.page == "backups":
+            return f"{name}: backups", "Choose one to put it back, or to delete it."
+        if self.page == "backup":
+            return f"{name}: {self.item['name']}", detail(self.item)
         if self.page == "question":
             return self.question.title, f"Player: {name}\n{self.question.text}"
         if self.page == "deleting":
-            return "Deleting…", "Don't turn off the PC."
+            return BUSY[self.question.command], "Don't turn off the PC."
         return "Storage", self.notice
 
     def dialog(self):
@@ -249,12 +310,17 @@ class Cleaner:
             self.places.pop(page, None)
         self.go("player")
 
+    def open_backup(self, item):
+        self.item = item
+        self.places.pop("backup", None)
+        self.go("backup")
+
     def go(self, page):
-        if self.page in ("players", "player", *LISTS):
+        if self.page in ("players", "player", "backup", *LISTS):
             self.places[self.page] = self.focus
         self.page = page
         # Behind the rows comes the button. A list begins at its first entry.
-        begin = 2 if page in LISTS else 0
+        begin = 2 if page in ASK else 1 if page in LISTS else 0
         self.focus = min(self.places.get(page, begin), max(0, len(self.rows()) - 1))
         self.settle(1)
 
@@ -281,7 +347,8 @@ class Cleaner:
         elif self.page in ("question", "notice"):
             self.go(self.back_to)
         elif self.page != "deleting":
-            self.go("player" if self.page in LISTS else "players")
+            self.go("player" if self.page in LISTS else
+                    "backups" if self.page == "backup" else "players")
 
     def press(self, word):
         """Take a button, key or click while the dialog is open."""
@@ -312,8 +379,12 @@ class Cleaner:
 
     def choose(self, button):
         if self.page == "question" and button == self.question.button:
+            if storage.still_runs(self.player):
+                self.tell("This player's Steam is still running, maybe after a crash. Start a session and "
+                          "end it, or restart the PC. Then try again.", "player")
+                return
             self.page = "deleting"
-            self.start("delete", self.player, self.question.what)
+            self.start(self.question.command, self.player, self.question.what)
         else:
             self.back()
 
@@ -359,9 +430,10 @@ class Cleaner:
     def deleted(self, scans, failed):
         whole = self.question.what == "player"
         if failed:
-            self.tell(f"Not everything could be deleted: {failed}", "players")
+            self.tell(f"Not everything could be deleted: {failed}" if self.question.command == "delete"
+                      else f"That didn't work, and nothing is lost: {failed}", "players")
             return
-        self.page = self.back_to
+        self.page = "backups" if self.back_to == "backup" else self.back_to
         if whole:
             self.changed = True
         if self.player not in scans:

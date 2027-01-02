@@ -136,6 +136,23 @@ def uninstall():
         raise Broken(f"uninstalling ended with {code}")
 
 
+def reset_an_app():
+    """With our real Podman, whose user namespace owns the files. Leaves a backup for uninstalling."""
+    command = [HOME / ".local/bin/splitsteam", "storage", "p1"]
+    folder = SAVE.parent / ".config/unity3d/Company/Game"
+    folder.mkdir(parents=True)
+    (folder / "prefs").write_text("a wrong size")
+    backups = SAVE.parent.parent / "backups"
+    subprocess.run([*command, "--reset", "unity3d Company/Game", "--yes"], check=True)
+    if folder.exists() or len(list(backups.iterdir())) != 1:
+        raise Broken("the app wasn't reset")
+    subprocess.run([*command, "--put-back", next(backups.iterdir()).name, "--yes"], check=True)
+    if (folder / "prefs").read_text() != "a wrong size" or list(backups.iterdir()):
+        raise Broken("the app didn't get its folder back")
+    subprocess.run([*command, "--reset", "unity3d Company/Game", "--yes"], check=True)
+    ok("an app starts over, and gets its folder back")
+
+
 def check_installed(version):
     """Does the PC have all parts of this version, and do they work?"""
     command = HOME / ".local/bin/splitsteam"
@@ -230,6 +247,9 @@ def main(dist, logs):
         title("Play")
         sudo("setfacl", "-m", f"u:{os.getuid()}:rw", "/dev/uinput")  # as for who sits at the PC
         real_session.run(logs)
+
+        title("Reset an app")
+        reset_an_app()
 
         title(f"Go back to {old}, and forward again")
         install(url, "--rollback", "--yes")

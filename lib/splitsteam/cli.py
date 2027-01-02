@@ -252,7 +252,9 @@ def show_player(name, scan):
     for title, items, option in (
             ("Games", scan["games"], "--remove-game"),
             ("Changes to the PC's files", scan["changes"], "--undo-changes"),
-            ("Data of Windows games, by Proton", scan["data"], "--delete-data")):
+            ("Data of Windows games, by Proton", scan["data"], "--delete-data"),
+            ("Apps and games that can start over", scan["apps"], "--reset"),
+            ("Backups from before a reset", scan["backups"], "--put-back or --delete-backup")):
         if items:
             say(f"{title}, for {option}:")
         for item in items:
@@ -275,10 +277,15 @@ def cmd_storage(args):
         question = cleaner.reinstall_steam
     elif args.delete:
         question = cleaner.delete_player
-    for kind, name in (("games", args.remove_game), ("changes", args.undo_changes),
-                       ("data", args.delete_data)):
+    for kind, name, asks in (
+            ("games", args.remove_game, cleaner.remove_game),
+            ("changes", args.undo_changes, cleaner.undo_changes),
+            ("data", args.delete_data, cleaner.delete_data),
+            ("apps", args.reset, cleaner.reset_app),
+            ("backups", args.put_back, cleaner.put_back),
+            ("backups", args.delete_backup, cleaner.delete_backup)):
         if name:
-            question, item = cleaner.ASK[kind][1], (kind, name)
+            question, item = asks, (kind, name)
     if question and not args.player:
         raise Problem("say which player, such as: splitsteam storage p1 --clear-caches")
     if args.player and not (paths.PLAYER_DATA / args.player).is_dir():
@@ -301,10 +308,14 @@ def cmd_storage(args):
             say("More about one of them: splitsteam storage p1")
         return
     with session.session_lock():  # nobody plays meanwhile
+        if storage.still_runs(args.player):
+            raise Problem(f"{args.player} is still running. Try: splitsteam stop")
         if item:
             kind, name = item
             found = {each["id"]: each
                      for each in ask_storage("scan", args.player)[args.player][kind]}
+            if name == "all" and kind not in cleaner.ASK:
+                raise Problem("this works for one at a time")
             if name == "all" and len(found) > 1:
                 question, item = cleaner.ASK[kind][2], list(found.values())
             elif name == "all" and found:
@@ -323,8 +334,8 @@ def cmd_storage(args):
             except EOFError:
                 answer = ""
             if answer.strip().lower() != "yes":
-                raise Problem("nothing was deleted")
-        ask_storage("delete", args.player, question.what)
+                raise Problem("nothing was changed")
+        ask_storage(question.command, args.player, question.what)
     say("✅ Done.")
 
 
@@ -377,7 +388,7 @@ def parser():
     rollback = commands.add_parser("rollback", help="go back to the previous version")
     rollback.add_argument("--yes", action="store_true", help="don't ask")
     rollback.set_defaults(run=cmd_rollback)
-    space = commands.add_parser("storage", help="show what takes space, and delete it")
+    space = commands.add_parser("storage", help="show what takes space, delete it, or reset an app")
     space.add_argument("player", nargs="?", choices=PLAYERS, metavar="PLAYER",
                        help="p1 to p8 (default: all)")
     actions = space.add_mutually_exclusive_group()
@@ -389,6 +400,10 @@ def parser():
                          help="undo what this player changed in the PC's files, for one or all")
     actions.add_argument("--delete-data", metavar="NUMBER",
                          help="delete what Proton keeps for a game or all, with its saves")
+    actions.add_argument("--reset", metavar="ID",
+                         help="let an app or game start over, and keep a backup of its settings and saves")
+    actions.add_argument("--put-back", metavar="ID", help="give an app what is in a backup")
+    actions.add_argument("--delete-backup", metavar="ID", help="delete a backup for good")
     actions.add_argument("--reinstall-steam", action="store_true",
                          help="delete the Steam program, but not games, saves and the login")
     actions.add_argument("--delete", action="store_true",
