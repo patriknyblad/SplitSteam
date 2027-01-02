@@ -328,17 +328,21 @@ exit 3
                     time.sleep(0.05)
                 self.fail(f"only {list(seen.iterdir())}")
 
+            def link():  # a new one can get the old one's number
+                info = (seen / "hidraw3").lstat()
+                return info.st_ino, info.st_ctime_ns
+
             with subprocess.Popen([REPO / "container/raw-controllers.sh", given, seen]) as helper:
                 try:
                     until(lambda: (seen / "hidraw3").exists())
                     self.assertEqual([path.name for path in seen.iterdir()], ["hidraw3"])
-                    before = (seen / "hidraw3").lstat().st_ino
+                    before = link()
                     time.sleep(1.2)
-                    self.assertEqual((seen / "hidraw3").lstat().st_ino, before, "only if it changed")
+                    self.assertEqual(link(), before, "only if it changed")
                     # It came back between two looks.
                     (given / "new").write_text("two")
                     (given / "new").replace(given / "hidraw3")
-                    until(lambda: (seen / "hidraw3").lstat().st_ino != before)
+                    until(lambda: (seen / "hidraw3").exists() and link() != before)
                     self.assertEqual((seen / "hidraw3").read_text(), "two")
                     (given / "hidraw3").unlink()
                     until(lambda: not list(seen.iterdir()))
