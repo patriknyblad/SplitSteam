@@ -62,6 +62,8 @@ def as_root(uid, gid):
             if command == "press":
                 controller.send(1, 0)
                 controller.send(0, 0)
+            elif command == "button":  # hold the first one, or let go
+                controller.send(int(values[0]), 0)
             elif command == "gyro":
                 controller.send(0, int(values[0]))
             elif command == "assign":
@@ -119,6 +121,44 @@ def as_player():
             print("gyro", buffer.raw[2], flush=True)
 
 
+def as_game():
+    """In the container: what a game gets from the normal file."""
+    sdl = ctypes.CDLL("libSDL3.so.0")
+    number = ctypes.c_uint32
+    sdl.SDL_GetJoysticks.restype = ctypes.POINTER(number)
+    sdl.SDL_GetJoysticks.argtypes = [ctypes.POINTER(ctypes.c_int)]
+    sdl.SDL_OpenJoystick.restype, sdl.SDL_OpenJoystick.argtypes = ctypes.c_void_p, [number]
+    sdl.SDL_CloseJoystick.argtypes = sdl.SDL_JoystickConnected.argtypes = [ctypes.c_void_p]
+    sdl.SDL_GetJoystickButton.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    sdl.SDL_JoystickConnected.restype = sdl.SDL_GetJoystickButton.restype = ctypes.c_bool
+    sdl.SDL_free.argtypes = [ctypes.c_void_p]
+    sdl.SDL_Init.restype, sdl.SDL_Init.argtypes = ctypes.c_bool, [number]
+    sdl.SDL_SetHint.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    sdl.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+    if not sdl.SDL_Init(0x200):  # SDL_INIT_JOYSTICK
+        print("SDL can't start", flush=True)
+        return
+    print("ready", flush=True)
+    pad, held = None, False
+    while True:
+        time.sleep(0.02)
+        sdl.SDL_UpdateJoysticks()
+        if pad and not sdl.SDL_JoystickConnected(pad):
+            sdl.SDL_CloseJoystick(pad)
+            pad, held = None, False
+            print("gone", flush=True)
+        if not pad:
+            count = ctypes.c_int()
+            found = sdl.SDL_GetJoysticks(ctypes.byref(count))
+            if count.value:
+                pad = sdl.SDL_OpenJoystick(found[0])
+                print(f"open, {count.value} in all", flush=True)
+            sdl.SDL_free(found)
+        elif sdl.SDL_GetJoystickButton(pad, 0) != held:
+            held = not held
+            print("down" if held else "up", flush=True)
+
+
 class Lines:
     """Waits for a line from a program, and remembers all of them."""
 
@@ -152,27 +192,70 @@ class Lines:
         time.sleep(0.1)
 
 
+def start_player(image, player, what):
+    """A container as in session.py. what: --player or --game."""
+    name = f"raw-test-{player}"
+    lines = Lines(player, subprocess.Popen(
+        ["podman", "run", "--rm", "--init", "--replace", "--name", name, "--network", "none",
+         "--userns", "keep-id:uid=1000,gid=1000", "--security-opt", "label=disable",
+         "--security-opt", "seccomp=unconfined", "--security-opt", "unmask=ALL",
+         "-v", f"/dev/splitsteam/{player}:/dev/input:rw,dev", "-v", f"{REPO}:/repo:ro",
+         "-e", "XDG_RUNTIME_DIR=/tmp/xdg", "-e", "SDL_HIDAPI_UDEV=0",
+         "-e", "SDL_JOYSTICK_DISABLE_UDEV=1", image,
+         "python3", "/repo/tests/raw_controllers.py", what],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE))
+    lines.wait("ready")
+    subprocess.run(["podman", "exec", "--detach", "--user", "0", name, "raw-controllers.sh"],
+                   check=True, stdout=subprocess.DEVNULL)
+    return lines
+
+
+def stop_players():
+    subprocess.run(["podman", "rm", "--force", "--ignore", "--time", "0", "raw-test-p1", "raw-test-p2"],
+                   check=False, stdout=subprocess.DEVNULL)
+
+
+def there_from_the_start(root, image):
+    """The first player's controller is there before their Steam starts. The others' come later."""
+    root.say("assign p1")
+    one, two = (start_player(image, player, "--game") for player in ("p1", "p2"))
+
+    def works(player, other):
+        root.say("button 1")
+        player.wait("down")
+        root.say("button 0")
+        player.wait("up")
+        other.quiet()
+
+    def move(name, player, other):  # as the menu does it
+        root.say("raw off")
+        root.say(f"assign {name}")
+        other.wait("gone")
+        player.wait("open")
+        root.say("raw on")
+        works(player, other)
+
+    works(one, two)
+    print("✓ a game has a controller that was there before it")
+    for turn in ("once", "twice"):
+        move("p2", two, one)
+        move("p1", one, two)
+        print(f"✓ it goes to another player and back, {turn}")
+    root.say("reconnect")
+    one.wait("gone")
+    one.wait("open")
+    works(one, two)
+    print("✓ it reconnects there")
+
+
 def main(image):
     subprocess.run(["sudo", "modprobe", "uhid"], check=True)
     pipes = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE}
     root = Lines("the broker", subprocess.Popen(["sudo", sys.executable, __file__, "--root",
                                                  str(os.getuid()), str(os.getgid())], **pipes))
-    names, players = {}, {}
     try:
         time.sleep(2)  # the broker makes the folders
-        for player in ("p1", "p2"):
-            names[player] = f"raw-test-{player}"
-            players[player] = Lines(player, subprocess.Popen(  # as in session.py
-                ["podman", "run", "--rm", "--init", "--name", names[player], "--network", "none",
-                 "--userns", "keep-id:uid=1000,gid=1000", "--security-opt", "label=disable",
-                 "--security-opt", "seccomp=unconfined", "--security-opt", "unmask=ALL",
-                 "-v", f"/dev/splitsteam/{player}:/dev/input:rw,dev", "-v", f"{REPO}:/repo:ro",
-                 "-e", "XDG_RUNTIME_DIR=/tmp/xdg", "-e", "SDL_HIDAPI_UDEV=0", image,
-                 "python3", "/repo/tests/raw_controllers.py", "--player"], **pipes))
-            players[player].wait("ready")
-            subprocess.run(["podman", "exec", "--detach", "--user", "0", names[player],
-                            "raw-controllers.sh"], check=True, stdout=subprocess.DEVNULL)
-        one, two = players.values()
+        one, two = (start_player(image, player, "--player") for player in ("p1", "p2"))
 
         root.say("press")
         root.wait("joined")
@@ -225,12 +308,12 @@ def main(image):
         two.wait("gyro 79")
         one.quiet()
         print("✓ it comes back to the same player")
+        stop_players()
+        there_from_the_start(root, image)
     finally:
         root.process.stdin.close()
         root.process.wait(SECONDS)
-        for name in names.values():
-            subprocess.run(["podman", "rm", "--force", "--ignore", "--time", "0", name], check=False,
-                           stdout=subprocess.DEVNULL)
+        stop_players()
 
 
 if __name__ == "__main__":
@@ -238,5 +321,7 @@ if __name__ == "__main__":
         as_root(int(sys.argv[2]), int(sys.argv[3]))
     elif sys.argv[1] == "--player":
         as_player()
+    elif sys.argv[1] == "--game":
+        as_game()
     else:
         main(sys.argv[1])
