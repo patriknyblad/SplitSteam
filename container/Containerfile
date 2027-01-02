@@ -1,6 +1,21 @@
 # One player's session: our own files on top of the big image in base/.
 # Holds no Steam credentials or player data; those live in the mounted home.
 ARG BASE
+
+# For Steam and for games, which can have 32 or 64 bits. Only the two results stay. The last two
+# lines try them: the second program is one of 32 bits.
+FROM docker.io/library/archlinux:latest AS quiet
+RUN printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf \
+ && pacman -Syu --noconfirm --needed --disable-sandbox gcc lib32-glibc lib32-gcc-libs
+COPY quiet-controllers.c /
+RUN mkdir -p /out/lib /out/lib32 \
+ && gcc -O2 -Wall -Wextra -Werror -shared -fPIC -s -o /out/lib/quiet-controllers.so /quiet-controllers.c \
+ && gcc -m32 -O2 -Wall -Wextra -Werror -shared -fPIC -s -o /out/lib32/quiet-controllers.so /quiet-controllers.c \
+ && printf '#include <unistd.h>\nint main() { char c; return read(0, &c, 1) != 1; }' > /try.c \
+ && gcc -o /try64 /try.c && gcc -m32 -o /try32 /try.c \
+ && echo x | LD_PRELOAD=/out/lib/quiet-controllers.so /try64 \
+ && echo x | LD_PRELOAD=/out/lib32/quiet-controllers.so /try32
+
 FROM $BASE
 
 # /run/dbus is for system-bus.sh, which doesn't run as root. The links are for the PC's
@@ -10,6 +25,8 @@ RUN useradd --create-home --uid 1000 player \
  && rmdir /mnt && mkdir -p /var/mnt && ln -s /var/mnt /mnt \
  && install -d -o player -g player /run/dbus
 
+COPY --from=quiet /out/lib/quiet-controllers.so /usr/lib/
+COPY --from=quiet /out/lib32/quiet-controllers.so /usr/lib32/
 COPY --chmod=644 system-bus.conf /usr/local/share/splitsteam/system-bus.conf
 COPY --chmod=755 entrypoint.sh system-bus.sh power-menu.sh network-status.py join-screen.py \
      start-steam.sh raw-controllers.sh picture-size.py own-kwin.sh tile-windows.sh /usr/local/bin/

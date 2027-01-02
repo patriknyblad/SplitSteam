@@ -326,11 +326,9 @@ def share_pc(settings, players, say):
 
 def options(settings, players, say):
     """Podman's options for each player: the PC's games and files, and raw controllers."""
-    raw = []
-    if settings["gyro"] == "yes":
-        raw = ["-e", "SDL_HIDAPI_UDEV=0"]  # as for joysticks above
-        if RAW_LIST.is_dir():  # an empty list of raw controllers, for raw-controllers.sh
-            raw += ["--mount", f"type=tmpfs,tmpfs-mode=755,notmpcopyup,destination={RAW_LIST}"]
+    raw = ["-e", "SDL_HIDAPI_UDEV=0"]  # as for joysticks above
+    if RAW_LIST.is_dir():  # an empty list of raw controllers, for raw-controllers.sh
+        raw += ["--mount", f"type=tmpfs,tmpfs-mode=755,notmpcopyup,destination={RAW_LIST}"]
     return {player: [*found, *raw] for player, found in share_pc(settings, players, say).items()}
 
 
@@ -349,7 +347,7 @@ def link_raw_controllers(player, process, say):
         if not done.returncode:
             return
         time.sleep(0.5)
-    say(f"   ⚠️  {player} has no gyro or touchpads: {done.stderr.strip()}")
+    say(f"   ⚠️  {player} can't use a Steam Controller, gyro or touchpads: {done.stderr.strip()}")
 
 
 def start_player(player, image, sizes, extra):
@@ -450,9 +448,8 @@ class Table:
         return True
 
     def link_raw(self, player):
-        if self.settings["gyro"] == "yes":
-            threading.Thread(target=link_raw_controllers, daemon=True,
-                             args=(player, self.running[player], self.say)).start()
+        threading.Thread(target=link_raw_controllers, daemon=True,
+                         args=(player, self.running[player], self.say)).start()
 
     # --- The join screen, behind and in front of the players
 
@@ -514,7 +511,8 @@ class Table:
         self.say("⏸️  The menu is open")
         self.names = room.names = lobby.steam_names()  # someone may have logged in
         room.open(self.active, lobby.memory_available())
-        self.raw(False)
+        # inputs.grab can't silence a raw file, so the broker sees to that.
+        self.broker.ask("menu", on=True)
         self.opened = True
         try:
             self.open_window()
@@ -537,18 +535,9 @@ class Table:
             self.way_out.menu.clear()
         if action == "exit":
             return False
-        self.raw(True)  # only now: what closed the menu has been let go
+        self.broker.ask("menu", on=False)  # only now: what closed the menu has been let go
         self.resume()
         return True
-
-    def raw(self, on):
-        """Whether the games get gyro, touchpads and all else from the controllers' raw files.
-
-        Nobody can silence a raw file as inputs.grab does, so the broker takes it away. The
-        normal one stays, so that Steam still has a controller.
-        """
-        if self.settings["gyro"] == "yes":
-            self.broker.ask("raw", on=on)
 
     def resume(self):
         """Do what they chose in the menu. Those who stay only get another place."""

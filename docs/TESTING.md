@@ -459,7 +459,7 @@ once over Bluetooth if that works for you.
 | 212 | In Settings on the join screen, turn on "Gyro and touchpads", and choose "Restart SplitSteam" | It starts again. The controller joins as before | |
 | 213 | Start with two screens. In that player's Steam, open Settings, Controller | The controller has its real name, and there is something to set for gyro | |
 | 214 | Give a game a layout with the gyro as mouse or stick, and move the controller | The picture follows. Nothing happens on the other screen | |
-| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. The PC's pointer doesn't move | |
+| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. The PC's pointer doesn't move | Pass, PS5 |
 | 216 | While playing, turn the controller off and on | It's back for the same player, and the gyro works again | |
 | 217 | Open the menu with Guide three times, and go around in it | The menu works. The game doesn't react, also not to gyro and touchpad | |
 | 218 | Close the menu, and play on | Buttons, sticks and gyro work in the same game within a few seconds. Say which game, and if Steam shows a message | |
@@ -468,5 +468,19 @@ once over Bluetooth if that works for you.
 | 227 | With the next version and gyro on, start with a controller for each of two players. Open and close the menu three times, and play a few seconds each time | Both controllers work each time, in Steam and in a game. Say if the game notices that they were gone | |
 | 228 | In the menu, give P1's controller to player 2, resume, and give it back | It works there, and then for player 1 again, with gyro | |
 | 229 | Look at Steam's list of controllers in Settings, Controller, after 228 | Each controller is there once, not twice | |
+| 239 | With the next version, play Megabonk with a PS5 controller and gyro on. Open and close the menu three times | The controller works each time. Before, the game lost it for good | |
+| 240 | The same while tilting the controller and with a finger on the touchpad, and in an emulator | Nothing moves in the game while the menu is open. Say which emulator | |
 
-If 213 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.
+With Valve's new Steam Controller on its puck. The setting "Gyro and touchpads" doesn't matter for it.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 232 | Press A on it on the join screen | It joins as "Steam Controller". Stick and D-pad move its cursor, and the touchpads no longer move the PC's pointer | |
+| 233 | Start with two screens. In that player's Steam, open Settings, Controller | Steam shows a Steam Controller, and it works. Nothing happens on the other screen | |
+| 234 | In a game, use the sticks, both touchpads, the back buttons and gyro, and feel for vibration | All of it does what the layout says | |
+| 235 | Press the Steam button three times, and hold it. Go around in the menu, and close it | The menu works, the game doesn't react, and afterwards the controller works in the same game, as if nothing happened. Say which one | |
+| 236 | Give it to the other player in the menu, play, and give it back | It works for the right player each time | |
+| 237 | Turn it off and on while playing | It works again for the same player | |
+| 238 | End the session | The PC's Steam has it again | |
+
+If 213 or 233 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.

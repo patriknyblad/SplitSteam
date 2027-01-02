@@ -1,5 +1,6 @@
 """splitsteam doctor --input, with pipes as pads. Real pads are a hardware test."""
 import os
+import struct
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,66 @@ def event(when, code=inputs.BTN_SOUTH, value=1, kind=inputs.EV_KEY):
 
 P1, V1 = device("p1", "physical", 1), device("p1", "virtual", 2)
 P2, V2 = device("p2", "physical", 3), device("p2", "virtual", 4)
+
+
+def steam_report(buttons=0, x=0, y=0, kind=0x42):
+    """What a Steam Controller sends."""
+    return struct.pack("<BBIhhhh36x", kind, 0, buttons, 0, 0, x, y)
+
+
+class SteamControllerTests(unittest.TestCase):
+    def translate(self, *reports):
+        pad = inputs.SteamController()
+        pad.translate(steam_report(), 5)
+        return [event[2:] for report in reports
+                for event in inputs.EVENT.iter_unpack(pad.translate(report, 5.25))]
+
+    def test_buttons(self):
+        for kind in (0x42, 0x45, 0x47):  # with a cable or puck, over Bluetooth, and the newest
+            # A, Select and Guide. The numbers are from Linux and SDL.
+            self.assertEqual(self.translate(steam_report(1, kind=kind), steam_report(0x14000, kind=kind)),
+                             [(1, 0x130, 1), (1, 0x130, 0), (1, 0x13a, 1), (1, 0x13c, 1)])
+        self.assertEqual(self.translate(steam_report(1, kind=0x43), b"\x42", b""), [], "the battery")
+        self.assertEqual(self.translate(steam_report(1 << 21)), [], "only a finger on the touchpad")
+
+    def test_stick(self):
+        self.assertEqual(self.translate(steam_report(x=500, y=-900)), [], "never quite still")
+        self.assertEqual(self.translate(steam_report(y=32767)), [(3, 1, -31744)], "up is less")
+
+    def test_what_is_held_at_first_is_no_press(self):
+        pad = inputs.SteamController()
+        self.assertEqual(pad.translate(steam_report(1), 5), b"")
+        self.assertEqual(len(pad.translate(steam_report(0), 5)), inputs.EVENT.size)
+
+    def test_only_its_raw_file_is_read(self):
+        """A PS5 controller also has its normal one."""
+        with tempfile.TemporaryDirectory() as folder:
+            top = Path(folder)
+            for number, kind in ((1, "0005:0000054C:00000CE6"), (2, "0003:000028DE:00001304")):
+                (top / f"hidraw{number}/device").mkdir(parents=True)
+                (top / f"hidraw{number}/device/uevent").write_text(f"DRIVER=x\nHID_ID={kind}\n")
+            (top / "p1").mkdir()
+            for name in ("event3", "hidraw1", "hidraw2", "silent-hidraw2"):
+                (top / "p1" / name).touch()
+            with mock.patch.multiple(inputs, SYS_RAW=top, PLAYER_INPUT=top):
+                self.assertEqual([path.name for path in inputs.files_of("p*")],
+                                 ["event3", "hidraw2", "silent-hidraw2"])
+                found = inputs.describe("p1", top / "p1/silent-hidraw2")
+                self.assertEqual(found[3:], ("Steam Controller", "physical"))
+
+    def test_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder, "silent-hidraw2")
+            os.mkfifo(path)
+            pipe = os.open(path, os.O_RDWR)
+            self.addCleanup(os.close, pipe)
+            file = inputs.File(path, os.O_RDWR)
+            self.addCleanup(file.close)
+            self.assertEqual(file.read(), b"")
+            # A pipe doesn't keep the reports apart, as the real file does. So each has 64 bytes.
+            os.write(pipe, steam_report().ljust(64) + steam_report(1).ljust(64))
+            self.assertEqual([press.button for press in inputs.presses(P1, file.read())], ["A"])
+            self.assertEqual(inputs.wait([file], 60), [], "it doesn't wait for long")
 
 
 class ReportTests(unittest.TestCase):

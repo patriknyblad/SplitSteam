@@ -114,8 +114,9 @@ For people who know what they do: a wrong option keeps the players from starting
 For PS4 and PS5 controllers: gives each player's Steam all that the controller has, such as gyro, touchpad and lights.
 
 - **It's being tested.** We don't know yet how well it works. Turn it off again if a controller misbehaves.
-- After the SplitSteam menu, a game may take a moment to notice the controller again.
-- It doesn't make the Steam Controller work yet. [The plan](specs/gyro-and-touchpads.md) says what is missing.
+- PS4 and PS5 controllers stay connected while the SplitSteam menu is open. Others go away for that time, and some games
+  never notice that they came back.
+- The new Steam Controller always has all of it, also without this setting.
 
 ## podman
 

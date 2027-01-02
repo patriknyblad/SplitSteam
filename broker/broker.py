@@ -8,6 +8,7 @@ creates device nodes there for:
   * the physical controllers assigned to that player
   * every virtual pad that player's Steam creates through /dev/uinput
   * if asked for, those controllers' hidraw files, which have their gyro and touchpads
+A Steam Controller only has a hidraw file that we can use. See steam_controllers().
 A controller that has joined, but isn't assigned yet, has a directory of its own,
 /dev/splitsteam/cN. The join screen reads it there.
 The PC's own Steam loses those devices until the session ends. Otherwise it would
@@ -18,6 +19,8 @@ Protocol: one JSON object per line.
   {"cmd": "listen", "on": true}       from now on, a press on a free controller joins
   {"cmd": "raw", "on": true}          players also get the hidraw files, until "on" is false.
                                       The PC's pointer no longer follows a pad's touchpad
+  {"cmd": "menu", "on": true}         nothing from the hidraw files reaches a player, until "on"
+                                      is false. See can_be_quiet()
   {"cmd": "assign", "pad": 3, "player": "p1"}   give a joined controller to a player
   {"cmd": "assign", "pad": 3, "player": null}   take it back, to its own directory
   {"cmd": "release", "pad": 3}        give a controller back to the PC
@@ -32,6 +35,7 @@ import errno
 import fcntl
 import json
 import os
+import re
 import selectors
 import shutil
 import signal
@@ -47,6 +51,7 @@ ROOT = Path("/dev/splitsteam")  # devtmpfs: /run is mounted nodev
 PLAYERS = tuple(f"p{number}" for number in range(1, 9))
 PADS = tuple(f"c{number}" for number in range(1, 17))
 SYS_INPUT = Path("/sys/class/input")
+SYS_RAW = Path("/sys/class/hidraw")
 POLL_SECONDS = 0.5
 REPLUG_SECONDS = 1
 RAW_FIRST_SECONDS = 1.5  # raw-controllers.sh looks every 0.5 s
@@ -96,12 +101,62 @@ def is_uinput(input_dir):
     return "/devices/virtual/input/" in str(input_dir)
 
 
+# Valve's controller of 2026: with a cable, over Bluetooth, and two receivers, which have a
+# device for each controller.
+STEAM_CONTROLLER = re.compile(r"[0-9A-F]{4}:28DE:130([2345])\.[0-9A-F]+")
+RECEIVERS = ("4", "5")
+SILENT = "silent-"  # before the name of its file, when only the join screen and menu read it
+# The controllers that container/quiet-controllers.c knows. While the file QUIET is in a player's
+# directory, it lets them rest for all programs that it's loaded into.
+QUIET_KINDS = re.compile(r"[0-9A-F]{4}:(28DE:130[2345]|054C:(05C4|09CC|0BA0|0CE6|0DF2))\.[0-9A-F]+")
+QUIET, QUIET_LIBRARY = "quiet", "/quiet-controllers.so"
+STEAM_REPORTS = (0x42, 0x45, 0x47)  # the buttons are in the same place in all of them
+STEAM_BUTTONS = 0x0CCFFFFF  # without those that only say that a finger is there
+
+
+def is_steam_controller(path):
+    return bool(STEAM_CONTROLLER.fullmatch(path.name))
+
+
+def steam_controllers():
+    """Return {device: its hidraw folder in /sys}.
+
+    Linux makes a keyboard and a mouse of it, and since 7.3 a gamepad, but only while no program
+    has the hidraw file open, and Steam always has. So we use that file ourselves. Since 7.3, it
+    belongs to a second device next to the first one.
+    """
+    found = {}
+    for raw in SYS_RAW.glob("hidraw*"):
+        device = (raw / "device").resolve()
+        kind = STEAM_CONTROLLER.fullmatch(device.name)
+        if not kind:
+            continue
+        if kind[1] in RECEIVERS and read(device.parent / "bInterfaceNumber") not in (
+                "02", "03", "04", "05"):
+            continue  # the receiver itself
+        if not (device / "input").exists():
+            # Over Bluetooth, all controllers are in one folder. Don't guess which is whose.
+            others = [other for other in device.parent.glob(device.name.split(".")[0] + ".*")
+                      if (other / "input").exists() and not (other / "hidraw").exists()]
+            if len(others) != 1:
+                continue
+            device = others[0]
+        found[device] = raw.resolve()
+    return found
+
+
+def steam_pad(device):
+    details = dict(line.split("=", 1) for line in read(device / "uevent").splitlines() if "=" in line)
+    return Pad(device, "Steam Controller", details.get("HID_UNIQ", ""), details.get("HID_PHYS", ""))
+
+
 def physical_pads():
-    """Return the connected gamepads."""
-    pads = {}
+    """Return the connected gamepads. For a receiver, all that it could have."""
+    steam = steam_controllers()
+    pads = {device: steam_pad(device) for device in steam}
     for event in SYS_INPUT.glob("event*"):
         path = (event / "device").resolve()
-        if path in pads or is_uinput(path):
+        if path in pads or is_uinput(path) or path.parents[1] in steam:
             continue
         if has_key(read(path / "capabilities/key"), BTN_SOUTH):
             pads[path] = Pad(path, read(path / "name"), read(path / "uniq"),
@@ -148,17 +203,30 @@ def nodes_of(input_dir):
 def raw_nodes(input_dir):
     """Return {node name: (major, minor)} for a physical pad's hidraw files."""
     nodes = {}
-    if not is_uinput(input_dir):  # .../<HID device>/input/inputN
-        for child in input_dir.parents[1].glob("hidraw/hidraw*"):
-            numbers = read(child / "dev")
-            if numbers:
-                major, minor = numbers.split(":")
-                nodes[child.name] = (int(major), int(minor))
+    for child in raw_folders(input_dir):
+        numbers = read(child / "dev")
+        if numbers:
+            major, minor = numbers.split(":")
+            nodes[child.name] = (int(major), int(minor))
     return nodes
 
 
+def raw_folders(path):
+    if is_steam_controller(path):
+        raw = steam_controllers().get(path)
+        return [raw] if raw else []
+    if is_uinput(path):
+        return []
+    return list(path.parents[1].glob("hidraw/hidraw*"))  # <HID device>/input/inputN
+
+
 def pointer_nodes(input_dir):
-    """Return the PC's device files of a physical pad's touchpad, which moves its pointer."""
+    """Return the PC's device files of a physical pad's touchpad, which moves its pointer.
+
+    For a Steam Controller, all that Linux makes of it.
+    """
+    if is_steam_controller(input_dir):
+        return [DEV / "input" / name for each in input_dir.glob("input/input*") for name in nodes_of(each)]
     if is_uinput(input_dir):
         return []
     return [DEV / "input" / name for other in input_dir.parent.glob("input*")
@@ -167,13 +235,14 @@ def pointer_nodes(input_dir):
 
 
 def open_events(input_dir):
-    """Open a pad's event nodes for reading."""
+    """Open a pad's event nodes for reading. For a Steam Controller, its hidraw file."""
     fds = []
-    for name in nodes_of(input_dir):
-        if name.startswith("event"):
+    nodes = ([DEV / name for name in raw_nodes(input_dir)] if is_steam_controller(input_dir)
+             else [DEV / "input" / name for name in nodes_of(input_dir)])
+    for node in nodes:
+        if not node.name.startswith("js"):
             try:
-                fds.append(os.open(f"/dev/input/{name}",
-                                   os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC))
+                fds.append(os.open(node, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC))
             except OSError:
                 pass  # just unplugged
     return fds
@@ -191,6 +260,25 @@ def pressed(fd):
             return down
         for _, _, kind, _, value in EVENT.iter_unpack(data):
             down |= kind == EV_KEY and value == 1
+
+
+def steam_pressed(fd, before):
+    """The same for a Steam Controller. Returns (whether one went down, the buttons now).
+
+    It sends all of them all the time. before: the buttons last time, or None at first.
+    """
+    down = False
+    while True:
+        try:
+            data = os.read(fd, 64)  # one report
+        except BlockingIOError:
+            return down, before
+        if not data:
+            return down, before
+        if data[0] in STEAM_REPORTS and len(data) >= 6:
+            now = int.from_bytes(data[2:6], "little") & STEAM_BUTTONS
+            down |= before is not None and bool(now & ~before)
+            before = now
 
 
 # --- Virtual pads -----------------------------------------------------------
@@ -280,10 +368,9 @@ OTHERS = 0o077  # with an ACL, the group bits limit what the ACL may give
 
 def host_nodes(input_dir):
     """Return the PC's own device files of a pad. Steam prefers hidraw."""
-    nodes = [DEV / "input" / name for name in nodes_of(input_dir)]
-    if not is_uinput(input_dir):  # .../<HID device>/input/inputN
-        nodes += [DEV / each.name for each in input_dir.parents[1].glob("hidraw/hidraw*")]
-    return nodes
+    nodes = (pointer_nodes(input_dir) if is_steam_controller(input_dir)
+             else [DEV / "input" / name for name in nodes_of(input_dir)])
+    return nodes + [DEV / each.name for each in raw_folders(input_dir)]
 
 
 def hide(node):
@@ -320,7 +407,7 @@ def replug(input_dirs):
     """
     drivers = {}  # device name -> its driver's folder
     for path in input_dirs:
-        device = path.parents[1]  # <device>/input/inputN
+        device = path if is_steam_controller(path) else path.parents[1]  # <device>/input/inputN
         if not is_uinput(path) and (device / "driver/unbind").exists():
             drivers[device.name] = (device / "driver").resolve()
     if not drivers:
@@ -377,7 +464,7 @@ def revoke_files(targets, uid, program=None):
             except OSError:
                 continue
             try:
-                fcntl.ioctl(fd, HIDIOCREVOKE if node.name.startswith("hidraw")
+                fcntl.ioctl(fd, HIDIOCREVOKE if "hidraw" in node.name
                             else EVIOCREVOKE, 0)
             except OSError as error:
                 # Expected for jsN, which can't be revoked and Steam doesn't use, and
@@ -401,6 +488,51 @@ def is_hidden(input_dir):
 
 
 # --- Player directories -----------------------------------------------------
+
+def set_quiet(place, on):
+    if on:
+        (ROOT / place / QUIET).touch(mode=0o644)
+    else:
+        (ROOT / place / QUIET).unlink(missing_ok=True)
+
+
+def can_be_quiet(path, place):
+    """Whether a player can keep a pad's hidraw file in the menu, and still hear nothing.
+
+    Nobody can silence such a file from outside. But our library can, in each program of the
+    player that has the file open. If it's missing in one of them, the file has to go away.
+    The menu reads the file too. It isn't in a container, so it has our user namespace.
+    """
+    device = path if is_steam_controller(path) else path.parents[1]
+    if not QUIET_KINDS.fullmatch(device.name):
+        return False
+    files = set()
+    for name in raw_nodes(path):
+        try:
+            info = (ROOT / place / name).stat()
+        except OSError:
+            continue
+        files.add((info.st_dev, info.st_ino))
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if os.readlink(proc / "ns/user") == os.readlink("/proc/self/ns/user"):
+                continue
+            fds = os.listdir(proc / "fd")
+        except OSError:
+            continue
+        for number in fds:
+            try:
+                info = os.stat(proc / "fd" / number)
+            except OSError:
+                continue
+            if (info.st_dev, info.st_ino) in files:
+                if QUIET_LIBRARY not in read(proc / "maps"):
+                    return False
+                break
+    return True
+
 
 def reset_dirs():
     remove_dirs()
@@ -449,12 +581,14 @@ class Session:
     def __init__(self, hw, uid, gid, emit):
         self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
         self.with_raw = False    # players also get the hidraw files
+        self.in_menu = False     # but not now
         self.raw_since = {}      # (path, player) -> when that player got its hidraw file
         self.no_pointer = False  # touchpads don't move the PC's pointer. Stays on
         self.pads = {}       # number -> Pad, for all that have joined
         self.players = {}    # number -> player, once assigned
         self.joining = False
         self.listening = {}  # fd -> Pad, while anyone can join
+        self.buttons = {}    # fd of a Steam Controller -> its buttons
         self.nodes = {place: {} for place in PLAYERS + PADS}  # name -> (path, numbers)
         self.devices = {}    # path -> (place, name, kind, number)
         self.hidden = {}     # the PC's device file -> (path, file number, permissions)
@@ -473,6 +607,16 @@ class Session:
         self.with_raw = on
         self.no_pointer |= on
         self.tick()
+
+    def menu(self, on):
+        self.in_menu = on
+        if on:
+            for place in PLAYERS:
+                self.hw.set_quiet(place, True)
+        self.tick()
+        if not on:
+            for place in PLAYERS:
+                self.hw.set_quiet(place, False)
 
     def assign(self, number, player):
         if number not in self.pads:
@@ -497,13 +641,13 @@ class Session:
     def _unlisten(self):
         for fd in self.listening:
             os.close(fd)
-        self.listening = {}
+        self.listening, self.buttons = {}, {}
 
     def _hide(self, paths):
         """Hide exactly these input devices from the PC's own Steam."""
         nodes = {node: path for path in paths for node in self.hw.host_nodes(path)}
-        pointers = {node: path for path in paths for node in self.hw.pointer_nodes(path)
-                    } if self.no_pointer else {}
+        pointers = {node: path for path in paths if self.no_pointer or is_steam_controller(path)
+                    for node in self.hw.pointer_nodes(path)}
         nodes |= pointers
         released = set()
         for node in self.hidden.keys() - nodes.keys():
@@ -530,13 +674,17 @@ class Session:
             wanted = {pad.path: pad for pad in pads if pad.path not in owned}
         for fd, pad in list(self.listening.items()):
             if pad.path not in wanted:
-                os.close(fd)
-                del self.listening[fd]
+                self._ignore(fd)
         opened = {pad.path for pad in self.listening.values()}
         for path, pad in wanted.items():
             if path not in opened:
                 for fd in self.hw.open_events(path):
                     self.listening[fd] = pad
+
+    def _ignore(self, fd):
+        os.close(fd)
+        del self.listening[fd]
+        self.buttons.pop(fd, None)
 
     def input_ready(self, fd):
         """A pad we listen to sent something. It joins on a press."""
@@ -544,11 +692,14 @@ class Session:
         if pad is None:
             return
         try:
-            if not self.hw.pressed(fd):
-                return
+            if is_steam_controller(pad.path):
+                down, self.buttons[fd] = self.hw.steam_pressed(fd, self.buttons.get(fd))
+            else:
+                down = self.hw.pressed(fd)
         except OSError:  # unplugged
-            os.close(fd)
-            del self.listening[fd]
+            self._ignore(fd)
+            return
+        if not down:
             return
         number = self._free_number()
         if number is None:
@@ -572,8 +723,15 @@ class Session:
         wanted = {place: {} for place in self.nodes}
         before, self.raw_since, now = self.raw_since, {}, time.monotonic()
         for path, (place, *_) in devices.items():
+            away = self.in_menu and place in PLAYERS and not self.hw.can_be_quiet(path, place)
+            if is_steam_controller(path):
+                silent = "" if place in PLAYERS and not away else SILENT
+                nodes = {silent + name: numbers for name, numbers in self.hw.raw_nodes(path).items()}
+                for name, numbers in nodes.items():
+                    wanted[place][name] = (path, numbers)
+                continue
             nodes = self.hw.nodes_of(path)
-            if self.with_raw and place in PLAYERS and (raw := self.hw.raw_nodes(path)):
+            if self.with_raw and not away and place in PLAYERS and (raw := self.hw.raw_nodes(path)):
                 # Steam takes whichever file it sees first, and two would be two controllers.
                 since = self.raw_since[path, place] = before.get((path, place), now)
                 nodes = {**nodes, **raw} if now - since >= RAW_FIRST_SECONDS else raw
@@ -631,7 +789,7 @@ def parse_command(line):
     if not isinstance(message, dict):
         raise ProtocolError("not an object")
     command = message.pop("cmd", None)
-    if command not in ("start", "listen", "assign", "raw", "release", "status", "stop"):
+    if command not in ("start", "listen", "assign", "raw", "menu", "release", "status", "stop"):
         raise ProtocolError("unknown command")
     arguments = []
     if command in ("assign", "release"):
@@ -644,7 +802,7 @@ def parse_command(line):
         if player is not None and player not in PLAYERS:
             raise ProtocolError("unknown player")
         arguments.append(player)
-    if command in ("listen", "raw"):
+    if command in ("listen", "raw", "menu"):
         on = message.pop("on", None)
         if not isinstance(on, bool):
             raise ProtocolError("on must be true or false")
@@ -775,7 +933,7 @@ class Broker:
             raise ProtocolError("this connection has no session")
         elif command == "stop":
             self.end_session()
-        else:  # listen, raw, assign or release
+        else:  # listen, raw, menu, assign or release
             getattr(self.session, command)(*arguments)
         return {}
 

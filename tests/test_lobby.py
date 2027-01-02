@@ -470,7 +470,7 @@ class StickTests(unittest.TestCase):
             buffer[:] = inputs.ABSINFO.pack(128, 0, 255, 0, 0, 0)
 
         with mock.patch.object(inputs.fcntl, "ioctl", ioctl):
-            stick = lobby.Stick(0)
+            stick = lobby.Stick(mock.Mock(stick_range=lambda axis: inputs.axis_range(0, axis)))
 
         def tilt(axis, *values):
             return stick.moves(b"".join(event(inputs.EV_ABS, axis, value) for value in values))

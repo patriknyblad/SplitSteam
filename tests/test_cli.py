@@ -292,12 +292,11 @@ exit 3
     def test_raw_controllers(self):
         with mock.patch.object(session, "share_pc", lambda settings, players, say:
                                {player: ["-v", "x"] for player in players}):
-            self.assertEqual(session.options(paths.DEFAULTS, ["p1"], None), {"p1": ["-v", "x"]})
             for folder, mounts in (("/nowhere", []), ("/", [
                     "--mount", "type=tmpfs,tmpfs-mode=755,notmpcopyup,destination=/"])):
                 with mock.patch.object(session, "RAW_LIST", Path(folder)):
                     self.assertEqual(
-                        session.options({**paths.DEFAULTS, "gyro": "yes"}, ["p1"], None),
+                        session.options(paths.DEFAULTS, ["p1"], None),
                         {"p1": ["-v", "x", "-e", "SDL_HIDAPI_UDEV=0", *mounts]})
         said, calls = [], []
 
@@ -315,7 +314,7 @@ exit 3
         link([], ended=1)
         self.assertEqual(said, [])
         link([125] * session.RAW_TRIES)
-        self.assertIn("p2 has no gyro or touchpads: no container", said[0])
+        self.assertIn("p2 can't use a Steam Controller, gyro or touchpads: no container", said[0])
 
     def test_links_to_raw_controllers(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -453,6 +452,7 @@ exit 3
                 mock.patch.object(lobby.Choices, "save"), \
                 mock.patch.object(session, "restart_player", restart), \
                 mock.patch.object(session, "collect_pc_games"), \
+                mock.patch.object(session, "link_raw_controllers"), \
                 mock.patch.object(session.subprocess, "Popen", lambda args, **_:
                                   self.stopped.append(args[-1])):
             self.result = table.menu()
@@ -495,12 +495,9 @@ exit 3
 
     def test_the_menu_silences_raw_controllers(self):
         order = []
-        with mock.patch.dict(paths.DEFAULTS, gyro="yes"):
-            self.menu(lambda room, table: order.extend(table.broker.ask.call_args_list))
-        self.assertEqual(order, [mock.call("raw", on=False)])  # before anything is chosen
-        self.assertEqual(self.asked[-1], mock.call("raw", on=True))
-        self.menu(lambda room, table: None)
-        self.assertNotIn("raw", [call.args[0] for call in self.asked])
+        self.menu(lambda room, table: order.extend(table.broker.ask.call_args_list))
+        self.assertEqual(order, [mock.call("menu", on=True)])  # before anything is chosen
+        self.assertEqual(self.asked[-1], mock.call("menu", on=False))
 
     def test_a_player_joins(self):
         def change(room, _table):
