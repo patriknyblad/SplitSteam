@@ -213,7 +213,7 @@ SETTINGS = f"""# SplitSteam's settings. You don't need any of them.
 #width=960
 #height=1080
 
-# The most pictures per second for each player. Without it: what your screen does.
+# The most frames per second for each player. Without it: what your screen does.
 #refresh=60
 
 

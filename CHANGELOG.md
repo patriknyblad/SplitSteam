@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- Settings says "frames per second" instead of "pictures per second"
+
 ## 0.13.0
 
 - Settings is now one page: what SplitSteam is, which software it uses and what for, and each setting with its choices and what is used now

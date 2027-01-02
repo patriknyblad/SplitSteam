@@ -93,7 +93,7 @@ def others(now):
     return [("The PC’s folders for the players", now["folders"] or "The usual places"),
             ("Size of each player’s picture",
              size if now["width"] or now["height"] else "As large as their part of the screen"),
-            ("Pictures per second", now["refresh"] or "What your screen does"),
+            ("Most frames per second", now["refresh"] or "What your screen does"),
             ("Layout the first time", now["layout"]),
             ("Options for Gamescope", now["gamescope_args"] or "None")]
 
