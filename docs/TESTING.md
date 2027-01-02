@@ -428,6 +428,20 @@ system, with AMD graphics. Write down its name and version.
 | 202 | Open Storage, a player, and "Remove games" | The game that frees the most is first. Each says "Also on this PC" or "Not on this PC", and that's right | |
 | 203 | Remove one that is also on this PC, and start that player | The game is in their library, without downloading | |
 
+## Reset an app or game
+
+With Megabonk, which keeps its picture's size for player 1.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 241 | On the join screen, open Storage, player 1, and "Reset an app or game" | Megabonk is there, with a size and a date. Steam isn't, and nothing of sound or the desktop | |
+| 242 | Choose Megabonk. Read the question, and choose "Reset" | "Cancel" was chosen first. It says that settings and saves go. Afterwards Megabonk isn't in the list, or only the one by Proton | |
+| 243 | Start with two screens, and start Megabonk as player 1 | It fills player 1's part of the screen. If it doesn't, turn off Steam Cloud for it and try 242 again | |
+| 244 | End the session. Open Storage, player 1, "Backups of apps and games", Megabonk, and choose "Put back" | It asks first. Then there is a new backup, of what Megabonk made in 243 | |
+| 245 | Start Megabonk as player 1 again | It has the old size and settings again | |
+| 246 | Reset it again, and then delete all its backups, one at a time | They are gone from the list, and the row for backups too | |
+| 247 | Look at player 2's Megabonk | Nothing has changed there | |
+
 ## Settings, and our own Podman
 
 On Bazzite, which has a Podman of its own.

@@ -279,16 +279,222 @@ class StorageTests(Files):
         self.assertTrue(size >= 10_000_000 and size - (1 << 20) - 9000 < shared < size)
 
 
+class ResetTests(Files):
+    """Letting an app start over, and getting back what it had."""
+
+    def setUp(self):
+        super().setUp()
+        self.home = self.data / "p1/home"
+        for name in (".config/dolphin-emu/settings", ".config/unity3d/Ved/Megabonk/prefs",
+                     ".config/unity3d/Ved/Other/prefs", ".local/share/Terraria/world",
+                     ".var/app/org.example.Game/config/file", ".local/share/applications/x.desktop",
+                     ".config/pulse/cookie", ".config/GTK-3.0/settings.ini",
+                     ".var/app/com.valvesoftware.Steam/x", ".config/splitsteam/config"):
+            self.write(self.home / name, 1000)
+        self.write(self.home / ".config/a file", 1000)
+
+    def apps(self):
+        return {item["id"]: item for item in self.player().scan()["apps"]}
+
+    def backups(self):
+        return self.player().scan()["backups"]
+
+    def test_list(self):
+        os.utime(self.home / ".config/unity3d/Ved/Megabonk/prefs", (1, 1_700_000_000))
+        apps = self.apps()
+        self.assertEqual({number: (item["name"], item["detail"]) for number, item in apps.items()}, {
+            "config dolphin-emu": ("dolphin-emu", ".config"),
+            "unity3d Ved/Megabonk": ("Megabonk", ".config/unity3d/Ved"),
+            "unity3d Ved/Other": ("Other", ".config/unity3d/Ved"),
+            "share Terraria": ("Terraria", ".local/share"),
+            "flatpak org.example.Game": ("org.example.Game", ".var/app"),
+            "proton 220": ("Half-Life 2", "Windows folder, by Proton")})
+        self.assertEqual(apps["unity3d Ved/Megabonk"]["changed"], 1_700_000_000)
+        self.assertGreater(apps["proton 220"]["size"], BIG)
+
+    def test_sizes_count_once(self):
+        scan = self.player().scan()
+        self.assertEqual(scan["size"], storage.Size().of(
+            self.data / "p1", self.data / "layers/p1")[0])
+        self.assertLess(scan["parts"]["apps"], BIG)  # without Proton's
+
+    def test_names_of_non_steam_games(self):
+        entry = {b"appid": (2, -5), b"appname": b"My emulator"}
+        file = self.home / storage.games.STEAM / "userdata/1/config/shortcuts.vdf"
+        self.write(file)
+        file.write_bytes(storage.shortcuts.build({b"shortcuts": {b"0": entry}}))
+        number = (1 << 32) - 5
+        self.write(self.player().steamapps / f"compatdata/{number}/x", 10)
+        self.assertEqual(self.apps()[f"proton {number}"]["name"], "My emulator")
+        file.write_bytes(b"broken")
+        self.assertEqual(self.apps()[f"proton {number}"]["name"], f"Game {number}")
+
+    def test_reset_and_put_back(self):
+        everything = self.left()
+        for app, file in (("unity3d Ved/Megabonk", ".config/unity3d/Ved/Megabonk/prefs"),
+                          ("proton 220", f"{storage.APPS['proton']}/220/save")):
+            with self.subTest(app):
+                before = (self.home / file).read_bytes()
+                self.player().reset(app)
+                self.assertFalse((self.home / file).parent.exists())
+                self.assertTrue((self.home / file).parent.parent.exists())
+                self.assertEqual(self.left(), everything)  # nothing is deleted
+                (backup,) = self.backups()
+                self.assertFalse(backup["there"])
+                self.assertEqual(backup["detail"], "Windows folder, by Proton" if "proton" in app
+                                 else ".config/unity3d/Ved")
+                self.assertAlmostEqual(backup["when"], time.time(), delta=60)
+                self.player().put_back(backup["id"])
+                self.assertEqual((self.home / file).read_bytes(), before)
+                self.assertEqual((self.backups(), list((self.data / "p1/backups").iterdir())), ([], []))
+
+    def test_put_back_when_the_app_has_new_files(self):
+        place = self.home / ".local/share/Terraria"
+        self.player().reset("share Terraria")
+        self.write(place / "new", 10)
+        (old,) = self.backups()
+        self.assertTrue(old["there"])
+        self.player().put_back(old["id"])
+        self.assertEqual([path.name for path in place.iterdir()], ["world"])
+        (new,) = self.backups()
+        self.assertEqual([path.name for path in
+                          (self.data / "p1/backups" / new["id"] / "files").iterdir()], ["new"])
+        self.assertEqual(new["name"], "Terraria")
+
+    def test_put_back_makes_the_folders_above_again(self):
+        self.player().reset("flatpak org.example.Game")
+        storage.shutil.rmtree(self.home / ".var")
+        self.player().put_back(self.backups()[0]["id"])
+        self.assertTrue((self.home / ".var/app/org.example.Game/config/file").exists())
+
+    def test_several_backups_and_deleting_them(self):
+        place = self.home / ".local/share/Terraria"
+        for number in range(3):
+            self.write(place / f"new{number}", 10)
+            self.player().reset("share Terraria")
+        first, *others = [backup["id"] for backup in self.backups()]
+        self.player().delete(f"backup {first}")
+        self.assertEqual({backup["id"] for backup in self.backups()}, set(others))
+        self.write(place / "now", 10)
+        self.player().delete("backup all")
+        self.assertEqual(self.backups(), [])
+        self.assertTrue((place / "now").exists())
+        self.player().reset("share Terraria")
+        self.player().delete("player")
+        self.assertFalse((self.data / "p1").exists())
+
+    def test_only_apps(self):
+        self.write(self.home / ".ssh/key", 10)
+        before = sorted(self.data.rglob("*"))
+        for app in ("", "config", "config ", "config ..", "config .", "config unity3d", "share Steam",
+                    "share steam", "share applications", "config pulse", "config GTK-3.0",
+                    "config a file", "config dolphin-emu/settings", "config ../.ssh", "config missing",
+                    "unity3d Ved", "unity3d Ved/..", "unity3d ../dolphin-emu", "unity3d Ved/Megabonk/prefs",
+                    "flatpak com.valvesoftware.Steam", "proton ..", "proton 1", "home .ssh", "/etc", "all"):
+            with self.subTest(app), self.assertRaises(storage.Gone):
+                self.player().reset(app)
+        for number in ("", "..", "../home", "all", "x"):
+            with self.subTest(number), self.assertRaises(storage.Gone):
+                self.player().put_back(number)
+            with self.subTest(number), self.assertRaises(storage.Gone):
+                self.player().delete(f"backup {number}")
+        self.assertEqual(sorted(self.data.rglob("*")), before)
+
+    def test_links_are_no_apps(self):
+        pc = self.top / "pc"
+        self.write(pc / "Terraria/world", 10)
+        self.write(pc / "Ved/Megabonk/prefs", 10)
+        before = sorted(pc.rglob("*"))
+        (self.home / ".config/link").symlink_to(pc / "Terraria")
+        (self.home / ".config/inside").symlink_to(self.home / storage.games.STEAM)
+        for place, link in ((".config/unity3d/Ved", pc / "Ved"), (".config/unity3d", pc),
+                            (".local/share/Terraria", pc / "Terraria"), (".var/app", pc),
+                            (".local", self.home / ".local-real")):
+            with self.subTest(place):
+                aside = self.home / (place.replace("/", "-").lstrip("-") + "-real")
+                (self.home / place).rename(self.home / ".local-real" if place == ".local" else aside)
+                (self.home / place).symlink_to(link)
+                for number in self.apps():
+                    self.assertFalse(number in ("config link", "config inside"))
+                    self.assertFalse(self.player().app_folder(number).is_symlink())
+                for app in ("unity3d Ved/Megabonk" if "unity" in place else "share Terraria",
+                            "flatpak Terraria" if "var" in place else "config link"):
+                    with self.assertRaises(storage.Gone):
+                        self.player().reset(app)
+                self.assertEqual(sorted(pc.rglob("*")), before)
+
+    def test_put_back_never_follows_a_link(self):
+        pc = self.top / "pc"
+        pc.mkdir()
+        self.player().reset("share Terraria")
+        (backup,) = self.backups()
+        for place in (".local/share/Terraria", ".local/share"):
+            with self.subTest(place):
+                if place == ".local/share":
+                    (self.home / ".local/share/Terraria").unlink()
+                    (self.home / place).rename(self.home / "aside")
+                (self.home / place).symlink_to(pc)
+                with self.assertRaises(storage.Gone):
+                    self.player().put_back(backup["id"])
+                self.assertEqual(list(pc.iterdir()), [])
+                self.assertEqual(len(self.backups()), 1)
+
+    def test_backups_folder_that_is_a_link(self):
+        (self.top / "pc").mkdir()
+        (self.data / "p1/backups").symlink_to(self.top / "pc")
+        with self.assertRaises(storage.Gone):
+            self.player().reset("share Terraria")
+        self.assertEqual(list((self.top / "pc").iterdir()), [])
+        self.assertTrue((self.home / ".local/share/Terraria/world").exists())
+
+    def test_notes_are_not_trusted(self):
+        self.player().reset("share Terraria")
+        (backup,) = self.backups()
+        note = self.data / "p1/backups" / backup["id"] / storage.BACKUP_NOTE
+        for text in ("broken", "[]", '{"app": "share ../../x", "name": "x", "when": 1}',
+                     '{"app": "share Steam", "name": "x", "when": 1}'):
+            note.write_text(text)
+            self.assertEqual(self.backups()[0]["detail"], "")
+            with self.subTest(text), self.assertRaises(storage.Gone):
+                self.player().put_back(self.backups()[0]["id"])
+        self.assertTrue((note.parent / "files/world").exists())
+
+    def test_failing_changes_nothing(self):
+        with mock.patch.object(Path, "rename", side_effect=OSError("no")), self.assertRaises(OSError):
+            self.player().reset("share Terraria")
+        self.assertTrue((self.home / ".local/share/Terraria/world").exists())
+        self.assertEqual(list((self.data / "p1/backups").iterdir()), [])
+
+    def test_worker(self):
+        for command, what in (("reset", "share Terraria"), ("put-back", None)):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                storage.worker(self.data, [command, "p1", what or self.backups()[0]["id"]])
+            scans, finished, error = storage.read_answers(output.getvalue().encode())
+            self.assertEqual((len(scans["p1"]["backups"]), finished, error),
+                             (1 if what else 0, True, None))
+
+    def test_still_runs(self):
+        for command, expected in ((("echo", "true"), False), (("sh", "-c", "echo true"), True),
+                                  (("false",), False), (("/nonexistent",), True)):
+            with self.subTest(command), \
+                    mock.patch.object(paths, "podman_command", return_value=command):
+                self.assertEqual(storage.still_runs("p1"), expected)
+
+
 def scan(player="p1", games=2, size=5_000_000_000):
     listed = [{"id": str(number), "name": f"Game {number}", "size": size, "back": size // 5,
                "on_pc": number == 0}
               for number in range(games)]
-    parts = dict.fromkeys(("caches", "client", "data", "changes", "rest"), 1_000_000)
+    parts = dict.fromkeys(("caches", "client", "data", "changes", "apps", "backups", "rest"), 1_000_000)
     data = [{"id": "7", "name": "Seven", "size": 1000}]
     changes = [{"id": "game 8", "name": "Eight", "detail": "", "size": 1000},
                {"id": "folder x", "name": "/x", "detail": "", "size": 1}]
     return {"player": player, "games": listed, "parts": parts, "data": data, "changes": changes,
-            "size": 5_000_000 + size * games, "back": 5_000_000 + size // 5 * games}
+            "apps": [{"id": "config nine", "name": "nine", "detail": ".config", "size": 9, "changed": 0},
+                     {"id": "proton 7", "name": "Seven", "detail": "Windows folder, by Proton",
+                      "size": 5, "changed": 86400 * 365}],
+            "backups": [], "size": 5_000_000 + size * games, "back": 5_000_000 + size // 5 * games}
 
 
 class FakeWorker:
@@ -307,9 +513,11 @@ class FakeWorker:
 class CleanerTests(unittest.TestCase):
     def setUp(self):
         self.worker = FakeWorker()
+        self.running = mock.Mock(return_value=False)
         self.existing = ["p1", "p2"]
         for patch in (mock.patch.object(storage, "worker_command", self.worker),
                       mock.patch.object(storage, "free", return_value=10**11),
+                      mock.patch.object(storage, "still_runs", self.running),
                       mock.patch.object(storage, "image_size", return_value=2_200_000_000)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -389,11 +597,11 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual(self.shown(), ("Ann", "Clear caches"))
         self.press("up")
         self.assertEqual(self.shown(), ("Ann", "Clear caches"))
-        self.press(*["down"] * 5)
+        self.press(*["down"] * 6)
         self.assertEqual(self.shown(), ("Ann", "Back"))
         self.press("up")
         self.assertEqual(self.shown(), ("Ann", "Delete player"))
-        self.press("row 6")
+        self.press("row 7")
         self.assertEqual(self.shown(), ("Ann", "Delete player"))
 
     def test_long_list_of_games(self):
@@ -456,7 +664,7 @@ class CleanerTests(unittest.TestCase):
 
     def test_delete_player(self):
         self.open()
-        self.press("ok", *["down"] * 5, "ok", "right")
+        self.press("ok", *["down"] * 6, "ok", "right")
         self.assertEqual(self.shown(), ("Delete this player?", "Delete"))
         self.worker.answers.append([{"done": True}])
         self.existing = ["p2"]
@@ -469,20 +677,68 @@ class CleanerTests(unittest.TestCase):
     def test_the_other_actions(self):
         for steps, title, what in (
                 (2, "Undo changes to Eight?", "changes game 8"),
-                (3, "Delete the data of Seven?", "data 7"),
-                (4, "Reinstall Steam for this player?", "steam")):
+                (4, "Delete the data of Seven?", "data 7"),
+                (5, "Reinstall Steam for this player?", "steam")):
             with self.subTest(what):
                 self.open()
                 self.press("ok", *["down"] * steps, "ok")
-                if steps < 4:  # the first one in a list
+                if steps < 5:  # the first one in a list
                     self.press("ok")
                 self.assertEqual(self.shown(), (title, "Cancel"))
                 self.worker.answers.append([scan("p1"), {"done": True}])
                 self.press("right", "ok")
                 self.finish()
                 self.assertEqual(self.worker.commands[-1], ("delete", "p1", what))
-                self.press(*["back"] * (3 if steps < 4 else 2))
+                self.press(*["back"] * (3 if steps < 5 else 2))
                 self.assertIsNone(self.cleaner.dialog())
+
+    def test_reset(self):
+        self.open()
+        self.press("ok", *["down"] * 3)
+        self.assertEqual(self.shown(), ("Ann", "Reset an app or game"))
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann: reset an app or game", "nine"))
+        details = [row["detail"] for row in self.cleaner.dialog()["rows"][1:]]
+        self.assertEqual(details[0], ".config")
+        self.assertRegex(details[1], r"^Windows folder, by Proton, changed \d+ \w+ 197[01]$")
+        self.press("down", "ok")
+        self.assertEqual(self.shown(), ("Reset Seven?", "Cancel"))
+        for part in ("Ann", "settings", "saves", "put it back", "Steam Cloud"):
+            self.assertIn(part, self.cleaner.dialog()["text"])
+        backup = {"id": "1-a", "name": "Seven", "size": 5, "when": 86400 * 365, "there": True,
+                  "detail": ".config"}
+        self.worker.answers.append([scan("p1") | {"backups": [backup]}, {"done": True}])
+        self.press("right", "ok")
+        self.assertEqual(self.cleaner.dialog()["title"], "Resetting…")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("reset", "p1", "proton 7"))
+        self.press("back", "down", "ok")
+        self.assertEqual(self.shown(), ("Ann: backups", "Seven"))
+        self.assertRegex(self.cleaner.dialog()["rows"][0]["detail"],
+                         r"^\.config, reset on \d+ \w+ 197[01], \d\d:\d\d$")
+        self.press("ok", "down", "ok")
+        self.assertEqual(self.shown(), ("Delete the backup of Seven?", "Cancel"))
+        self.press("ok")
+        self.assertEqual(self.shown(), ("Ann: Seven", "Delete the backup"))
+        self.press("up", "ok")
+        self.assertEqual(self.shown(), ("Put Seven back?", "Cancel"))
+        self.assertIn("backup of its own", self.cleaner.dialog()["text"])
+        self.worker.answers.append([scan("p1"), {"done": True}])
+        self.press("right", "ok")
+        self.finish()
+        self.assertEqual(self.worker.commands[-1], ("put-back", "p1", "1-a"))
+        self.assertEqual(self.cleaner.dialog()["title"], "Ann")
+        self.press("back", "back")
+        self.assertIsNone(self.cleaner.dialog())
+
+    def test_a_player_that_still_runs(self):
+        self.running.return_value = True
+        self.open()
+        self.press("ok", "down", "ok", "right", "ok")
+        self.assertIn("still running", self.cleaner.dialog()["text"])
+        self.assertEqual(len(self.worker.commands), 1)
+        self.press("ok")
+        self.assertEqual(self.cleaner.dialog()["title"], "Ann")
 
     def test_failures(self):
         for answer, reason in (([{"error": "it broke"}], "it broke"),
@@ -563,6 +819,31 @@ class CommandTests(Files):
         for option in ("--remove-game", "--undo-changes", "--delete-data"):
             with self.subTest(option), self.assertRaises(paths.Problem):
                 self.run_it("p1", option, "all", "--yes")
+
+    def test_reset(self):
+        prefs = self.data / "p1/home/.config/unity3d/Ved/Megabonk/prefs"
+        self.write(prefs, 10)
+        self.assertIn("'unity3d Ved/Megabonk'  Megabonk  (.config/unity3d/Ved, changed ", self.run_it("p1"))
+        self.assertIn("Reset Megabonk?", self.run_it("p1", "--reset", "unity3d Ved/Megabonk", "--yes"))
+        self.assertFalse(prefs.exists())
+        (backup,) = self.player().backups()
+        self.assertIn(backup, self.run_it("p1"))
+        self.run_it("p1", "--put-back", backup, "--yes")
+        self.assertTrue(prefs.exists())
+        self.run_it("p1", "--reset", "unity3d Ved/Megabonk", "--yes")
+        (backup,) = self.player().backups()
+        self.run_it("p1", "--delete-backup", backup, "--yes")
+        self.assertEqual(self.player().backups(), {})
+        for option in ("--reset", "--put-back", "--delete-backup"):
+            for name in ("all", "nothing"):
+                with self.subTest((option, name)), self.assertRaises(paths.Problem):
+                    self.run_it("p1", option, name, "--yes")
+
+    def test_not_while_their_steam_runs(self):
+        with mock.patch.object(storage, "still_runs", return_value=True), \
+                self.assertRaises(paths.Problem):
+            self.run_it("p1", "--clear-caches", "--yes")
+        self.assertIn("cache", self.left())
 
     def test_not_while_playing(self):
         with cli.session.session_lock(), self.assertRaises(paths.Problem):
