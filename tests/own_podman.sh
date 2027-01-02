@@ -78,15 +78,16 @@ if (( failed )) && [[ -e $top/rule ]]; then
         echo "$1: $("$top/try/$1/bin/cat" /proc/self/attr/current 2>&1)"
         sudo apparmor_parser --remove "$top/try/$1/rule"
     }
-    try plain "$top/try/plain/bin/cat" unconfined
-    try quoted "\"$top/try/quoted/bin/cat\"" unconfined
-    try braces "$top/try/braces/bin/{cat,dog}" unconfined
-    try both "\"$top/try/both/bin/{cat,dog}\"" unconfined
     try star "$top/try/*/bin/cat" unconfined
-    try deep "\"$top/**/bin/cat\"" unconfined
-    try resolved "$(readlink -f "$top")/try/resolved/bin/cat" unconfined
-    ls -l "$top/podman/bin"; "$top/podman/bin/podman" unshare cat /proc/self/attr/current
-    "$top/podman/bin/podman" --version; strace -V > /dev/null 2>&1 && strace -f -e trace=execve "$top/podman/podman" --version 2>&1 | tail -n 5
+    d=$(readlink -f "$top/podman")/bin; echo "$d"
+    cp /bin/busybox "$d/../../../busybox"; mkdir -p "$d/../../x/bin"; cp /bin/busybox "$d/../../x/bin/crun"
+    echo "busybox as crun: $(exec -a cat "$(readlink -f "$d/../../x/bin/crun")" /proc/self/attr/current)"
+    labels() { ps -eo pid,ppid,label:40,args | grep -E '[s]leep 3|[p]odman|[c]run' | cut -c1-220; }
+    echo "- our Podman"; "$top/podman/podman" unshare sleep 3 & sleep 1; labels; wait
+    echo "- without the script"; HOME=$top "$d/podman" unshare sleep 3 & sleep 1; labels; wait
+    echo "- version 2"; sudo apparmor_parser --replace "$top/rule"; "$top/podman/podman" unshare cat /proc/self/attr/current
+    sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
+    sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
     echo "--- the same with the system's Podman"
     podman --version
     podman run --rm --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined \
