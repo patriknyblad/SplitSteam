@@ -87,27 +87,43 @@ KDE is used.
 
 ## Podman
 
-If the PC has Podman 4.3 or newer, we use that. Our options were tried with 4.9, which Ubuntu 24.04 has, and with 6.1.
+If the PC has Podman 4.3 or newer, we use that. Otherwise, we use our own. That one comes with every
+installation, so nobody needs a package manager for it, and changing between the two needs no new installation.
 
-**Now,** the installer asks to install the system's own package if it's missing. It knows rpm-ostree, dnf, apt,
-pacman and zypper.
-
-**Then,** we bring our own, and need no package manager at all. There are [builds without any
-dependencies](https://github.com/mgoltzsche/podman-static), for x86 and ARM. We tried one, version 6.1.2, without the system's
-Podman and as an ordinary user. Everything that we use works: our user IDs, sandboxes in the container, layers,
-the players' network, and a second storage folder. It's 72 MB, and 29 MB to download.
-
-- It's in our own folder, and only SplitSteam uses it. It has its own storage for images, so it never mixes with a
-  Podman that comes later. Uninstalling removes all of it.
+- **Where it's from:** a [build without any dependencies](https://github.com/mgoltzsche/podman-static), with a fixed version
+  and digest in `scripts/podman.sh`. We add our settings, and leave out what we don't use. It's 28 MB to download.
+- **It's a file of its own in each release.** An update only downloads it if it changed.
+- **It has nothing in common with the PC's Podman:** not its programs, settings, images or temporary files. So
+  two versions never write to the same files. Uninstalling removes all of it.
 - The user runs it, never root. So it can be where the user can write.
 - **What the PC still needs:** cgroups v2, which Podman 6 insists on and all current systems have. `newuidmap` and `newgidmap`,
-  which must belong to root. `nft` for the players' network. Nearly every system has these. If not, we say what is
+  which must belong to root. `nft` for the players' network. Nearly every system has these. If not, the installer says what is
   missing.
-- **Ubuntu** only allows sandboxes to programs that it knows. Ours needs a rule in `/etc/apparmor.d`, which root adds
-  with the broker.
-- **Updates:** it comes with our releases, with a fixed version and checksum. When Podman fixes a security problem, we have to
-  release too.
+- **Ubuntu** only allows sandboxes to programs that it knows. If our Podman is used there, root adds a rule for it in
+  `/etc/apparmor.d`.
+- **Updates:** when Podman fixes a security problem, we have to release too.
 - On [Android](droiddeck.md#why-not-podman-on-android) it doesn't help, because the kernel there has no user namespaces.
+
+### Changing it
+
+On the join screen, under [Settings](join-screen.md#settings), or with `splitsteam settings podman=own`.
+
+| | |
+|---|---|
+| `podman=auto` | The default. The PC's Podman if it's 4.3 or newer, and ours otherwise |
+| `podman=own` | Always ours, also if the PC has one |
+
+It's for trying ours on a PC that has both, and a way out if a system update breaks the PC's.
+
+- Each Podman has its own images. So the first time, the player image is downloaded for the other one too. We say how
+  large that is, and ask.
+- The setting changes last, after a container has started with the other Podman. If anything fails, all is as before.
+- The players, with their games and saves, stay where they are. Both can use them.
+- The other image stays, so that changing back is quick. Settings has a button to remove it. Nothing else of the
+  PC's Podman is ever touched.
+- `splitsteam doctor` and Settings say which one is used, and its version.
+
+If ours turns out to be more reliable, it can become the default, as our own KWin did.
 
 ### One file with everything
 
@@ -150,7 +166,7 @@ Each one is useful by itself, also on Bazzite.
 2. **No Steam needed:** the installer, and an entry in the menu of programs. Built.
 3. **Check for abilities, not names.** Built.
 4. **The bare screen,** and a broker without systemd.
-5. **Podman brought along,** and then one file with everything.
+5. **Podman brought along.** Built. Then one file with everything.
 6. **Batocera.**
 
 ## Out of scope
@@ -165,8 +181,8 @@ Each one is useful by itself, also on Bazzite.
 - **KWin is next to the players' containers, and they aren't inside of it.** One container around everything would
   need a second Podman in there, and Steam has its own sandbox too. Layers, drives and controllers would all have to
   get through one more level, for nothing that we need now.
-- **The PC's Podman if it has one, and ours otherwise.** So nobody has to install a package, and nobody has two without a
-  reason.
+- **The PC's Podman if it has one, and ours otherwise.** The system keeps its own up to date. Ours is always there too,
+  because it's small next to the rest.
 - **KWin, and not a smaller window manager.** We know it, it works, and our script for it is tested.
 - **The PC's Steam is an extra.** Nothing may depend on it.
 - **Built for Bazzite and SteamOS, and should run on others.** We say that once, and the installer doesn't keep
@@ -174,6 +190,7 @@ Each one is useful by itself, also on Bazzite.
 
 ## Open questions
 
+- How does SELinux on Bazzite and Fedora treat a Podman that isn't the system's? `podman=own` on our Bazzite PC will tell.
 - Does a busy PC make our KWin stutter, because it has no higher priority?
 
 - Is our own KWin as fast and smooth on a desktop?

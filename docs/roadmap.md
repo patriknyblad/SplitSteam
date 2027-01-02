@@ -36,8 +36,7 @@ other systems, which the portable drive makes easy.
 
 **Done when** two screens run on a PC with GNOME, without Steam and without KDE, and on Ubuntu, Fedora and Arch.
 
-Then step 5: **our own Podman,** for PCs that have none. It was tried and does all that we need. After
-that, nobody needs a package manager, and one file can have everything in it.
+Step 5, **our own Podman,** is built too, for PCs that have none. What is left of it is one file with everything in it.
 
 ### 2. A portable drive, by hand
 

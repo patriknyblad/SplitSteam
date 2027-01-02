@@ -1,4 +1,4 @@
-SHELL_FILES := install.sh $(wildcard container/*.sh scripts/*.sh)
+SHELL_FILES := install.sh $(wildcard container/*.sh scripts/*.sh) podman/podman tests/own_podman.sh
 TESTS := $(wildcard tests/test_*.py)
 
 .PHONY: check lint package $(TESTS)
@@ -13,6 +13,6 @@ lint:
 $(TESTS):
 	python3 -W error $@ --buffer
 
-# Needs IMAGE and IMAGE_LAYERS; see scripts/package.sh.
+# Needs PODMAN_FILE, IMAGE and IMAGE_LAYERS; see scripts/package.sh.
 package:
 	scripts/package.sh . dist

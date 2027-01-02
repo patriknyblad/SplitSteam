@@ -22,7 +22,7 @@ Then, in this order:
 2. **Check what we need** on the host. See below.
 3. **Ask where the big files go,** the first time: the home folder, a drive, or any other folder.
 4. **Show the plan:** what is downloaded, how large it is, where it goes, and what needs `sudo`.
-5. **Download and verify** with SHA-256. The player image is fixed by its digest.
+5. **Download and verify** with SHA-256, also our own Podman if it changed. The player image is fixed by its digest.
 6. **Install the broker,** only if it changed. Most updates don't ask for a password.
 7. **Switch** to the new version, in one step.
 8. **Add it to the PC's menu, and offer to add it to Steam.** See [steam-library.md](steam-library.md).
@@ -38,22 +38,23 @@ They go after `bash -s --`.
 | `--yes` | Accept normal prompts. Never installs packages on the host |
 | `--version X` | Install a specific version |
 | `--storage DIR` | Keep the big files on another drive. `internal` goes back to the home folder |
+| `--podman own` or `auto` | Only change [which Podman is used](run-anywhere.md#podman), and get what it needs |
 | `--no-steam` | Don't offer to add it to Steam |
 | `--rollback` | Go back to the previous version |
 | `--uninstall` | Remove everything, also the players. Always asks |
 
 ### If something is missing on the host
 
-Bazzite has all that we need. If something is missing anyway, that must be impossible to overlook:
+Bazzite has all that we need, and Podman comes with SplitSteam if the PC has none. If something is missing anyway, that must be impossible to overlook:
 
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
     ⚠️  SPLITSTEAM NEEDS SOMETHING THAT YOUR SYSTEM DOESN'T HAVE
 
-        Package   podman
-        Why       Runs each player's Steam in its own container
+        Package   shadow-utils
+        Why       Gives each container user IDs of its own
 
         Found     rpm-ostree, which adds packages here
-        How       sudo rpm-ostree install podman
+        How       sudo rpm-ostree install shadow-utils
         Reboot    Yes, before SplitSteam will work
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
@@ -85,6 +86,8 @@ you have to type "uninstall". The PC's own Steam, games and files stay.
     ~/.local/share/splitsteam/
       releases/0.8.0/          never edited, replaced by updates
       current, previous        links to releases
+      podman/                  our own Podman. The last two releases share it if it's the same
+      own-containers/          its images, if it's used. On another drive, if one was chosen
       players/                 logins, saves and games
       storage                  a link, if the big files are on another drive
     ~/.config/splitsteam/      settings. The file explains all of them, and is never overwritten
@@ -95,6 +98,7 @@ you have to type "uninstall". The PC's own Steam, games and files stay.
     /usr/local/lib/splitsteam/ the broker, owned by root. On SteamOS: /etc/splitsteam
     /etc/systemd/system/       splitsteam-broker.socket and .service
     /etc/udev/rules.d/         70-splitsteam.rules, only if the PC has no such rule
+    /etc/apparmor.d/           splitsteam-podman, only on Ubuntu, and only if our own Podman is used
 
 On SteamOS, also a file in `/etc/atomic-update.conf.d`, which makes system updates keep the broker.
 

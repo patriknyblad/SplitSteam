@@ -25,7 +25,7 @@ over a virtual LAN.
 
 ## Rules
 
-- Target: any Linux PC with systemd, Podman 4.3, Wayland, x86_64 and an AMD GPU. It's built for Bazzite
+- Target: any Linux PC with systemd, Wayland, x86_64 and an AMD GPU. It's built for Bazzite
   and SteamOS. Check what a PC can do, and not what it's called.
 - On SteamOS, `/usr` is read-only and is never unlocked. The broker is in
   `/etc/splitsteam`, and `/etc/atomic-update.conf.d` makes system updates keep it.
@@ -60,7 +60,8 @@ over a virtual LAN.
 - The installer does everything that can fail before it switches versions.
 - The installer and a session hold the same lock, `~/.local/state/splitsteam/lock`.
 - `~/.local/share/splitsteam/storage` links to another drive, if one was chosen. The
-  players and the image are there. So run Podman through `paths.podman_command()` and
+  players and the image are there. There are two Podmans: the PC's, and our own, which comes with every release
+  (`podman/`, `scripts/podman.sh`). They never share images or settings. So run Podman through `paths.podman_command()` and
   `"${PODMAN[@]}"`, and never create a folder where a missing drive should be.
 - Steam waits for everything that a game leaves running. So systemd starts Podman's own lasting process, before we
   use Podman (`game_end.py`). Nothing else of ours may outlive `play`.
@@ -136,6 +137,8 @@ over a virtual LAN.
 - `force_quit.py` lets any controller open the menu (Guide or Select three times, and hold) or end a
   session (five times). Only one button alone, because games and emulators have combinations
   with all of them. `docs/specs/button-combinations.md` has the rules for new ones.
+- The join screen's Settings (`settings.py`) change only their own line in the settings file, and count from the next start.
+  Changing Podman is the installer's work, so that the setting changes last.
 - Updates from the join screen (`update.py`) run the normal installer. It borrows the
   session's lock, through `SPLITSTEAM_LOCK_FD`. Then SplitSteam replaces itself.
 - `sudo` gets the password through `askpass.py`. Never store it or put it in a log,
@@ -158,10 +161,12 @@ over a virtual LAN.
 
     make -j4 check  # shellcheck, bash -n, Python unit tests
     tests/image_layers.py IMAGE --flatpak   # needs Podman. CI runs it when the image changes
+    tests/own_podman.sh FILE   # our own Podman, from scripts/podman.sh. As an ordinary user
     make package    # build the release files into dist/
 
 The packages in the player image are in `container/base`. Releases reuse that part,
-so updates stay small. To update Gamescope, Steam or Mesa, change its date.
+so updates stay small. To update Gamescope, Steam or Mesa, change its date. To update our
+own Podman, change its version and digest in `scripts/podman.sh`.
 
 A pull request never changes `VERSION`. It adds what the player notices under
 "## Unreleased" at the top of `CHANGELOG.md`.

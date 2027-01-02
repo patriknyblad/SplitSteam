@@ -57,11 +57,15 @@ class NextVersionTests(unittest.TestCase):
             shutil.copytree(REPO / name, self.top / name)
         self.run_script("minor")
         digest = "sha256:" + "0" * 64
+        podman = self.top / "podman-6.2.1-x86_64.tar.gz"
+        podman.write_text("podman")
         subprocess.run([REPO / "scripts/package.sh", self.top, self.top / "dist"], check=True,
                        capture_output=True, env={"PATH": "/usr/bin:/bin", "IMAGE": f"x@{digest}",
-                                                 "IMAGE_LAYERS": f"{digest}:0"})
+                                                 "IMAGE_LAYERS": f"{digest}:0", "PODMAN_FILE": str(podman)})
         release = (self.top / "dist/release.txt").read_text()
         self.assertIn("version=0.2.0\n", release)
+        self.assertIn("podman=6.2.1\npodman_id=", release)
+        self.assertEqual((self.top / "dist" / podman.name).read_text(), "podman")
         self.assertTrue(release.endswith("note=One\nnote=Two\n"), release)
 
     def test_mistakes_change_nothing(self):

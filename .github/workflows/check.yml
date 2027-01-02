@@ -15,6 +15,33 @@ jobs:
       - uses: actions/checkout@v5
       - run: make -j4 --output-sync check
 
+  # On Ubuntu, which only lets programs that it knows make containers. So this also tries
+  # the rule that the installer adds.
+  podman:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Did our own Podman change?
+        id: changed
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- podman scripts/podman.sh tests/own_podman.sh \
+               install.sh; then
+            echo "Our own Podman is unchanged"
+          else
+            echo "yes=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Does it do all that we use?
+        if: steps.changed.outputs.yes
+        run: |
+          scripts/podman.sh podman-out
+          ls -l podman-out
+          tests/own_podman.sh podman-out/*.tar.gz
+
   # Slow, so only when the image or the layers change.
   image:
     runs-on: ubuntu-latest

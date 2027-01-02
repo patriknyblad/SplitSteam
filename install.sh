@@ -40,13 +40,17 @@ SOCKET_UNIT=$UNITS/splitsteam-broker.socket
 SERVICE_UNIT=$UNITS/splitsteam-broker.service
 UINPUT=$ROOT/dev/uinput
 UINPUT_RULE=$ROOT/etc/udev/rules.d/70-splitsteam.rules  # before systemd's 73-seat-late.rules
+SANDBOX_LIMIT=$ROOT/proc/sys/kernel/apparmor_restrict_unprivileged_userns  # Ubuntu since 23.10
+SANDBOX_RULE=$ROOT/etc/apparmor.d/splitsteam-podman
 MENU_ENTRY=$HOME/.local/share/applications/splitsteam.desktop
 
 OS="" BROKER_DIR="" BROKER=""
 PACKAGES_ADD=() PACKAGES_REMOVE=() PACKAGES_LATER=0
+# ENGINE: pc or own, as podman_kind() in paths.py. OWN: our own Podman of a release.
+ENGINE=pc OWN="" PODMAN_WANTED="" PODMAN_ID="" PODMAN_VERSION="" PODMAN_SIZE=0
 PODMAN=(podman) STORAGE="" OLD_STORAGE="" STORAGE_WANTED=""
 YES=0 FORCE=0 ASKED=0 STEAM=1 VERSION_WANTED="" ACTION=install
-TTY=0 FANCY=0 LOGGING=0 LENT=0 CHILD="" TMP="" STAGED="" DRIVES=""
+TTY=0 FANCY=0 LOGGING=0 LENT=0 CHILD="" TMP="" STAGED="" PODMAN_STAGED="" DRIVES=""
 LEFT=() CURRENT="" PREVIOUS="" NEW="" IMAGE="" IMAGE_SIZE=0 DOWNLOAD_SIZE=0 ARCHIVE_SIZE=0
 BOLD="" DIM="" GREEN="" YELLOW="" RED="" RESET=""
 
@@ -139,6 +143,7 @@ cleanup() {
     close_drives
     [[ -z $TMP ]] || rm -rf "${TMP:?}"
     [[ -z $STAGED ]] || rm -rf "${STAGED:?}"
+    [[ -z $PODMAN_STAGED ]] || rm -rf "${PODMAN_STAGED:?}"
     exit "$status"
 }
 
@@ -192,6 +197,7 @@ check_system() {
     gpu=$(gpu_name) || die "No AMD graphics card found." \
         "SplitSteam only supports AMD graphics so far."
     ok "$gpu"
+    choose_engine
     check_dependencies
     check_podman
     choose_storage
@@ -226,27 +232,68 @@ package_name() {
     esac
 }
 
-check_podman() {
-    local version number ranges
-    version=$(podman --version 9>&- | awk '{print $NF}')
+# One value from the settings, as read_pairs() in paths.py reads it.
+setting() {
+    sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$CONFIG_DIR/config" 2>/dev/null |
+        tail -n 1 | sed 's/[[:space:]]*$//'
+}
+
+# The version of the PC's Podman, if we can use it.
+pc_podman() {
+    local version number
+    version=$(podman --version 2>/dev/null 9>&- | awk '{print $NF}')
     number=${version%%.*}
-    [[ $number =~ ^[0-9]+$ ]] && (( number >= 4 )) && [[ ! $version =~ ^4\.[0-2]\. ]] ||
-        die "Podman $version is too old. SplitSteam needs 4.3 or newer." \
-            "Nothing was changed." "a newer version of your system"
-    # Each player's container needs user IDs of its own. Some systems don't give a user any.
-    ranges=$(podman unshare awk 'END { print NR }' /proc/self/uid_map 2>> "$LOG" 9>&-)
+    [[ $number =~ ^[0-9]+$ ]] && (( number >= 4 )) && [[ ! $version =~ ^4\.[0-2]\. ]] &&
+        printf '%s' "$version"
+}
+
+# The PC's Podman, unless the settings say otherwise or there is none.
+choose_engine() {
+    ENGINE=pc
+    if [[ ${PODMAN_WANTED:-$(setting podman)} == own ]] || ! pc_podman > /dev/null; then
+        ENGINE=own
+    fi
+    use_storage "$STORAGE"
+}
+
+# read_podman RELEASE_FILE: the Podman that belongs to a release. Early ones have none.
+read_podman() {
+    PODMAN_ID=$(field "$1" podman_id)
+    PODMAN_VERSION=$(field "$1" podman)
+    PODMAN_SIZE=$(field "$1" podman_size)
+    [[ $PODMAN_ID =~ ^[0-9a-f]{64}$ && $PODMAN_VERSION =~ ^[0-9.]+$ && $PODMAN_SIZE =~ ^[0-9]+$ ]] ||
+        PODMAN_ID="" PODMAN_VERSION="" PODMAN_SIZE=0
+}
+
+podman_there() { [[ -n $PODMAN_ID && -x $DATA/podman/$PODMAN_ID/podman ]]; }
+
+check_podman() {
+    if [[ $ENGINE == pc ]]; then
+        check_user_ids "   Then: podman system migrate"
+        ok "Podman $(pc_podman)"
+        return
+    fi
+    [[ -e $ROOT/sys/fs/cgroup/cgroup.controllers ]] || die "This system only has old cgroups." \
+        "SplitSteam's Podman needs version 2. Nothing was changed." "a newer version of your system"
+    ok "Podman comes with SplitSteam"
+}
+
+# Each player's container needs user IDs of its own. Some systems don't give a user any.
+check_user_ids() {
+    local ranges
+    ranges=$(in_namespace awk 'END { print NR }' /proc/self/uid_map 2>> "$LOG" 9>&-)
     [[ $ranges =~ ^[0-9]+$ ]] || die "Podman can't start containers for you." \
-        "Nothing was changed." "podman unshare true   It says what is wrong"
+        "Nothing was changed." "${PODMAN[0]} unshare true   It says what is wrong"
     (( ranges > 1 )) || die "Your user has no user IDs for containers." "Nothing was changed." \
-        "sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $(id -un)   Then: podman system migrate"
-    ok "Podman $version"
+        "sudo usermod --add-subuids 100000-165535 --add-subgids 100000-165535 $(id -un)${1:-}"
 }
 
 check_dependencies() {
-    local entry command package why line missing=() packages=()
+    local entry command package why line missing=() packages=() more=()
+    local PATH=$PATH:$ROOT/usr/sbin:$ROOT/sbin  # Debian hides nft from users
     find_package_manager
-    for entry in \
-        "podman|podman|Runs each player's Steam in its own container" \
+    [[ $ENGINE == pc ]] || more=("nft|nftables|Connects the players' containers")
+    for entry in "${more[@]}" \
         "python3|python3|Runs SplitSteam itself" \
         "curl|curl|Downloads SplitSteam" \
         "tar|tar|Unpacks SplitSteam" \
@@ -324,12 +371,46 @@ check_dependencies() {
 # Podman notices a reboot only once for all storage folders, and whoever comes later
 # keeps containers that look like they still run. So the user's own go first.
 use_storage() {
+    local runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
     STORAGE=$1
+    if [[ $ENGINE == own ]]; then
+        PODMAN=("$OWN" --root "${STORAGE:-$DATA}/own-containers"
+            --runroot "$runtime/splitsteam-podman/containers" --tmpdir "$runtime/splitsteam-podman/tmp")
+        return
+    fi
     PODMAN=(podman)
     [[ -n $STORAGE ]] || return 0
     podman ps --quiet > /dev/null 2>&1 9>&-
     PODMAN=(podman --root "$STORAGE/containers"
-        --runroot "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/splitsteam-containers")
+        --runroot "$runtime/splitsteam-containers")
+}
+
+# As root among the container's user IDs, which may delete what containers left. Not
+# through our storage, because that must not be in use.
+in_namespace() {
+    if [[ $ENGINE == own ]]; then
+        local runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+        "$OWN" --root "${OWN%/*}/data/none" --runroot "$runtime/splitsteam-podman/none" \
+            --tmpdir "$runtime/splitsteam-podman/tmp" unshare "$@"
+    else
+        podman unshare "$@"
+    fi
+}
+
+# for_each_podman COMMAND...: for the PC's and for ours, if they have something of ours.
+for_each_podman() {
+    local used=$ENGINE
+    for ENGINE in pc own; do
+        if [[ $ENGINE == pc ]]; then
+            podman --version >/dev/null 2>&1 9>&- && [[ -z $STORAGE || -d $STORAGE/containers ]] || continue
+        else
+            [[ -x $OWN && -d ${STORAGE:-$DATA}/own-containers ]] || continue
+        fi
+        use_storage "$STORAGE"
+        "$@"
+    done
+    ENGINE=$used
+    use_storage "$STORAGE"
 }
 
 read_storage() {
@@ -486,7 +567,7 @@ clean_old_storage() {
     use_storage "$OLD_STORAGE"
     # Nothing is there after a first install.
     if have_image "$IMAGE" || [[ -n $PREVIOUS ]]; then
-        uninstall_images
+        for_each_podman uninstall_images
     fi
     remove_storage
     use_storage "$now"
@@ -512,7 +593,7 @@ remove_tried_drives() {
 remove_storage() {
     [[ -n $STORAGE && -e $STORAGE/$STORAGE_MARKER ]] || return 0
     # From the normal storage, because ours must not be in use.
-    podman unshare rm -rf "${STORAGE:?}/containers" >> "$LOG" 2>&1 9>&-
+    in_namespace rm -rf "${STORAGE:?}/containers" "${STORAGE:?}/own-containers" >> "$LOG" 2>&1 9>&-
     rm -f "${STORAGE:?}/$STORAGE_MARKER"
     rmdir "$STORAGE" 2>/dev/null
 }
@@ -556,6 +637,13 @@ linked_version() {
 read_installed() {
     CURRENT=$(linked_version current)
     PREVIOUS=$(linked_version previous)
+    [[ -z $CURRENT ]] || read_podman "$RELEASES/$CURRENT/release.txt"
+    OWN=$DATA/podman/${PODMAN_ID:-none}/podman
+    # Left by an install that failed. Then it's needed for uninstalling.
+    [[ -x $OWN ]] || OWN=$(find "$DATA/podman" -mindepth 2 -maxdepth 2 -name podman -type f 2>/dev/null |
+        head -n 1)
+    OWN=${OWN:-$DATA/podman/none/podman}
+    choose_engine
     read_storage
 }
 
@@ -610,6 +698,7 @@ find_release() {
         die "The release information is damaged." "Nothing was changed." "again later"
     fi
     measure_download "$TMP/release.txt"
+    read_podman "$TMP/release.txt"
 }
 
 show_notes() {
@@ -620,7 +709,9 @@ show_notes() {
 }
 
 # Something of ours, without a version that works.
-leftovers() { [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE ]]; }
+leftovers() {
+    [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE || -e $SANDBOX_RULE ]]
+}
 
 newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$1" ]]; }
 
@@ -661,7 +752,7 @@ choose_what_to_do() {
         menu+=("repair:Repair: fix whatever is missing or changed"
             "reinstall:Reinstall: do every step again")
     else
-        menu+=("update:Change to $NEW  $DIM$(size "$((DOWNLOAD_SIZE + ARCHIVE_SIZE))") to download$RESET")
+        menu+=("update:Change to $NEW  $DIM$(size "$((DOWNLOAD_SIZE + ARCHIVE_SIZE + $(podman_there && echo 0 || echo "$PODMAN_SIZE")))") to download$RESET")
     fi
     [[ -z $PREVIOUS || $PREVIOUS == "$CURRENT" || $PREVIOUS == "$NEW" ]] ||
         menu+=("rollback:Go back to $PREVIOUS, the version from before")
@@ -703,10 +794,12 @@ space_needed() {
 }
 
 show_plan() {
-    local need free try drive question="Install now?"
-    need=$(space_needed)
+    local question="Install now?"
     say
     note "${BOLD}Download$RESET  SplitSteam, $(size "$ARCHIVE_SIZE")  ${DIM}to $DATA$RESET"
+    if [[ -n $PODMAN_ID ]] && ! podman_there; then
+        note "${BOLD}Download$RESET  Podman $PODMAN_VERSION, $(size "$PODMAN_SIZE")  ${DIM}only for SplitSteam$RESET"
+    fi
     if (( FORCE )) || ! have_image "$IMAGE"; then
         note "${BOLD}Download$RESET  player image, $(size "$DOWNLOAD_SIZE")  ${DIM}Arch Linux, Gamescope and Steam$RESET"
         [[ -z $STORAGE ]] || note "          ${DIM}to $STORAGE$RESET"
@@ -723,6 +816,23 @@ show_plan() {
         note "${BOLD}sudo$RESET      a rule for /dev/uinput  ${DIM}lets the players' Steam make controllers$RESET"
         note "          $DIM$UINPUT_RULE$RESET"
     fi
+    if ! sandboxes_ready; then
+        note "${BOLD}sudo$RESET      a rule for AppArmor  ${DIM}lets SplitSteam's Podman make containers$RESET"
+        note "          $DIM$SANDBOX_RULE$RESET"
+    fi
+    check_space
+
+    (( ! ASKED )) && [[ $CURRENT != "$NEW" ]] || return 0
+    [[ -z $CURRENT ]] || question="Update now?"
+    if ! confirm "$question" Y; then
+        note "Nothing was changed."
+        exit 0
+    fi
+}
+
+check_space() {
+    local need free try drive
+    need=$(space_needed)
     free=$(free_bytes)
     if (( free < need )); then
         try="free some space"
@@ -731,13 +841,6 @@ show_plan() {
             try="another drive. Add this at the end: -s -- --storage '$drive'"
         die "Not enough disk space." \
             "This needs about $(size "$need"), and $(size "$free") is free." "$try"
-    fi
-
-    (( ! ASKED )) && [[ $CURRENT != "$NEW" ]] || return 0
-    [[ -z $CURRENT ]] || question="Update now?"
-    if ! confirm "$question" Y; then
-        note "Nothing was changed."
-        exit 0
     fi
 }
 
@@ -767,6 +870,41 @@ stage_release() {
     [[ $(< "$STAGED/VERSION") == "$NEW" &&
         $(field "$STAGED/release.txt" image) == "$IMAGE" ]] ||
         die "The release contents don't match its version." "Nothing was changed."
+}
+
+# Our own Podman, which most releases share. Also if the PC has one, so that the user can
+# choose. Nothing uses it before the release that it belongs to is current.
+stage_podman() {
+    local file=podman-$PODMAN_VERSION-x86_64.tar.gz target=$DATA/podman/$PODMAN_ID
+    [[ -n $PODMAN_ID ]] || return 0
+    OWN=$target/podman
+    use_storage "$STORAGE"
+    # Not its exit status: a PC can forbid what we don't use.
+    (( ! FORCE )) && "$OWN" --version >> "$LOG" 2>&1 9>&- && return
+    make_tmp
+    download "$BASE_URL/releases/download/v$NEW/$file" "$TMP/$file" "Downloading Podman $PODMAN_VERSION" ||
+        die "The download of Podman failed." "Nothing was switched." "again in a moment"
+    [[ $(sha256sum "$TMP/$file" | awk '{ print $1 }') == "$PODMAN_ID" ]] ||
+        die "The download of Podman doesn't match its checksum." \
+            "It is damaged or was tampered with. Nothing was switched." "again in a moment"
+    mkdir -p "$DATA/podman" && PODMAN_STAGED=$(mktemp -d "$DATA/podman/.staged.XXXXXX") ||
+        die "Can't write to $DATA/podman."
+    chmod 755 "$PODMAN_STAGED"
+    tar -xzpf "$TMP/$file" -C "$PODMAN_STAGED" --strip-components=1 --no-same-owner 2>> "$LOG" ||
+        die "Podman could not be unpacked." "Nothing was switched."
+    rm -f "${TMP:?}/$file"
+    rm -rf "${target:?}"
+    mv -T "$PODMAN_STAGED" "$target" || die "Podman could not be put in place."
+    PODMAN_STAGED=""
+    ok "Podman $PODMAN_VERSION is there" "only for SplitSteam"
+}
+
+# Before the first container.
+prepare_podman() {
+    stage_podman
+    [[ $ENGINE == own ]] || return 0
+    install_sandbox_rule
+    check_user_ids
 }
 
 # Move the unpacked release into place. Until it is current, nothing uses it.
@@ -857,8 +995,10 @@ activate() {
 }
 
 # Keep the current and previous releases only.
+remove_image() { "${PODMAN[@]}" rmi --ignore "$1" >> "$LOG" 2>&1 9>&-; }
+
 remove_old_releases() {
-    local folder version image
+    local folder version image id
     for folder in "$RELEASES"/*; do
         version=$(basename "$folder")
         valid_version "$version" || continue
@@ -866,9 +1006,15 @@ remove_old_releases() {
         image=$(field "$folder/release.txt" image)
         rm -rf "${RELEASES:?}/${version:?}"
         if valid_image "$image" && ! grep -qsxF "image=$image" "$RELEASES"/*/release.txt; then
-            "${PODMAN[@]}" rmi --ignore "$image" >> "$LOG" 2>&1 9>&-
+            for_each_podman remove_image "$image"
         fi
         log "removed release $version"
+    done
+    for folder in "$DATA"/podman/*/; do
+        id=$(basename "$folder")
+        [[ $id =~ ^[0-9a-f]{64}$ ]] && ! grep -qsxF "podman_id=$id" "$RELEASES"/*/release.txt || continue
+        rm -rf "${DATA:?}/podman/${id:?}"
+        log "removed Podman $id"
     done
 }
 
@@ -976,6 +1122,33 @@ install_uinput_rule() {
     fi
 }
 
+# Ubuntu only lets programs that it knows make sandboxes. It knows the Podman of its own
+# package, but not ours.
+# AppArmor's * alone misses names of two characters. Ours are checksums, so this is exact too.
+render_sandbox_rule() {
+    printf '%s\n' "# Installed by splitsteam. Lets its own Podman make containers." \
+        'abi <abi/4.0>,' 'include <tunables/global>' '' \
+        "profile splitsteam-podman \"$(realpath -m "$DATA")/podman/[0-9a-f]*/bin/{podman,crun}\" flags=(unconfined) {" \
+        '  userns,' '}' > "$1"
+}
+
+sandboxes_ready() {
+    [[ $ENGINE == own && -r $SANDBOX_LIMIT && $(< "$SANDBOX_LIMIT") == 1 ]] || return 0
+    make_tmp
+    render_sandbox_rule "$TMP/sandbox" && same_file "$TMP/sandbox" "$SANDBOX_RULE"
+}
+
+install_sandbox_rule() {
+    ! sandboxes_ready || return 0
+    as_root -v 9>&- || die "No permission to add the rule for AppArmor." \
+        "Nothing was switched, so any previous version still works." "again in a terminal"
+    { as_root install -D -m 0644 "$TMP/sandbox" "$SANDBOX_RULE" &&
+        as_root apparmor_parser --replace "$SANDBOX_RULE"; } >> "$LOG" 2>&1 9>&- ||
+        die "The rule for AppArmor could not be installed." \
+            "Nothing was switched, so any previous version still works."
+    ok "SplitSteam's Podman may make containers"
+}
+
 # install_broker RELEASE
 install_broker() {
     render_broker "$1" "$TMP/new-broker" || die "The controller service is incomplete."
@@ -1024,7 +1197,7 @@ take_lock() {
         "Continuing would interrupt your game." "splitsteam stop"
     [[ -n $lent ]] || : > "$STATE/lock"
     # Left over if an install was killed.
-    rm -rf "${RELEASES:?}"/.staged.*
+    rm -rf "${RELEASES:?}"/.staged.* "${DATA:?}"/podman/.staged.*
 }
 
 install_or_update() {
@@ -1038,9 +1211,12 @@ install_or_update() {
     [[ -n $NEW ]] || find_release ||
         die "Can't find ${VERSION_WANTED:-the latest} release online." \
             "Nothing was changed." "check your connection, and $REPO_URL/releases"
+    [[ $ENGINE == pc || -n $PODMAN_ID ]] || die "SplitSteam $NEW needs Podman 4.3 or newer." \
+        "This PC has none, and that version doesn't bring one. Nothing was changed."
     ask_storage
     show_plan
     stage_release
+    prepare_podman
     get_image "$STAGED"
     settle_release
     install_broker "$RELEASES/$NEW"
@@ -1132,11 +1308,59 @@ rollback() {
     IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
     valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
         die "SplitSteam $NEW is damaged." "Nothing was changed."
+    read_podman "$RELEASES/$NEW/release.txt"
+    [[ $ENGINE == pc || -n $PODMAN_ID ]] || die "SplitSteam $PREVIOUS can't use its own Podman." \
+        "Nothing was changed." "the PC's Podman, if it has one: open Settings on the join screen"
     measure_download "$RELEASES/$NEW/release.txt"
+    prepare_podman
     get_image "$RELEASES/$NEW"
     install_broker "$RELEASES/$NEW"
     activate
 }
+
+# The installed release, as if it were new.
+read_current() {
+    [[ -n $CURRENT ]] || die "SplitSteam isn't installed."
+    storage_present || die "The drive with the players' games isn't there." \
+        "It should be at $OLD_STORAGE. Nothing was changed." "connect it, and run this again"
+    NEW=$CURRENT
+    IMAGE=$(field "$RELEASES/$NEW/release.txt" image)
+    IMAGE_SIZE=$(field "$RELEASES/$NEW/release.txt" image_size)
+    valid_image "$IMAGE" && [[ $IMAGE_SIZE =~ ^[0-9]+$ ]] ||
+        die "SplitSteam $NEW is damaged." "Nothing was changed."
+    DOWNLOAD_SIZE=$IMAGE_SIZE
+}
+
+# For the settings on the join screen. The setting changes last, when all else has worked.
+switch_podman() {
+    title 🔧 "Changing Podman"
+    read_current
+    choose_engine
+    [[ $ENGINE == pc || -n $PODMAN_ID ]] || die "SplitSteam $CURRENT doesn't bring a Podman." \
+        "Nothing was changed."
+    check_dependencies
+    check_podman
+    check_space
+    if ! have_image "$IMAGE"; then
+        note "The player image is needed once more: $(size "$IMAGE_SIZE") to download."
+        confirm "Go on?" Y || { note "Nothing was changed."; exit 0; }
+    fi
+    prepare_podman
+    get_image "$RELEASES/$CURRENT"
+    "$COMMAND" settings "podman=$PODMAN_WANTED" --write >> "$LOG" 2>&1 9>&- ||
+        die "The setting could not be changed." "SplitSteam works as before."
+    title ✅ "Done! It counts from the next start."
+}
+
+# Of the Podman that isn't used.
+remove_unused_image() {
+    title 🗑️ "Removing the unused player image"
+    read_current
+    local used=$ENGINE
+    for_each_podman remove_if_not "$used"
+}
+
+remove_if_not() { [[ $ENGINE == "$1" ]] || uninstall_images; }
 
 # Removes everything that we ever added. Never covered by --yes, because saves are lost.
 uninstall() {
@@ -1178,7 +1402,7 @@ uninstall() {
     # Left over if a session was killed.
     open_drives "$DATA/current"
     close_drives
-    uninstall_images
+    for_each_podman uninstall_images
     uninstall_players
     remove_storage
     remove_tried_drives
@@ -1231,7 +1455,7 @@ remove_from_steam() {
 }
 
 uninstall_broker() {
-    [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE ]] || return 0
+    [[ -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE || -e $SANDBOX_RULE ]] || return 0
     note "Removing the controller service needs your password."
     as_root -v 9>&- || die "No permission to remove the controller service." \
         "Nothing was changed."
@@ -1242,6 +1466,10 @@ uninstall_broker() {
         if [[ -e $UINPUT_RULE ]]; then
             as_root rm -f "${UINPUT_RULE:?}"
             as_root udevadm control --reload
+        fi
+        if [[ -e $SANDBOX_RULE ]]; then
+            # It counts until the PC restarts. We still need our Podman for the rest.
+            as_root rm -f "${SANDBOX_RULE:?}"
         fi
         [[ -z $KEEP_LIST ]] || as_root rm -f "$KEEP_LIST"
         as_root rmdir "$BROKER_DIR" "$ROOT/run/splitsteam"
@@ -1254,7 +1482,6 @@ uninstall_broker() {
 
 uninstall_images() {
     local image file images=()
-    command -v podman >/dev/null || return 0
     for file in "$RELEASES"/*/release.txt; do
         image=$(field "$file" image)
         ! valid_image "$image" || images+=("$image")
@@ -1266,6 +1493,13 @@ uninstall_images() {
     mapfile -t images < <(printf '%s\n' "${images[@]}" | sort -u | sed '/^$/d')
     "${PODMAN[@]}" rm --force --ignore splitsteam-join splitsteam-kwin splitsteam-p{1..8} >> "$LOG" 2>&1 9>&-
     "${PODMAN[@]}" network rm --force splitsteam >> "$LOG" 2>&1 9>&-
+    if [[ $ENGINE == own ]]; then  # nothing else is in there
+        in_namespace rm -rf "${STORAGE:-$DATA}/own-containers" >> "$LOG" 2>&1 9>&-
+        [[ ! -d ${STORAGE:-$DATA}/own-containers ]] ||
+            warn "The player image could not be removed: ${STORAGE:-$DATA}/own-containers"
+        ok "Player image of SplitSteam's own Podman removed"
+        return
+    fi
     if (( ${#images[@]} )) && ! "${PODMAN[@]}" rmi --ignore "${images[@]}" >> "$LOG" 2>&1 9>&-; then
         warn "Podman could not remove the player image. See: podman images"
     else
@@ -1280,14 +1514,15 @@ uninstall_players() {
     for players in "$DATA/players" ${STORAGE:+"$STORAGE/players"}; do
         [[ -d $players ]] || continue
         spin "Deleting the players and their games" \
-            podman unshare rm -rf --one-file-system "${players:?}" ||
+            in_namespace rm -rf --one-file-system "${players:?}" ||
             rm -rf --one-file-system "${players:?}" 2>> "$LOG" ||  # if Podman is broken
             die "The players could not be deleted completely." \
                 "The program itself is still there." "again, or look in $players"
         ok "Players deleted"
     done
-    podman unshare rm -rf --one-file-system "$runtime/splitsteam" \
+    in_namespace rm -rf --one-file-system "$runtime/splitsteam" "$runtime/splitsteam-podman" \
         "$runtime/splitsteam-containers" >> "$LOG" 2>&1 9>&-
+    rm -rf "${runtime:?}/splitsteam-podman"  # what that command itself has just used
 }
 
 usage() {
@@ -1301,6 +1536,8 @@ SplitSteam installer
   --version X    install a specific version
   --storage DIR  keep the big files on another drive: the player image, and the
                  players' saves and games. "internal" goes back to your home folder
+  --podman WHICH use SplitSteam's own Podman (own), or the one of your PC if it has one
+                 (auto). Only changes that setting, and gets what it needs
   --no-steam     don't offer to add SplitSteam to Steam
   --rollback     go back to the previously installed version
   --uninstall    remove everything, also the players and their games; always asks
@@ -1324,6 +1561,12 @@ parse_flags() {
                 [[ -n $STORAGE_WANTED ]] || die "--storage needs a folder on another drive."
                 shift
                 ;;
+            --podman)
+                PODMAN_WANTED=${2:-} ACTION=podman
+                [[ $PODMAN_WANTED == own || $PODMAN_WANTED == auto ]] || die "--podman needs own or auto."
+                shift
+                ;;
+            --remove-unused-image) ACTION=unused ;;  # for the join screen
             --no-steam) STEAM=0 ;;
             --rollback) ACTION=rollback ;;
             --uninstall) ACTION=uninstall ;;
@@ -1355,6 +1598,8 @@ main() {
         install) install_or_update ;;
         rollback) rollback ;;
         uninstall) uninstall ;;
+        podman) switch_podman ;;
+        unused) remove_unused_image ;;
     esac
 }
 

@@ -20,7 +20,7 @@ WIDEST = 1.9  # the preview's width / height, on a wide screen
 SHAPES = ("Fill", "4:3", "16:9", "21:9")
 # One for each controller, and again from the ninth. Yellow is for one that is gone.
 COLORS = ("#4db5ff", "#ff9a52", "#5fd68a", "#e47bff", "#ff6f7d", "#5fe0dc", "#b3a4ff", "#c5d94a")
-CHOICES = ("screens", "grid", "size", "shape", "start", "exit", "storage", "update")
+CHOICES = ("screens", "grid", "size", "shape", "start", "exit", "storage", "update", "settings")
 KEYS = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
         0xff0d: "ok", 0xff8d: "ok", 0x20: "ok", 0xff1b: "back"}
 # While a password is typed, every other key is a character.
@@ -250,7 +250,8 @@ def interface(size, shape):
     page = box([
         box([label("title", text="SplitSteam", more='<property name="hexpand">1</property>'),
              spot("storage", button("storage", "", [label("", text="Storage")], size, middle)),
-             spot("update", button("update", "", [label("", "update-text")], size, middle))],
+             spot("update", button("update", "", [label("", "update-text")], size, middle)),
+             spot("settings", button("settings", "", [label("", text="Settings")], size, middle))],
             spacing=size),
         box([preview, controls], spacing=2 * size),
         label("waiting", "waiting"),
@@ -465,7 +466,7 @@ class Window:
 
         self.typing = False
         words = {name: name for name in ("fewer", "more", "larger", "same", "start", "exit",
-                                           "update", "storage")}
+                                           "update", "storage", "settings")}
         words |= {f"grid-{number}": f"grid {number}" for number in range(GRIDS)}
         words |= {f"shape-{name}": f"shape {name}" for name in SHAPES}
         words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
@@ -661,6 +662,7 @@ class Window:
         self.visible("spot-exit", not state["starting"])
         self.visible("spot-shape", not state["running"])
         self.visible("spot-update", not (state["starting"] or state["running"]))
+        self.visible("spot-settings", not (state["starting"] or state["running"]))
         self.visible("spot-storage", not (state["starting"] or state["running"]))
         self.text("start-text", "Starting…" if state["starting"]
                   else "Resume" if state["running"] else "Start")

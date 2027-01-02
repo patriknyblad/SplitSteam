@@ -1,0 +1,80 @@
+#!/bin/bash
+# Does SplitSteam's own Podman do all that we use? Usage: tests/own_podman.sh FILE
+# FILE comes from scripts/podman.sh. Run this as an ordinary user. Needs the internet, for
+# one tiny image. Writes only to a temporary folder below the home folder.
+set -uo pipefail
+
+top=$(mktemp -d "$HOME/own-podman.XXXXXX")
+runtime=${XDG_RUNTIME_DIR:-$top}/own-podman-test
+podman=("$top/podman/podman" --root "$top/images" --runroot "$runtime/run" --tmpdir "$runtime/tmp")
+image=docker.io/library/alpine:latest
+failed=0
+finish() {
+    "${podman[@]}" rm --all --force --time 0 > /dev/null 2>&1
+    "$top/podman/podman" unshare rm -rf "$top/images" "$top/files" "$runtime"
+    [[ ! -e $top/rule ]] || sudo apparmor_parser --remove "$top/rule"
+    rm -rf "${top:?}"
+}
+trap finish EXIT
+tar -C "$top" -xzf "${1:?say which file}"
+
+# Ubuntu needs the rule from the installer. In CI, sudo doesn't ask.
+if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null) == 1 ]]; then
+    ! "$top/podman/podman" unshare true 2> /dev/null || echo "This works without a rule too"
+    (
+        DATA=$top/data
+        id=$(sha256sum "$1" | cut -d ' ' -f 1)  # the folder's name, as the installer does it
+        mkdir -p "$DATA/podman" && mv "$top/podman" "$DATA/podman/$id" && ln -s "$DATA/podman/$id" "$top/podman"
+        function=$(sed -n '/^render_sandbox_rule() {/,/^}/p' "$(dirname "$0")/../install.sh")
+        eval "$function"
+        render_sandbox_rule "$top/rule"
+    )
+    cat "$top/rule"
+    sudo apparmor_parser --replace "$top/rule" || exit 1
+    "$top/podman/podman" system migrate  # as on a PC without a Podman of its own
+fi
+
+# check WHAT EXPECTED COMMAND...: does the last line of its output match?
+check() {
+    local what=$1 expected=$2 output
+    shift 2
+    output=$(timeout 60 "$@" 2>&1 < /dev/null)
+    if [[ $(tail -n 1 <<< "$output") =~ $expected ]]; then
+        echo "✓ $what"
+    else
+        echo "❌ $what: $output"
+        failed=1
+    fi
+}
+
+# As in session.py.
+# shellcheck disable=SC2054  # the comma is Podman's
+run=("${podman[@]}" run --rm --pull=never --init --userns keep-id:uid=1000,gid=1000
+    --security-opt seccomp=unconfined --security-opt unmask=ALL --security-opt label=disable --shm-size 2g)
+none=("${run[@]}" --network none)
+
+check "starts" "^podman version" "$top/podman/podman" --version
+check "has user IDs" "^[2-9]" "${podman[@]}" unshare awk 'END { print NR }' /proc/self/uid_map
+check "downloads" "^[0-9a-f]{64}$" "${podman[@]}" pull --quiet "$image"
+check "uses only its own programs" "^$(realpath "$top/podman")/bin/crun .*/bin/conmon overlay netavark $(realpath "$top/podman")/bin/netavark$" \
+    "${podman[@]}" info --format '{{.Host.OCIRuntime.Path}} {{.Host.Conmon.Path}} {{.Store.GraphDriverName}} {{.Host.NetworkBackend}} {{.Host.NetworkBackendInfo.Path}}'
+check "our user ID" "^1000$" "${none[@]}" "$image" id -u
+check "a sandbox in the container" "^0$" "${none[@]}" "$image" unshare -Ur id -u
+check "the PC's processes" "^[0-9]+$" "${podman[@]}" run --rm --pull=never --pid host --network none "$image" \
+    sh -c 'ls -d /proc/[0-9]* | wc -l'
+
+mkdir -p "$top/files/pc" "$top/files/changes" "$top/files/work"
+echo pc > "$top/files/pc/file"
+check "a layer over the PC's files" "^player$" "${none[@]}" \
+    -v "$top/files/pc:/pc:O,upperdir=$top/files/changes,workdir=$top/files/work" "$image" \
+    sh -c 'echo player > /pc/file; cat /pc/file'
+check "the PC's file is unchanged" "^pc$" cat "$top/files/pc/file"
+check "the change is the player's" "^player$" cat "$top/files/changes/file"
+
+check "a network" "^test$" "${podman[@]}" network create test
+check "a player in it" "^[0-9a-f]{64}$" "${run[@]}" --detach --network test --name other "$image" \
+    sh -c 'while true; do echo hello | nc -l -p 5000; done'
+check "players find each other" "^hello$" "${run[@]}" --network test "$image" \
+    nc -w 5 other 5000
+check "stopping" "^other$" "${podman[@]}" stop --time 1 other
+exit "$failed"

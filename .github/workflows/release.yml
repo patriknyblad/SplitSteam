@@ -40,6 +40,9 @@ jobs:
             exit 1
           }
 
+      - name: Pack our own Podman
+        run: scripts/podman.sh podman-out | tee -a "$GITHUB_ENV"
+
       - name: Build the release files
         run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) make package
 

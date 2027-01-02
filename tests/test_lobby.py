@@ -286,6 +286,8 @@ class LobbyTests(unittest.TestCase):
         self.press(1, "up")
         self.assertEqual(self.press(1, "ok"), "storage")
         self.press(1, "left", "right", "right")
+        self.assertEqual(self.press(1, "ok"), "settings")
+        self.press(1, "left")
         self.assertEqual(self.press(1, "ok"), "update")
         self.press(1, *["down"] * 9)
         self.assertEqual(self.at(1), "start")

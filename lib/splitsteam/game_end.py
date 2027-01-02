@@ -5,12 +5,11 @@ also for what that left running. Until then, Game Mode shows a black screen and 
 abort the game.
 """
 import os
-import shutil
 import subprocess
 import time
 from pathlib import Path
 
-from . import tiling
+from . import paths, tiling
 
 LEFT_SECONDS = 2
 
@@ -22,7 +21,7 @@ def start_podman():
     containers. It stays until the PC is turned off, so it must not belong to Steam's game.
     systemd starts it instead. If that fails, everything else still works.
     """
-    podman = shutil.which("podman")
+    podman = paths.podman_program()
     if podman:
         try:
             # KillMode: or systemd could end that process along with the command.

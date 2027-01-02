@@ -220,6 +220,27 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(self.updater.text,
                          "The update didn't work.\nNot enough disk space.\nFree some.")
 
+    def test_the_installer_for_something_else(self):
+        after = mock.Mock()
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(update.paths, "RELEASE", Path(folder)):
+            script = Path(folder, "install.sh")
+            script.write_text('[ "$*" = "--podman own --yes" ] && echo "   ✓ Done" && sleep 0.3')
+            self.updater.change("Changing Podman", ["--podman", "own"], after)
+            self.assertEqual(self.updater.dialog()["title"], "Changing Podman")
+            self.until(lambda: not self.updater.working)
+            after.assert_called_once_with()
+            self.assertIsNone(self.updater.dialog())
+            self.assertIsNone(self.updater.restart)
+
+            script.write_text('echo "❌ No room"; exit 1')
+            self.updater.change("Changing Podman", ["--podman", "own"], after)
+            self.until(lambda: not self.updater.working)
+            self.assertEqual(self.updater.dialog()["text"], "This didn't work.\nNo room")
+            self.updater.press("ok")
+            self.assertEqual(after.call_count, 2)
+            self.assertIsNone(self.updater.dialog())
+
     def test_close_ends_everything(self):
         self.start(ASKING)
         self.until(lambda: self.updater.phase == "password")

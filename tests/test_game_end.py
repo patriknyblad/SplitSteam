@@ -48,7 +48,7 @@ class Tests(unittest.TestCase):
         said.assert_not_called()
 
     def test_podman_starts_outside_of_the_game(self):
-        with mock.patch.object(game_end.shutil, "which", return_value="/usr/bin/podman"), \
+        with mock.patch.object(game_end.paths, "podman_program", return_value="/usr/bin/podman"), \
                 mock.patch.object(game_end.subprocess, "run") as run:
             game_end.start_podman()
             command = run.call_args[0][0]

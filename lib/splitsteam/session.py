@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import (cleaner, desktop, drives, force_quit, game_end, game_mode, games, layers, lobby, own_kwin, paths,
                shortcuts, tiling, update)
+from . import settings as settings_page
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
 
@@ -608,7 +609,8 @@ def choose(broker, image, settings, choices, updater, say):
         room = lobby.Lobby(choices, lobby.steam_names(), lobby.memory_available(),
                            programs=has_pc_programs(settings))
         action = lobby.run(broker, window, room, updater,
-                           cleaner.Cleaner(room.player_name), say)
+                           cleaner.Cleaner(room.player_name), say,
+                           settings=settings_page.Settings(room, updater))
     except BaseException:
         window.close()
         raise
@@ -663,7 +665,7 @@ def play(say, layout=None):
             try:
                 window, room = choose(broker, image, settings, choices, updater, say)
                 if updater.restart is not None:
-                    say("   Starting again after the update")
+                    say("   Starting again")
                 elif not window:
                     say("   Nobody started")
                     return 0
