@@ -439,10 +439,10 @@ On Bazzite, which has a Podman of its own.
 | 211 | In Settings, choose "Remove…" for the unused player image | The row is gone. `podman images` still has SplitSteam's image, because that one is used | |
 | 221 | In Settings, go down with the controller to the end, and up again | The page moves along, and what is chosen is always visible. At the end are Back and the settings that are only in the file | |
 | 222 | Change two settings with left and right, without a restart between them | Each says what is used now, in yellow with what comes after a restart. "Restart SplitSteam" is at the bottom | |
-| 223 | Restart the PC. Then repeat 207 with the next version, with two players, and open the menu with Guide three times | The players are next to each other, and the menu opens | |
-| 224 | With SplitSteam's own Podman, end everything with Guide five times. Start again, three times in a row | It ends and starts each time | |
-| 225 | In Game Mode, change a setting, and choose "Restart SplitSteam". Once with each Podman | The join screen comes back within half a minute, without "Abort game" | |
-| 226 | In the menu, give P1's controller to player 2, play, and give it back. Once with gyro off, and once on | It works for player 1 again, in Steam and in a game | |
+| 223 | Restart the PC. Then repeat 207 with the next version, with two players, and open the menu with Guide three times | The players are next to each other, and the menu opens | Pass, 0.13.1 |
+| 224 | With SplitSteam's own Podman, end everything with Guide five times. Start again, three times in a row | It ends and starts each time | Pass, 0.13.1 |
+| 225 | In Game Mode, change a setting, and choose "Restart SplitSteam". Once with each Podman | The join screen comes back within half a minute, without "Abort game" | Pass, 0.13.1 |
+| 226 | In the menu, give P1's controller to player 2, play, and give it back. Once with gyro off, and once on | It works for player 1 again, in Steam and in a game | Fail, 0.13.1: a player who had a controller when their Steam started loses it when the menu opens, and for good. Others are fine |
 
 ## Gyro and touchpads
 
@@ -460,5 +460,8 @@ once over Bluetooth if that works for you.
 | 218 | Close the menu, and play on | Buttons, sticks and gyro work in the same game within a few seconds. Say which game, and if Steam shows a message | |
 | 219 | Give the controller to the other player in the menu | Its gyro works there, and no longer for the first player | |
 | 220 | End the session | The PC's Steam has the controller again, with gyro, and its touchpad moves the PC's pointer as before | |
+| 227 | With the next version and gyro on, start with a controller for each of two players. Open and close the menu three times, and play a few seconds each time | Both controllers work each time, in Steam and in a game. Say if the game notices that they were gone | |
+| 228 | In the menu, give P1's controller to player 2, resume, and give it back | It works there, and then for player 1 again, with gyro | |
+| 229 | Look at Steam's list of controllers in Settings, Controller, after 228 | Each controller is there once, not twice | |
 
 If 213 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.

@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- With "Gyro and touchpads" on, a controller that was there from the start keeps working after the menu, and can come back to the same player
+
 ## 0.13.1
 
 - SplitSteam's own Podman works on a PC that also has one. Before, windows were on top of each other, the menu didn't open, or nothing started
