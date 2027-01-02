@@ -87,15 +87,37 @@ KDE is used.
 
 ## Podman
 
-Systems like Batocera don't have it. There are [builds without any
-dependencies](https://github.com/mgoltzsche/podman-static), for x86 and ARM. Running it without root still needs two
-small programs of the system, `newuidmap` and `newgidmap`, which have to be owned by root.
+If the PC has Podman 4.3 or newer, we use that. Our options were tried with 4.9, which Ubuntu 24.04 has, and with 6.1.
 
-- If the PC has Podman, we use that.
-- On normal Linux systems, the installer asks to install the system's own package, as on Bazzite. It knows
-  rpm-ostree, dnf, apt, pacman and zypper.
-- It must be 4.3 or newer. Our options were tried with 4.9, which Ubuntu 24.04 has.
-- Only where there is no package, we bring it. Then we also have to update it, so that's the last step.
+**Now,** the installer asks to install the system's own package if it's missing. It knows rpm-ostree, dnf, apt,
+pacman and zypper.
+
+**Then,** we bring our own, and need no package manager at all. There are [builds without any
+dependencies](https://github.com/mgoltzsche/podman-static), for x86 and ARM. We tried one, version 6.1.2, without the system's
+Podman and as an ordinary user. Everything that we use works: our user IDs, sandboxes in the container, layers,
+the players' network, and a second storage folder. It's 72 MB, and 29 MB to download.
+
+- It's in our own folder, and only SplitSteam uses it. It has its own storage for images, so it never mixes with a
+  Podman that comes later. Uninstalling removes all of it.
+- The user runs it, never root. So it can be where the user can write.
+- **What the PC still needs:** cgroups v2, which Podman 6 insists on and all current systems have. `newuidmap` and `newgidmap`,
+  which must belong to root. `nft` for the players' network. Nearly every system has these. If not, we say what is
+  missing.
+- **Ubuntu** only allows sandboxes to programs that it knows. Ours needs a rule in `/etc/apparmor.d`, which root adds
+  with the broker.
+- **Updates:** it comes with our releases, with a fixed version and checksum. When Podman fixes a security problem, we have to
+  release too.
+- On [Android](droiddeck.md#why-not-podman-on-android) it doesn't help, because the kernel there has no user namespaces.
+
+### One file with everything
+
+For a PC without internet, or to keep: one file with the installer, SplitSteam, Podman and the player image. It behaves
+as the normal installer, and downloads nothing. Steam itself still needs the internet to log in and to update.
+
+- It's an extra download in each release. The one-liner stays the normal way, because its updates are much
+  smaller.
+- GitHub allows at most 2 GB for each file. If the image is larger, it comes in parts.
+- Root is asked for the same things as now: the broker, its service and its rules.
 
 ## The broker
 
@@ -128,7 +150,8 @@ Each one is useful by itself, also on Bazzite.
 2. **No Steam needed:** the installer, and an entry in the menu of programs. Built.
 3. **Check for abilities, not names.** Built.
 4. **The bare screen,** and a broker without systemd.
-5. **Podman brought along,** and Batocera.
+5. **Podman brought along,** and then one file with everything.
+6. **Batocera.**
 
 ## Out of scope
 
@@ -142,6 +165,8 @@ Each one is useful by itself, also on Bazzite.
 - **KWin is next to the players' containers, and they aren't inside of it.** One container around everything would
   need a second Podman in there, and Steam has its own sandbox too. Layers, drives and controllers would all have to
   get through one more level, for nothing that we need now.
+- **The PC's Podman if it has one, and ours otherwise.** So nobody has to install a package, and nobody has two without a
+  reason.
 - **KWin, and not a smaller window manager.** We know it, it works, and our script for it is tested.
 - **The PC's Steam is an extra.** Nothing may depend on it.
 - **Built for Bazzite and SteamOS, and should run on others.** We say that once, and the installer doesn't keep
