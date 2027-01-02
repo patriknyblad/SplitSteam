@@ -100,19 +100,22 @@ you go.
 - **The clock.** Windows and Linux read the PC's clock differently, so Windows can show the wrong time
   afterwards. The image must prevent that.
 - **Writing to the wrong drive** at home erases it. The guide says how to be sure.
+- **The installer can put the start files on the PC's own drive,** and then the external one starts nowhere else. So the
+  guide has the PC's drives unplugged, and checks it afterwards.
 - **Bluetooth** controllers have to be paired again on each PC. Bring cables.
 
 ## Steps
 
-1. **By hand:** both versions of Bazzite on one drive, with a shared home folder, and SplitSteam installed
-   as always. Start it on several PCs, and write down what doesn't work. One of them is enough to begin.
+1. **By hand:** the [guide](../PORTABLE.md). Both versions of Bazzite are in one installation, and share its home
+   folder. Start it on several PCs, and write down what doesn't work. The one for AMD is enough to begin.
 2. **SplitSteam in two systems,** see below.
 3. **Our image,** with what we learned.
 
 ### What SplitSteam needs for this
 
-Most of it's in the home folder, and so shared already. But the broker belongs to the system, so each of
-the two has its own.
+Most of it's in the home folder, and so shared already. With two installations, each has its own broker. With
+both versions in one installation, `/usr/local` is shared too, and so is the broker. Only its units in `/etc`
+are copied when the second version is added. So SplitSteam should be installed before that. For two installations:
 
 - After an update of SplitSteam in one system, the other still has the old broker. SplitSteam has to
   notice that when it starts, and bring it up to date. That asks for the password once.
@@ -143,8 +146,12 @@ the two has its own.
 - Do both systems get along with one home folder if one has newer updates than the other? It may be
   necessary to update them together.
 - How much room do two systems take?
-- Can both be in one Bazzite installation, which can keep several versions of itself? That would save room,
-  and share even more.
+- Can both be in one Bazzite installation? Bazzite
+  [supports switching](https://docs.bazzite.gg/General/FAQ/) between its versions for AMD and Nvidia, and can
+  [keep both](https://docs.bazzite.gg/Installing_and_Managing_Software/Updates_Rollbacks_and_Rebasing/rolling_back_system_updates/).
+  That would save room, and share even more. The guide does it this way to find out. It uses `bootc switch`:
+  with `rpm-ostree rebase`, Aurora, which is made in the same way, [kept Nvidia's settings](https://github.com/ublue-os/aurora/issues/3438)
+  in the version for AMD, and the screen stayed black. What we don't know: how to update both.
 - Where can people download it? It's probably too large for GitHub's releases.
 - How much work is it to keep up with Bazzite, and who tests each new image?
 - Does Steam ask for a code again on another PC?
