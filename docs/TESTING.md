@@ -215,13 +215,16 @@ The names of the picture files come from what other projects describe, not from 
 
 ## Screen saver
 
-Tested here with the real lock screen of KWin 6, but not with a whole desktop, and not in Game Mode.
+Tested here with the real lock screen of KWin 6, but not with a whole desktop. In Game Mode, Steam's own screen saver came
+up over the whole screen with 0.13.1.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
 | 102 | In Desktop Mode, set the screen to lock and turn off after 1 minute, in the system settings. Start a session, and touch nothing for 3 minutes | The picture stays on | |
 | 103 | End the session, move the mouse, and then touch nothing for 2 minutes | The screen locks and turns off, as before | |
 | 104 | On the Deck in Game Mode, set the shortest time to sleep. Start a session, and play with a controller for longer than that | Write down if the screen gets dark, or the Deck sleeps | |
+| 230 | With the version after 0.13.2, in Game Mode: in Steam's Settings, Power, set "Start screensaver after" to the shortest time. Start a session, play with controllers, and don't touch a keyboard or mouse for twice that time | No screen saver, and the picture doesn't get darker | |
+| 231 | End the session, and touch nothing for that time | Steam's screen saver starts, as before | |
 | 152 | While a game runs on two screens, put the PC to sleep with its power button or from the desktop. Wake it, and wait 10 seconds | Both games are still there, with picture and sound, and each controller works in its own game. Write down what doesn't | |
 
 ## SD card, after the fix

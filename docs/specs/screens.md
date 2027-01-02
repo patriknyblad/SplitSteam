@@ -22,7 +22,7 @@
 Behind the players is a black backdrop. An empty screen says what is going on: that Steam
 starts, restarts or closes, or that the player has closed it and how to play again.
 
-The PC's screen saver, lock screen and sleep stay away during a session.
+The PC's screen saver, lock screen and sleep stay away during a session, on the desktop and in Game Mode.
 
 ## Out of scope
 

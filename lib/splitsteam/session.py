@@ -690,13 +690,16 @@ def choose(broker, image, settings, choices, updater, say):
 
 @contextlib.contextmanager
 def stay_awake(say):
-    """Keep the desktop's screen saver, lock screen and sleep away.
+    """Keep the screen saver of the desktop, or of Steam in Game Mode, lock screen and sleep away.
 
     The desktop doesn't see the players' controllers, so it thinks that nobody is there, and
     they couldn't make the screen saver go away either.
     """
-    connection = None
-    if not game_mode.needed(os.environ):  # there, Steam does that
+    if game_mode.needed(os.environ):
+        connection = game_mode.Awake(lambda: say(
+            "   ⚠️  Steam's screen saver can start while you play. To stop that, turn it off in "
+            "Steam's settings, under Power"))
+    else:
         connection = desktop.keep_awake(os.environ)
         if not connection:
             say("   ⚠️  The screen saver can start while you play: this desktop can't prevent that")

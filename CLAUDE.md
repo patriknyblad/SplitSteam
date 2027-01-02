@@ -124,7 +124,8 @@ over a virtual LAN.
 - The picture's shape is only a different `-w` and `-h` for Gamescope. The window stays as
   large as the tile, and Gamescope makes the rest black.
 - The desktop doesn't see the players' pads, so it would start the screen saver.
-  `session.stay_awake` holds a request against that during a session.
+  `session.stay_awake` holds a request against that during a session. In Game Mode, Steam's own screen saver looks at
+  Gamescope's count of key presses, so `game_mode.Awake` raises that.
 - KWin moves the focus before it reports a closed window. `tile.js` gives it to
   another player.
 - The join screen is `container/join-screen.py`, in the player image. It only draws:
