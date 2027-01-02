@@ -58,9 +58,7 @@ def podman_name(kind):
 
 def has_image(kind):
     """Whether that Podman has the player image. Never makes it write something new."""
-    folder = paths.image_folder(kind)
-    if kind == "own" and not paths.own_podman() or kind == "pc" and not paths.pc_podman() or \
-            folder and not folder.is_dir():
+    if not paths.has_used(kind):
         return False
     try:
         done = subprocess.run([*paths.podman_command(kind), "image", "exists", paths.image()],
@@ -93,7 +91,7 @@ def others(now):
     return [("The PC’s folders for the players", now["folders"] or "The usual places"),
             ("Size of each player’s picture",
              size if now["width"] or now["height"] else "As large as their part of the screen"),
-            ("Pictures per second", now["refresh"] or "What your screen does"),
+            ("Most frames per second", now["refresh"] or "What your screen does"),
             ("Layout the first time", now["layout"]),
             ("Options for Gamescope", now["gamescope_args"] or "None")]
 

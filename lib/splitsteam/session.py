@@ -155,6 +155,23 @@ def check_ready(image):
         raise Problem("the player image is missing. Run the installer again to repair it")
 
 
+def stop_other_podman(say):
+    """End what a crash left running in the Podman that we don't use now.
+
+    Or an old player would share their Steam folder and controllers with the new one.
+    """
+    other = "pc" if paths.podman_kind() == "own" else "own"
+    if not paths.has_used(other):
+        return
+    try:
+        subprocess.run([*paths.podman_command(other), "rm", "--force", "--ignore", "--time", "5",
+                        own_kwin.CONTAINER, lobby.CONTAINER, *map(container, PLAYERS)],
+                       check=False, timeout=60, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        say("   ⚠️  The other Podman doesn't answer. Restart the PC if something doesn't work")
+
+
 def join(broker, choices, say):
     """Without the join screen: each controller gets a screen of its own."""
     broker.ask("listen", on=True)
@@ -700,6 +717,7 @@ def play(say, layout=None):
     with session_lock() as lock:
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, interrupt)
+        stop_other_podman(say)
         with (stay_awake(say), open_drives(settings, say) as settings,
               own_kwin.opened(image, start_logged, say) as screen,
               contextlib.closing(BrokerClient()) as broker):

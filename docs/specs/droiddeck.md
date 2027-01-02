@@ -160,7 +160,7 @@ commands.
 **Stop if**
 
 - two Steams can't run at once without changing Steam,
-- two light games stay below 30 pictures per second, or Android ends one within half an hour,
+- two light games stay below 30 frames per second, or Android ends one within half an hour,
 - or the process limit can only be solved with a computer each time the handheld starts.
 
 ## Out of scope

@@ -5,6 +5,10 @@ about what the player notices.
 
 ## Unreleased
 
+- SplitSteam's own Podman works on a PC that also has one. Before, windows were on top of each other, the menu didn't open, or nothing started
+- After a crash and a change of Podman, no old player keeps running in the background
+- Settings says "frames per second" instead of "pictures per second"
+
 ## 0.13.0
 
 - Settings is now one page: what SplitSteam is, which software it uses and what for, and each setting with its choices and what is used now

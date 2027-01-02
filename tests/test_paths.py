@@ -67,6 +67,20 @@ class StorageTests(unittest.TestCase):
         # The user's own containers first, and once.
         self.assertEqual(self.calls, [["podman", "ps", "--quiet"]])
 
+    def test_our_podman_has_its_own_locks(self):
+        """In shared memory, the PC's Podman has them too, and ours would wait forever."""
+        self.assertIn('\nlock_type = "file"\n', (REPO / "podman/containers.conf").read_text())
+
+    def test_which_podman_was_used(self):
+        self.assertTrue(paths.has_used("pc"))
+        with mock.patch.object(paths, "own_podman", lambda: ("6.2.1", "/own/podman")):
+            self.assertFalse(paths.has_used("own"))  # no folder yet, and this doesn't make one
+            paths.image_folder("own").mkdir()
+            self.assertTrue(paths.has_used("own"))
+        self.assertFalse(paths.has_used("own"))
+        self.pc_podman = None
+        self.assertFalse(paths.has_used("pc"))
+
     def test_own_podman(self):
         self.pc_podman = None
         with self.assertRaisesRegex(paths.Problem, "own Podman is missing"):

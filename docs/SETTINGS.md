@@ -24,7 +24,7 @@ It's `~/.config/splitsteam/config`. The installer also offers to open it. To cha
 | [`folders`](#folders) | The PC's folders that the players can see | The usual places |
 | [`share_games`](#share_games) | Share the PC's games at all | `yes` |
 | [`width`, `height`](#width-and-height) | What each player's games run at | As large as their part of the screen |
-| [`refresh`](#refresh) | Pictures per second | What your screen does |
+| [`refresh`](#refresh) | Most frames per second | What your screen does |
 | [`layout`](#layout) | How the screen is split the first time | `side-by-side` |
 | [`gamescope_args`](#gamescope_args) | Extra options for Gamescope | None |
 | [`gyro`](#gyro) | Gyro and touchpads of PlayStation controllers. Being tested | `no` |
@@ -87,7 +87,7 @@ part of the screen. Try this first if games are slow.
 
     refresh=60
 
-How many pictures per second each player gets at most. A lower number leaves more for the other players.
+How many frames per second each player gets at most. A lower number leaves more for the other players.
 
 ## layout
 

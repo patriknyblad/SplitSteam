@@ -461,6 +461,22 @@ exit 3
                 del found[call.kwargs["pad"]]
         return found
 
+    def test_leftovers_in_the_other_podman(self):
+        for used, other in (("pc", "own"), ("own", "pc")):
+            for there in (True, False):
+                with self.subTest(used=used, there=there), \
+                        mock.patch.object(paths, "podman_kind", lambda: used), \
+                        mock.patch.object(paths, "has_used", lambda kind: there), \
+                        mock.patch.object(paths, "podman_command", lambda kind=None: [f"podman-{kind}"]), \
+                        mock.patch.object(session.subprocess, "run") as run:
+                    session.stop_other_podman(lambda _: None)
+                    self.assertEqual(run.called, there)
+                    if there:
+                        command = run.call_args.args[0]
+                        self.assertEqual(command[:3], [f"podman-{other}", "rm", "--force"])
+                        for name in ("splitsteam-kwin", "splitsteam-join", "splitsteam-p1", "splitsteam-p8"):
+                            self.assertIn(name, command)
+
     def test_the_menu_without_a_change(self):
         table, running = self.menu(lambda room, table: None)
         self.assertTrue(self.result)

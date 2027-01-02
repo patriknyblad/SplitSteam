@@ -95,6 +95,10 @@ installation, so nobody needs a package manager for it, and changing between the
 - **It's a file of its own in each release.** An update only downloads it if it changed.
 - **It has nothing in common with the PC's Podman:** not its programs, settings, images or temporary files. So
   two versions never write to the same files. Uninstalling removes all of it.
+- **Its locks are files of its own too** (`lock_type`). Normally, Podman has them in shared memory, with one name for all Podmans
+  of a user. Ours is built with another C library than most, so each reads the other's locks wrongly, and waits forever.
+- **At a start, we end what the other one still runs,** such as a player after a crash. Otherwise, two containers could have the
+  same player's Steam and controllers.
 - The user runs it, never root. So it can be where the user can write.
 - **What the PC still needs:** cgroups v2, which Podman 6 insists on and all current systems have. `newuidmap` and `newgidmap`,
   which must belong to root. `nft` for the players' network. Nearly every system has these. If not, the installer says what is

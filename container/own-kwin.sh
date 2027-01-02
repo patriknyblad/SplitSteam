@@ -8,7 +8,19 @@ dbus-daemon --session --nofork --nopidfile --address="$DBUS_SESSION_BUS_ADDRESS"
 bus=$!
 kwin=""
 watch=""
-trap 'kill $kwin $bus $watch 2>/dev/null || true' EXIT
+# Podman may only reach this script, and Steam waits for everything that is left.
+finish() {
+    trap '' TERM INT HUP
+    # shellcheck disable=SC2086  # those that haven't started yet are empty
+    kill $kwin $bus $watch 2>/dev/null || true
+    for _ in {1..30}; do
+        [[ -n $(jobs -pr) ]] || return 0
+        sleep 0.1
+    done
+    # shellcheck disable=SC2046
+    kill -KILL $(jobs -pr) 2>/dev/null || true
+}
+trap finish EXIT
 trap 'exit 143' TERM INT HUP
 
 for _ in {1..100}; do
