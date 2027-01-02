@@ -432,13 +432,17 @@ On Bazzite, which has a Podman of its own.
 | 204 | Update, and start | All is as before. On the join screen, "Settings" says "Now: This PC's" for Podman | |
 | 205 | Open Settings | On top is what SplitSteam is, and below that what it uses, with a line that says what for: SplitSteam, Podman, Gamescope, KWin, Mesa and the system. None is "unknown" | |
 | 206 | Turn off "This PC's games and files", and choose "Restart SplitSteam" | It starts again by itself. The players don't see the PC's games. Turn it on again the same way | |
-| 207 | Choose "SplitSteam's own" for Podman, wait, and restart | The join screen appears again. Two players start, with their logins and games. If not, run `splitsteam settings podman=auto` and send `splitsteam logs play` and `splitsteam logs install` | |
+| 207 | Choose "SplitSteam's own" for Podman, wait, and restart | The join screen appears again. Two players start, with their logins and games. If not, run `splitsteam settings podman=auto` and send `splitsteam logs play` and `splitsteam logs install` | Fail, 0.13.0: windows on top of each other, no menu, and the second start hangs |
 | 208 | With that, play the same game over the LAN, use non-Steam games, and close with "End for everyone" | All of it works, and Steam's library comes back without "Abort game" | |
 | 209 | The same in Game Mode, and after restarting the PC | It starts | |
 | 210 | Change back to "This PC's" | Quick, without a download | |
 | 211 | In Settings, choose "Remove…" for the unused player image | The row is gone. `podman images` still has SplitSteam's image, because that one is used | |
 | 221 | In Settings, go down with the controller to the end, and up again | The page moves along, and what is chosen is always visible. At the end are Back and the settings that are only in the file | |
 | 222 | Change two settings with left and right, without a restart between them | Each says what is used now, in yellow with what comes after a restart. "Restart SplitSteam" is at the bottom | |
+| 223 | Restart the PC. Then repeat 207 with the next version, with two players, and open the menu with Guide three times | The players are next to each other, and the menu opens | |
+| 224 | With SplitSteam's own Podman, end everything with Guide five times. Start again, three times in a row | It ends and starts each time | |
+| 225 | In Game Mode, change a setting, and choose "Restart SplitSteam". Once with each Podman | The join screen comes back within half a minute, without "Abort game" | |
+| 226 | In the menu, give P1's controller to player 2, play, and give it back. Once with gyro off, and once on | It works for player 1 again, in Steam and in a game | |
 
 ## Gyro and touchpads
 

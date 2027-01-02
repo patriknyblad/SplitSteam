@@ -195,6 +195,17 @@ def main(image):
         one.quiet()
         print("✓ it moves to another player, and the first one loses it")
 
+        root.say("assign p1")
+        two.wait("gone")
+        one.wait("open")
+        root.say("gyro 82")
+        one.wait("gyro 82")
+        two.quiet()
+        root.say("assign p2")
+        one.wait("gone")
+        two.wait("open")
+        print("✓ it goes back to the first one, and there again")
+
         root.say("raw off")
         two.wait("gone")
         root.say("gyro 80")

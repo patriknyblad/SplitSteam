@@ -192,9 +192,12 @@ class Tiler:
 
     @staticmethod
     def _container_pid(name):
-        done = subprocess.run([*paths.podman_command(), "inspect", "--format", "{{.State.Pid}}", name],
-                              check=False, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, text=True)
+        try:
+            done = subprocess.run([*paths.podman_command(), "inspect", "--format", "{{.State.Pid}}", name],
+                                  check=False, timeout=15, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, text=True)
+        except subprocess.TimeoutExpired:
+            raise Problem("Podman doesn't answer, so the windows can't be placed") from None
         pid = done.stdout.strip()
         return int(pid) if done.returncode == 0 and pid.isdigit() else 0
 

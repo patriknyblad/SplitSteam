@@ -92,6 +92,12 @@ def image_folder(kind):
     return STORAGE.resolve() / "containers" if STORAGE.is_symlink() else None
 
 
+def has_used(kind):
+    """Whether we have ever used that Podman, and it's still there. So we never make it write something new."""
+    folder = image_folder(kind)
+    return bool((own_podman() if kind == "own" else pc_podman()) and (not folder or folder.is_dir()))
+
+
 @functools.cache
 def podman_command(kind=None):
     """Podman, with its images on the chosen drive. kind: see podman_kind."""

@@ -34,6 +34,11 @@ if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2> /dev/null)
     "$top/podman/podman" system migrate  # as on a PC without a Podman of its own
 fi
 
+# The PC's own Podman comes first, as on most PCs. Ours must not wait for its locks.
+if command -v podman > /dev/null; then
+    podman ps > /dev/null 2>&1 && echo "The PC's Podman ran first: $(podman --version)"
+fi
+
 # check WHAT EXPECTED COMMAND...: does the last line of its output match?
 check() {
     local what=$1 expected=$2 output
@@ -77,4 +82,32 @@ check "a player in it" "^[0-9a-f]{64}$" "${run[@]}" --detach --network test --na
 check "players find each other" "^hello$" "${run[@]}" --network test "$image" \
     nc -w 5 other 5000
 check "stopping" "^other$" "${podman[@]}" stop --time 1 other
+# A whole session at once, as session.py, tiling.py and own_kwin.py do it: Podman's own commands
+# must not have to wait for the containers that run.
+all() { "${podman[@]}" run --rm --pull=never --replace --userns keep-id:uid=1000,gid=1000 --security-opt label=disable "$@"; }
+mkdir -p "$top/files/shared"
+all --name kwin --network none --pid host -v "$top/files/shared:$top/files/shared" "$image" sleep 60 > /dev/null 2>&1 &
+for player in p1 p2; do
+    all --name "$player" --init --network test --security-opt seccomp=unconfined --security-opt unmask=ALL \
+        "$image" sleep 60 > /dev/null 2>&1 &
+done
+for name in kwin p1 p2; do
+    for _ in {1..40}; do [[ -z $("${podman[@]}" ps --quiet --filter "name=^$name\$") ]] || break; sleep 0.25; done
+    check "$name runs, and says which process it is" "^[1-9][0-9]*$" "${podman[@]}" inspect --format '{{.State.Pid}}' "$name"
+done
+check "the process is the PC's number" "." cat "/proc/$("${podman[@]}" inspect --format '{{.State.Pid}}' p1)/comm"
+check "a command in the one with the PC's processes" "^1000$" "${podman[@]}" exec kwin id -u
+check "a command in a player's" "^1000$" "${podman[@]}" exec p1 id -u
+check "a helper as the container's root" "." "${podman[@]}" exec --detach --user 0 p1 sh -c 'id -u > /tmp/who; sleep 50'
+check "it's there" "^0$" "${podman[@]}" exec p1 cat /tmp/who
+busy() {  # many at once, which is when they wait for each other
+    local jobs=() job
+    for _ in {1..6}; do "${podman[@]}" exec p1 true & jobs+=($!); "${podman[@]}" inspect p1 kwin > /dev/null & jobs+=($!); done
+    for job in "${jobs[@]}"; do wait "$job" || return 1; done
+    echo all
+}
+check "many commands at once" "^all$" bash -c "podman=($(printf '%q ' "${podman[@]}")); $(declare -f busy); busy"
+check "stopping all" "^(kwin|p1|p2)$" "${podman[@]}" stop --time 1 p1 p2 kwin
+wait
+check "nothing is left" "^$" "${podman[@]}" ps --all --quiet
 exit "$failed"

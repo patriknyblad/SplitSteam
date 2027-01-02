@@ -58,9 +58,7 @@ def podman_name(kind):
 
 def has_image(kind):
     """Whether that Podman has the player image. Never makes it write something new."""
-    folder = paths.image_folder(kind)
-    if kind == "own" and not paths.own_podman() or kind == "pc" and not paths.pc_podman() or \
-            folder and not folder.is_dir():
+    if not paths.has_used(kind):
         return False
     try:
         done = subprocess.run([*paths.podman_command(kind), "image", "exists", paths.image()],

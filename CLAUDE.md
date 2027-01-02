@@ -61,7 +61,7 @@ over a virtual LAN.
 - The installer and a session hold the same lock, `~/.local/state/splitsteam/lock`.
 - `~/.local/share/splitsteam/storage` links to another drive, if one was chosen. The
   players and the image are there. There are two Podmans: the PC's, and our own, which comes with every release
-  (`podman/`, `scripts/podman.sh`). They never share images or settings. So run Podman through `paths.podman_command()` and
+  (`podman/`, `scripts/podman.sh`). They never share images, settings or locks. So run Podman through `paths.podman_command()` and
   `"${PODMAN[@]}"`, and never create a folder where a missing drive should be.
 - Steam waits for everything that a game leaves running. So systemd starts Podman's own lasting process, before we
   use Podman (`game_end.py`). Nothing else of ours may outlive `play`.
