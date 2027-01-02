@@ -90,20 +90,34 @@ if (( failed )) && [[ -e $top/rule ]]; then
     show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
     sudo apparmor_parser --remove "$top/rule"
     unpack() { mkdir -p "$store/$1" && tar -C "$store/$1" --strip-components 1 -xzf "$file"; }
-    cp -r "$store/id" "$top/settings"
-    envs=(env CONTAINERS_CONF="$top/settings/containers.conf" CONTAINERS_STORAGE_CONF="$top/settings/storage.conf" XDG_DATA_HOME="$top/settings/data")
-    show() { echo "$1: $("${envs[@]}" "$store/$1/bin/podman" --root "$top/settings/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"; }
-    sudo apparmor_parser --replace "$top/rule"
-    unpack tarred; show id; show tarred
-    mv "$store/id" "$store/renamed"; show renamed
-    mv "$store/tarred" "$store/id"; show id; mv "$store/renamed" "$store/back"; show back
-    mv "$store/id" "$store/ie"; show ie; cp -r "$store/ie" "$store/id"; show id
-    hash=$(sha256sum "$file" | cut -d' ' -f1); mkdir "$top/new"; tar -C "$top/new" -xzf "$file"; mv "$top/new" "$store/$hash"
-    "$store/$hash/podman/podman" --version; mkdir "$store/h"; mv "$store/$hash/podman" "$store/h/x"
-    mv "$store/h/x" "$store/$hash.2"; show "$hash.2"
-    "$store/$hash.2/podman" unshare cat /proc/self/attr/current
-    w=("$store/$hash.2/podman" --root "$top/images" --runroot "$runtime/run" --tmpdir "$runtime/tmp")
-    "${w[@]}" run --rm --pull=never --init --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined --security-opt unmask=ALL --security-opt label=disable "$image" sh -c 'cat /proc/self/attr/current; unshare -Ur id -u'
+    sudo apparmor_parser --version | head -n 1
+    tryall() {  # NAME PATTERN
+        printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile tryall "%s/%s" flags=(unconfined) {\n  userns,\n}\n' "$top/names" "$2" > "$top/rule2"
+        sudo apparmor_parser --replace "$top/rule2"
+        python3 - "$top/names" "$1" <<'P'
+import hashlib, os, subprocess, sys
+top, what = sys.argv[1:]
+def names():
+    yield from ("x", "y", "id", "ie", "ab", "abc", "xy", "zz", "00", "a1", "abcd", "abcde", "a" * 64, "a" * 65, "b" * 20)
+    yield from (hashlib.sha256(str(i).encode()).hexdigest() for i in range(1000))
+bad = []
+for n in names():
+    for program in ("podman", "crun"):
+        f = f"{top}/{n}/bin/{program}"
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        if not os.path.exists(f):
+            os.path.exists(top + "/one") or subprocess.run(["cp", "/bin/busybox", top + "/one"])
+            os.link(top + "/one", f)
+        out = subprocess.run(["cat", "/proc/self/attr/current"], executable=f, capture_output=True, text=True).stdout
+        if "tryall" not in out:
+            bad.append((n[:12], program))
+print(what, "not matched:", len(bad), bad[:20])
+P
+    }
+    tryall star '*/bin/{podman,crun}'
+    tryall deep '**/bin/{podman,crun}'
+    tryall hex '[0-9a-z]*/bin/{podman,crun}'
+    tryall deeper '**'
     sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
     sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
     echo "--- the same with the system's Podman"
