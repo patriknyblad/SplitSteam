@@ -63,6 +63,16 @@ class NextVersionTests(unittest.TestCase):
         self.assertEqual(self.run_script("patch").stdout,
                          "0.1.10\n- A [31mcolour\n- With (brackets), \"quotes\" and $(date)\n- First thing\n")
 
+    def test_only_what_is_directly_on_the_branch(self):
+        """A merged pull request is one line, its title, however many commits it has."""
+        self.git("checkout", "--quiet", "-b", "feature")
+        self.commit("Work in progress")
+        self.commit("Fix a typo")
+        self.git("checkout", "--quiet", "main")
+        self.commit("A squashed one (#14)\n\nIts description\n\n* Work in progress")
+        self.git("merge", "--quiet", "--no-ff", "feature", "-m", "A merged one (#15)\n\nIts description")
+        self.assertEqual(self.run_script("patch").stdout, "0.1.10\n- A merged one\n- A squashed one\n")
+
     def test_news_of_a_version_that_was_never_released(self):
         self.commit("One")
         self.git("tag", "v0.1.10")
