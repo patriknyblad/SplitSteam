@@ -58,6 +58,25 @@ check "uses only its own programs" "^$(realpath "$top/podman")/bin/crun .*/bin/c
     "${podman[@]}" info --format '{{.Host.OCIRuntime.Path}} {{.Host.Conmon.Path}} {{.Store.GraphDriverName}} {{.Host.NetworkBackend}} {{.Host.NetworkBackendInfo.Path}}'
 check "our user ID" "^1000$" "${none[@]}" "$image" id -u
 check "a sandbox in the container" "^0$" "${none[@]}" "$image" unshare -Ur id -u
+if (( failed )) && [[ -e $top/rule ]]; then
+    echo "--- why, as AppArmor sees it"
+    # shellcheck disable=SC2016  # the container's shell reads it
+    label='cat /proc/self/attr/current; cat /proc/1/attr/current; readlink -f "$(command -v unshare)"'
+    "${none[@]}" "$image" sh -c "$label"
+    "$top/podman/podman" unshare cat /proc/self/attr/current
+    # shellcheck disable=SC2009  # pgrep shows no labels
+    ps -eo label:60,args | grep -E '[c]atatonit|[c]onmon'
+    grep -H . /proc/sys/kernel/apparmor_restrict_unprivileged_* /sys/module/apparmor/parameters/enabled
+    sudo grep -E 'splitsteam|podman|crun|unpriv|unshare|busybox' /sys/kernel/security/apparmor/profiles
+    sudo dmesg | grep -i apparmor | grep -v STATUS | tail -n 15
+    echo "--- the same with the system's Podman"
+    podman --version
+    podman run --rm --network none --userns keep-id:uid=1000,gid=1000 --security-opt seccomp=unconfined \
+        --security-opt unmask=ALL "$image" sh -c "$label; unshare -Ur id -u"
+    echo "--- the same with a new pause process"
+    "$top/podman/podman" system migrate
+    "${none[@]}" "$image" sh -c "$label; unshare -Ur id -u"
+fi
 check "the PC's processes" "^[0-9]+$" "${podman[@]}" run --rm --pull=never --pid host --network none "$image" \
     sh -c 'ls -d /proc/[0-9]* | wc -l'
 
