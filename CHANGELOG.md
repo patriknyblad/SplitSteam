@@ -6,6 +6,7 @@ about what the player notices.
 ## Unreleased
 
 - In Game Mode, closing SplitSteam takes you back to Steam, and no longer to a black screen that says "Abort game"
+- Storage sorts by how much space you get back, and shows that first. Each game says if it's also on this PC
 
 ## 0.11.0
 

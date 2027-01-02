@@ -80,6 +80,31 @@ class StorageTests(Files):
         self.assertEqual(scan["size"], sum(scan["parts"].values())
                          + sum(game["size"] for game in scan["games"]))
 
+    def test_sorted_by_what_deleting_frees(self):
+        sizes = {"Left over": (9_000_000, 8_900_000), "Half Life": (500_000, 0)}
+
+        def of(_self, *roots, look=False):
+            return next((size for name, size in sizes.items()
+                         if any(root.name == name for root in roots)), (0, 0))
+
+        with mock.patch.object(storage.Size, "of", of):
+            found = self.player().scan()["games"]
+        self.assertEqual([(game["name"], game["back"]) for game in found],
+                         [("Half-Life 2", 500_000), ("Left over", 100_000)])
+        self.assertNotIn("on_pc", found[0])
+
+    def test_what_the_pc_has_too(self):
+        steam = self.top / "pc"
+        (steam / "steamapps/common/Left over").mkdir(parents=True)
+        (steam / "steamapps/appmanifest_9.acf").write_text(
+            '"AppState" { "appid" "9" "name" "Nine" "installdir" "Left over" "StateFlags" "4" }')
+        with mock.patch.object(storage.games, "pc_steam", return_value=steam), \
+                mock.patch.object(paths, "folders", return_value=[]):
+            pc_games = storage.on_this_pc()
+        self.assertEqual(pc_games, {"9", "folder Left over"})
+        self.assertEqual({game["id"]: game["on_pc"] for game in self.player().scan(pc_games)["games"]},
+                         {"220": False, "folder Left over": True})
+
     def test_delete(self):
         everything = self.left()
         self.player().delete("caches")
@@ -255,7 +280,8 @@ class StorageTests(Files):
 
 
 def scan(player="p1", games=2, size=5_000_000_000):
-    listed = [{"id": str(number), "name": f"Game {number}", "size": size, "back": size // 5}
+    listed = [{"id": str(number), "name": f"Game {number}", "size": size, "back": size // 5,
+               "on_pc": number == 0}
               for number in range(games)]
     parts = dict.fromkeys(("caches", "client", "data", "changes", "rest"), 1_000_000)
     data = [{"id": "7", "name": "Seven", "size": 1000}]
@@ -322,7 +348,7 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual(self.shown(), ("Storage", "Back"))
         self.finish()
         self.assertEqual(self.shown(), ("Storage", "Ann"))
-        self.assertEqual(self.cleaner.dialog()["rows"][0]["size"], "10.0 GB, frees 2.0 GB")
+        self.assertEqual(self.cleaner.dialog()["rows"][0]["size"], "2.0 GB + 8.0 GB shared")
 
     def test_leaving_while_measuring(self):
         self.worker.answers.append([])
@@ -378,6 +404,7 @@ class CleanerTests(unittest.TestCase):
         self.assertEqual((len(dialog["rows"]), dialog["above"], dialog["below"]), (8, 18, 6))
         self.press("row 1")
         self.assertEqual(self.shown(), ("Remove Game 17?", "Cancel"))
+        self.assertIn("they have to download it", self.cleaner.dialog()["text"])
         self.worker.answers.append([scan("p1", games=17), {"done": True}])
         self.press("button 1")
         self.finish()
@@ -390,6 +417,8 @@ class CleanerTests(unittest.TestCase):
         self.open(games=3)
         self.press("ok", "ok")
         self.assertEqual(self.shown(), ("Ann: games", "Game 0"))
+        self.assertEqual([row["detail"] for row in self.cleaner.dialog()["rows"][2:]],
+                         ["Also on this PC", "Not on this PC", "Not on this PC"])
         self.press("up", "up")
         self.assertEqual(self.shown(), ("Ann: games", "Remove all games"))
         self.press("ok")
@@ -497,7 +526,7 @@ class CommandTests(Files):
     def test_overview(self):
         self.assertIn("New player 2", self.run_it())
         text = self.run_it("p1")
-        for line in ("220  Half-Life 2", "'game 620'  Portal 2", "'folder %2Fhome%2Fme'  /home/me"):
+        for line in ("220  Half-Life 2  (Not on this PC)", "'game 620'  Portal 2", "'folder %2Fhome%2Fme'  /home/me"):
             self.assertIn(line, text)
 
     def test_asks_first(self):

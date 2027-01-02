@@ -180,20 +180,25 @@ class Player:
                 for folder in self.children(self.steamapps / "compatdata")
                 if folder.name.isdigit()}
 
-    def scan(self):
-        """What takes how much. "back" is what deleting the player really frees."""
+    def scan(self, pc_games=None):
+        """What takes how much. "back" is what deleting it really frees.
+
+        pc_games: what on_this_pc() says. Games get an "on_pc", unless that's None.
+        """
         size = Size()
         listed = []
         for number, (name, files) in self.games().items():
             total, shared = size.of(*self.only(files), look=True)
             listed.append({"id": number, "name": name, "size": total, "back": total - shared})
+            if pc_games is not None:
+                listed[-1]["on_pc"] = number in pc_games
         data = [{"id": number, "name": name, "size": size.of(*self.only(files))[0]}
                 for number, (name, files) in self.data_of_games().items()]
         changes = [{"id": number, "name": name, "detail": detail,
                     "size": size.of(*self.only(files))[0]}
                    for number, (name, detail, files) in self.changes().items()]
         for each in (listed, data, changes):
-            each.sort(key=lambda item: (-item["size"], item["name"]))
+            each.sort(key=lambda item: (-item.get("back", item["size"]), item["name"]))
         parts = {
             "caches": size.of(*self.only(self.caches()))[0],
             "client": size.of(*self.client())[0],
@@ -251,6 +256,15 @@ class Player:
                 record.write_text("".join(f"{each}\n" for each in given if each != app))
 
 
+def on_this_pc():
+    """The IDs, as in Player.games(), of the games that the PC has too. None if we can't tell."""
+    try:
+        found = games.on_this_pc(games.pc_steam(paths.HOME))
+    except (OSError, ValueError):
+        return None
+    return {*found, *(f"folder {game.folder.name}" for game in found.values())}
+
+
 def remove(path):
     if path.is_dir() and not path.is_symlink():
         shutil.rmtree(path)
@@ -273,9 +287,10 @@ def worker(data, words):
             words = words[:1]
         else:
             empty_trash(data)  # left over if we were stopped
+        pc_games = on_this_pc()
         for name in words or paths.PLAYERS:
             if (data / name).is_dir():
-                print(json.dumps(Player(data, name).scan()), flush=True)
+                print(json.dumps(Player(data, name).scan(pc_games)), flush=True)
         print(json.dumps({"done": True}), flush=True)
     except (Gone, OSError) as error:
         print(json.dumps({"error": str(error)}), flush=True)

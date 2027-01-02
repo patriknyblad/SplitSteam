@@ -234,7 +234,7 @@ def show_player(name, scan):
         if items:
             say(f"{title}, for {option}:")
         for item in items:
-            detail = f"  {item['detail']}" if item.get("detail") else ""
+            detail = f"  ({cleaner.detail(item)})" if cleaner.detail(item) else ""
             line(cleaner.amount(item["size"], item.get("back", item["size"])),
                  f"{shlex.quote(item['id'])}  {item['name']}{detail}")
     say("The rest:")
