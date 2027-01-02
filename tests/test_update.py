@@ -83,6 +83,7 @@ class UpdaterTests(unittest.TestCase):
             return ["sh", "-c", f"cat {self.top}/{name}; exit $(cat {self.top}/fail)", ""]
 
         for patch in (mock.patch.object(update, "curl", curl),
+                      mock.patch.object(paths, "version", lambda: "0.13.0"),
                       mock.patch.dict(os.environ, XDG_RUNTIME_DIR=str(self.top))):
             patch.start()
             self.addCleanup(patch.stop)
@@ -124,6 +125,10 @@ class UpdaterTests(unittest.TestCase):
     def test_versions_are_compared_as_numbers(self):
         self.assertTrue(update.newer("0.1.10", "0.1.9"))
         self.assertFalse(update.newer("0.1.9", "0.1.10"))
+        ordered = ["from the source", "0.13.9", "0.14.0-test.2", "0.14.0-test.10", "0.14.0", "0.14.1-test.1"]
+        for number, version in enumerate(ordered):
+            for other, than in enumerate(ordered):
+                self.assertEqual(update.newer(version, than), number > other, (version, than))
 
     def test_offline_and_damaged(self):
         for version, fail in (("99.0.0", "6"), ("../../x", "0")):

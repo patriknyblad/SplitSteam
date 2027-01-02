@@ -1,8 +1,9 @@
 name: tag
 
-# Press "Run workflow" on main, and choose the size of the release. This gives the
-# notes under "Unreleased" their version, in a commit on main, and tags that commit.
-# Publishing it is the release workflow's job.
+# Press "Run workflow", and choose the size of the release. On main this makes a normal version.
+# On another branch it makes one for testing, such as v0.14.0-test.1, which only those get who ask
+# for exactly that. It changes nothing but the tag, which has the titles of the merged pull requests
+# as its text. Publishing it is the release workflow's job.
 on:
   workflow_dispatch:
     inputs:
@@ -14,7 +15,7 @@ on:
         required: true
 
 permissions:
-  contents: write  # push the commit and the tag
+  contents: write  # push the tag
   actions: write   # start the release workflow
 
 concurrency: tag
@@ -24,41 +25,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # with the tags
 
-      - name: Choose the version
+      - name: Choose the version and collect what is new
         env:
           SIZE: ${{ inputs.size }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          [[ $GITHUB_REF == refs/heads/main ]] || fail "Run this on main, not $GITHUB_REF_NAME."
-          version=$(scripts/next-version.sh "$SIZE" 2> problem.txt) || fail "$(< problem.txt)"
-          rm problem.txt
-          if git ls-remote --exit-code origin "refs/tags/v$version" > /dev/null; then
-            fail "The tag v$version already exists, but VERSION on main is older."
-          fi
+          [[ $GITHUB_REF == refs/heads/* ]] || fail "Run this on a branch, not $GITHUB_REF_NAME."
+          # A version whose release failed never told anyone its news.
+          SINCE=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          export SINCE
+          scripts/next-version.sh "$SIZE" "$GITHUB_REF_NAME" > next.txt 2> problem.txt ||
+            fail "$(< problem.txt)"
+          version=$(head -n 1 next.txt)
+          { echo "SplitSteam $version"; echo; tail -n +2 next.txt; } > message.txt
+          tee -a "$GITHUB_STEP_SUMMARY" < message.txt
           echo "TAG=v$version" >> "$GITHUB_ENV"
-          echo "Releasing $version" >> "$GITHUB_STEP_SUMMARY"
 
-      # A tag is hard to take back, so find mistakes first. Packaging with a
-      # made-up image checks VERSION and its notes in the changelog.
-      - name: Check
-        run: |
-          make -j4 --output-sync check
-          digest=sha256:$(printf '0%.0s' {1..64})
-          podman_file=$(scripts/podman.sh podman-out)
-          export "${podman_file?}"
-          IMAGE=dry-run@$digest IMAGE_LAYERS=$digest:0 make package
-
-      # Both or neither. It fails if main has changed since we started.
-      - name: Push the version and the tag
+      - name: Push the tag
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Release ${TAG#v}" VERSION CHANGELOG.md
-          git tag "$TAG"
-          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG" ||
-            { echo "::error::Nothing was released. If main has just changed, run this again."; exit 1; }
+          git tag --annotate --cleanup=verbatim --file message.txt "$TAG"
+          git push origin "refs/tags/$TAG"
 
+      # GitHub doesn't send push events for tags that a workflow pushes.
       - name: Start the release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -600,7 +600,8 @@ remove_storage() {
 
 # --- Releases ---------------------------------------------------------------
 
-valid_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+# One for testing, such as 0.14.0-test.1, is only for who asks for exactly that.
+valid_version() { [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-test\.[0-9]+)?$ ]]; }
 valid_image() { [[ $1 =~ ^[a-z0-9./:_-]+@sha256:[0-9a-f]{64}$ ]]; }
 # Podman would make folders where a missing drive should be.
 have_image() { storage_present && "${PODMAN[@]}" image exists "$1" 2>/dev/null 9>&-; }
@@ -713,7 +714,12 @@ leftovers() {
     [[ -d $DATA || -e $BROKER || -e $SOCKET_UNIT || -e $SERVICE_UNIT || -e $UINPUT_RULE || -e $SANDBOX_RULE ]]
 }
 
-newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$1" ]]; }
+# newer A B. 0.14.0-test.1 comes before 0.14.0: sort puts a ~ before the end of a line.
+newer() {
+    local both
+    both=$(printf '%s\n' "$1" "$2" | tr - '~')
+    [[ $1 != "$2" && $(sort -V <<< "$both" | tail -n 1) == "$(head -n 1 <<< "$both")" ]]
+}
 
 # Sets ACTION, and FORCE for a reinstall. Exits if there is nothing to do.
 choose_what_to_do() {

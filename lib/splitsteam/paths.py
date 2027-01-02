@@ -283,7 +283,11 @@ def change_setting(name, value):
 
 
 def version():
-    return (RELEASE / "VERSION").read_text().strip()
+    """The release puts it there. The source has none."""
+    try:
+        return (RELEASE / "VERSION").read_text().strip()
+    except FileNotFoundError:
+        return "from the source"
 
 
 def image():

@@ -168,23 +168,28 @@ over a virtual LAN.
     tests/image_layers.py IMAGE --flatpak   # needs Podman. CI runs it when the image changes
     tests/raw_controllers.py IMAGE   # a virtual controller and our real broker. Only for CI
     tests/own_podman.sh FILE   # our own Podman, from scripts/podman.sh. As an ordinary user
+    tests/real_pc.py DIST LOGS   # installs, updates, plays with two controllers, uninstalls. Only for CI
     make package    # build the release files into dist/
 
 The packages in the player image are in `container/base`. Releases reuse that part,
 so updates stay small. To update Gamescope, Steam or Mesa, change its date. To update our
 own Podman, change its version and digest in `scripts/podman.sh`.
 
-A pull request never changes `VERSION`. It adds what the player notices under
-"## Unreleased" at the top of `CHANGELOG.md`.
+Nobody writes to `main`: everything is a pull request, and its check `ready` must pass. The
+title of a pull request is what players read in the release notes, so say what they notice. If
+they notice nothing, start it with "Internal:", and it's left out.
 
-To release: run the `tag` workflow on `main`, and choose patch, minor or major. It
-commits the version with its notes to `main`, and tags that. `release` only reacts
-to tags.
+The version is only in the tag. To release: run the `tag` workflow on `main`, and choose
+patch, minor or major. It collects the titles in the text of the tag. `release` builds that, tests
+exactly those files with `tests/real_pc.py`, and publishes them. On another branch, the same makes a
+version for testing, such as 0.14.0-test.1. Only those who ask the installer for it get it.
 
 ## Working here
 
 - You probably cannot run this for real: it needs Bazzite, an AMD GPU and two
-  controllers. Say clearly what you tested and what you did not.
+  controllers. Say clearly what you tested and what you did not. In CI, `tests/real_pc.py` has
+  stand-ins for Steam, Gamescope and the graphics card (`tests/standin`), and only Desktop Mode.
+- A feature that can break a session or the installer gets a step in `tests/real_session.py` or `real_pc.py`.
 - Give me short numbered steps for hardware tests, with the expected result.
 - Verify command flags against documentation or `--help`. Do not guess them.
 - Add a unit test for any logic that does not need hardware.

@@ -1,0 +1,9 @@
+# The player image, with stand-ins for what GitHub's computers can't have: a graphics card, and
+# somebody who logs in to Steam. Everything else is real. See tests/real_session.py.
+ARG IMAGE
+FROM $IMAGE
+USER root
+COPY --chmod=755 gamescope steam /usr/local/bin/
+USER player
+# The processor draws, and KWin's warnings are in its log.
+ENV LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo QT_FORCE_STDERR_LOGGING=1
