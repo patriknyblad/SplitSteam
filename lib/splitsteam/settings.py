@@ -1,4 +1,4 @@
-"""The Settings pages of the join screen: a few things to change, and what is used now.
+"""The Settings page of the join screen: what SplitSteam is, what it uses, and what to change.
 
 Everything else stays in the settings file. Changes count from the next start.
 """
@@ -8,10 +8,21 @@ import subprocess
 
 from . import paths, storage
 from .lobby import CONTAINER, Page
+from .update import RELEASES_URL
 
 PACKAGES = (("Gamescope", "gamescope"), ("KWin", "kwin"), ("Mesa", "mesa"))
 ASK_SECONDS = 20
 RESCUE = "splitsteam settings podman=auto"
+ABOUT = ("SplitSteam divides the screen of this PC among up to eight players. Each of them has their "
+         "own Steam, with their own games, saves and controllers. It’s free, and anyone can read and "
+         "improve its code.")
+# On or off: (name in the file, title, description). The next start reads them.
+SWITCHES = (
+    ("share_games", "This PC’s games and files", "Players can use the games, emulators and files "
+     "that are on this PC, and can’t change them. If it’s off, they download their own."),
+    ("gyro", "Gyro and touchpads", "For PS4 and PS5 controllers. This is still being tested, so turn "
+     "it off if a controller misbehaves."),
+)
 
 
 def chosen():
@@ -49,113 +60,186 @@ def has_image(kind):
     return not done.returncode
 
 
-def versions():
-    """In words, one line for each."""
-    lines = [f"SplitSteam {paths.version()}", f"Podman: {podman_name(paths.podman_kind())}"]
+def facts():
+    """What is used now: (name, version)."""
     found = dict(line.split()[:2] for line in ask(
         *paths.podman_command(), "exec", CONTAINER, "pacman", "-Q",
         *(package for _, package in PACKAGES)).splitlines() if len(line.split()) > 1)
-    lines += [f"{name} {found.get(package, 'unknown')}, in the player image"
-              for name, package in PACKAGES]
     try:
         system = platform.freedesktop_os_release().get("PRETTY_NAME", "Linux")
     except OSError:
         system = "Linux"
-    return [*lines, f"{system}, kernel {os.uname().release}",
-            "Steam updates itself, for each player"]
+    return [("SplitSteam", paths.version()), ("Podman", podman_name(paths.podman_kind())),
+            *((name, found.get(package, "unknown")) for name, package in PACKAGES),
+            ("Steam", "Updates itself, for each player"),
+            ("System", system), ("Kernel", os.uname().release)]
 
 
 def others(now):
-    """The settings that can only be changed in the file."""
+    """The settings that can only be changed in the file: (name, value)."""
     size = " × ".join(now[key] or "automatic" for key in ("width", "height"))
-    return [f"The PC's folders for the players: {now['folders'] or 'the usual places'}",
-            f"Size of each player's picture: "
-            f"{size if now['width'] or now['height'] else 'as large as their part of the screen'}",
-            f"Pictures per second: {now['refresh'] or 'what your screen does'}",
-            f"Layout the first time: {now['layout']}",
-            f"Options for Gamescope: {now['gamescope_args'] or 'none'}"]
+    return [("The PC’s folders for the players", now["folders"] or "The usual places"),
+            ("Size of each player’s picture",
+             size if now["width"] or now["height"] else "As large as their part of the screen"),
+            ("Pictures per second", now["refresh"] or "What your screen does"),
+            ("Layout the first time", now["layout"]),
+            ("Options for Gamescope", now["gamescope_args"] or "None")]
+
+
+class Item:
+    """Something to set. options: (text, value) for each, or nothing if there is no choice.
+
+    change: gets the new value. Without one it's only a button.
+    """
+
+    def __init__(self, title, text, options, active, wanted, change):
+        self.title, self.text, self.options = title, text, options
+        self.active, self.wanted, self.change = active, wanted, change
+
+    def name(self, value):
+        return next((text for text, each in self.options if each == value), value)
+
+    def state(self):
+        later = self.active != self.wanted
+        now = f"Now: {self.name(self.active)}" if self.active is not None else ""
+        values = [value for _, value in self.options]
+        return {"title": self.title, "text": self.text, "later": later,
+                "now": f"{now}. After a restart: {self.name(self.wanted)}" if later else now,
+                "options": [text for text, _ in self.options],
+                "chosen": values.index(self.wanted) if self.wanted in values else None}
 
 
 class Settings:
-    """Shows its pages as lobby.page, and lets updater run the installer."""
+    """Shows its pages as lobby.page, and lets updater run the installer.
+
+    It's the first page itself, in the way of lobby.Page.
+    """
 
     def __init__(self, lobby, updater):
         self.lobby, self.updater = lobby, updater
         self.before = chosen()  # what this SplitSteam started with
+        self.facts = None       # they can't change before a restart
+        self.focus, self.items = 0, []
 
-    def show(self, title, text, rows=(), buttons=(), focus=0):
+    def ask(self, title, text, buttons):
         """The first button goes back, and B does the same."""
-        self.lobby.page = Page(self.lobby, title, text, rows, buttons, focus, buttons[0][1])
+        self.lobby.page = Page(self.lobby, title, text, (), buttons, 0, buttons[0][1])
 
-    def open(self, focus=0):
-        now, kind = chosen(), self.kind()
-        changed = any(now[key] != self.before[key] for key in ("podman", "share_games", "gyro"))
-        shared = now["share_games"] != "no"
-        rows = [("Podman", podman_name(kind), self.choose_podman),
-                ("This PC’s games and files", "Shared with the players" if shared else
-                 "Not shared. The players download their own", lambda: self.toggle("share_games", 1)),
-                ("Gyro and touchpads", "On. This is still being tested" if now["gyro"] == "yes" else
-                 "Off. For PS4 and PS5 controllers, and still being tested",
-                 lambda: self.toggle("gyro", 2)),
-                ("Other settings", "", self.show_others),
-                ("Versions", f"SplitSteam {paths.version()}", self.show_versions)]
-        unused = "pc" if kind == "own" else "own"
-        if kind == paths.podman_kind() and has_image(unused):
-            rows.append(("Remove the unused player image", f"Podman: {podman_name(unused)}",
-                         self.ask_remove))
-        buttons = [("Back", lambda: None)]
-        if changed:
-            buttons.append(("Restart SplitSteam", self.restart))
-            focus = len(rows) + 1
-        self.show("Settings", "Your changes count after SplitSteam starts again. Everyone joins "
-                  "again then." if changed else "What you change here counts from the next start.",
-                  rows, buttons, focus)
+    def open(self):
+        self.focus = 0
+        self.show()
+
+    def show(self):
+        """The page again, where they were."""
+        self.facts = self.facts or facts()
+        self.items = [self.podman(), *self.switches()]
+        unused = "pc" if self.kind() == "own" else "own"
+        if self.kind() == paths.podman_kind() and has_image(unused):
+            self.items.append(Item(
+                "Unused player image", f"For the Podman that you don’t use: {podman_name(unused)}",
+                [("Remove…", "remove")], None, None, lambda _: self.ask_remove()))
+        self.focus = min(self.focus, len(self.items))
+        self.lobby.page = self
+
+    def podman(self):
+        text, options = "Runs each player in a container of their own.", []
+        if paths.pc_podman() and paths.own_podman():
+            text += (" This PC’s is updated with your system, and SplitSteam’s own with "
+                     "SplitSteam.")
+            options = [("This PC’s", "pc"), ("SplitSteam’s own", "own")]
+        elif paths.own_podman():
+            text += (" This PC has none that is new enough, so SplitSteam uses the one that it "
+                     "brings.")
+        else:
+            text += " This copy of SplitSteam doesn’t bring its own, so it uses the one of this PC."
+        item = Item("Podman", text, options, paths.podman_kind(), self.kind(), self.ask_podman)
+        item.name = podman_name  # with the version
+        return item
+
+    def switches(self):
+        now = chosen()
+        return [Item(title, text, [("Off", "no"), ("On", "yes")],
+                     *("yes" if each[key] == "yes" else "no" for each in (self.before, now)),
+                     lambda value, key=key: self.set(key, value))
+                for key, title, text in SWITCHES]
+
+    @property
+    def changed(self):
+        return any(item.active != item.wanted for item in self.items)
+
+    def dialog(self):
+        return {"about": ABOUT, "link": f"Read more: {RELEASES_URL.removeprefix('https://')}",
+                "facts": self.facts, "settings": [item.state() for item in self.items],
+                "note": "Your changes count after a restart of SplitSteam. Everyone joins again then."
+                        if self.changed else "Settings",
+                "file": others(chosen()), "how": "To change these, run “splitsteam settings” on "
+                f"the desktop. It opens {paths.CONFIG}, which explains them.",
+                "buttons": ["Back", *(["Restart SplitSteam"] if self.changed else [])],
+                "focus": self.focus, "keys": [], "title": "", "text": ""}
+
+    def press(self, word):
+        """Take a button, key or click."""
+        count = len(self.items)
+        kind, *numbers = word.split()
+        if word in ("back", "escape"):
+            self.lobby.page = None
+        elif word == "up":
+            self.focus = max(0, min(self.focus, count) - 1)
+        elif word == "down" and self.focus < count:
+            self.focus += 1
+            if self.focus == count:
+                self.focus += self.changed  # the restart is what they need now
+        elif word in ("left", "right"):
+            step = 1 if word == "right" else -1
+            if self.focus >= count:
+                self.focus = max(count, min(self.focus + step, count + self.changed))
+            else:
+                self.step(self.items[self.focus], step)
+        elif word in ("ok", "enter"):
+            if self.focus >= count:
+                self.push(self.focus - count)
+            else:
+                self.step(self.items[self.focus])
+        elif kind == "button":
+            self.push(int(numbers[0]))
+        elif kind == "option" and int(numbers[0]) < count:
+            self.choose(self.items[int(numbers[0])], int(numbers[1]))
+
+    def step(self, item, step=None):
+        """To the option beside it. None: to the next one, and around."""
+        values = [value for _, value in item.options]
+        if item.wanted not in values:  # a button
+            if step is None:
+                self.choose(item, 0)
+            return
+        place = values.index(item.wanted)
+        self.choose(item, (place + 1) % len(values) if step is None else place + step)
+
+    def choose(self, item, place):
+        if 0 <= place < len(item.options) and item.options[place][1] != item.wanted:
+            item.change(item.options[place][1])
+
+    def push(self, number):
+        if number == 0:
+            self.lobby.page = None
+        elif number == 1 and self.changed:
+            self.lobby.page = None
+            self.updater.restart = ""  # without a notice
 
     @staticmethod
     def kind():
         """The Podman that the next start uses."""
         return "own" if chosen()["podman"] == "own" or not paths.pc_podman() else "pc"
 
-    def restart(self):
-        self.updater.restart = ""  # without a notice
-
-    def toggle(self, name, focus):
+    def set(self, name, value):
         try:
-            paths.change_setting(name, "no" if chosen()[name] == "yes" else "yes")
+            paths.change_setting(name, value)
         except OSError as error:
-            self.show("The setting couldn’t be changed", str(error), (), [("Back", self.open)])
+            self.ask("The setting couldn’t be changed", str(error), [("Back", self.show)])
             return
-        self.open(focus)
+        self.show()
 
-    def show_others(self):
-        text = "\n".join([*others(chosen()), "", "To change them, run “splitsteam settings” on "
-                          "the desktop. It opens this file, which explains them:",
-                          str(paths.CONFIG)])
-        self.show("Other settings", text, (), [("Back", lambda: self.open(3))])
-
-    def show_versions(self):
-        self.show("Versions", "\n".join(versions()), (), [("Back", lambda: self.open(4))])
-
-    def choose_podman(self):
-        text = "SplitSteam runs each player in a container, and Podman does that."
-        if not paths.pc_podman() or not paths.own_podman():
-            text += (" This PC has no Podman of its own that is new enough, so SplitSteam uses the "
-                     "one that it brings." if paths.own_podman() else
-                     " This copy of SplitSteam doesn’t bring its own, so it uses the one of this PC.")
-            self.show("Podman", text, (), [("Back", self.open)])
-            return
-        now = self.kind()
-        rows = [(podman_name("pc"), "Updated with your system",
-                 lambda: self.ask_podman("pc", now)),
-                (podman_name("own"), "Updated with SplitSteam. Doesn’t touch your PC’s",
-                 lambda: self.ask_podman("own", now))]
-        self.show("Which Podman?", f"{text} Now: {podman_name(now)}.", rows,
-                  [("Cancel", self.open)], ("pc", "own").index(now))
-
-    def ask_podman(self, kind, now):
-        if kind == now:
-            self.open()
-            return
+    def ask_podman(self, kind):
         text = "The players, their games and their saves stay as they are."
         if not has_image(kind):
             size = paths.read_pairs(paths.RELEASE / "release.txt").get("image_size", "")
@@ -164,13 +248,13 @@ class Settings:
                      + ". That can take several minutes.")
         text += f"\nIf SplitSteam doesn’t start after this, run in a terminal: {RESCUE}"
         value = "own" if kind == "own" else "auto"
-        self.show(f"Use {'SplitSteam’s own' if kind == 'own' else 'this PC’s'} Podman?", text, (),
-                  [("Cancel", self.choose_podman), ("Change", lambda: self.updater.change(
-                      "Changing Podman", ["--podman", value], self.open))])
+        self.ask(f"Use {'SplitSteam’s own' if kind == 'own' else 'this PC’s'} Podman?", text,
+                 [("Cancel", self.show), ("Change", lambda: self.updater.change(
+                     "Changing Podman", ["--podman", value], self.show))])
 
     def ask_remove(self):
-        self.show("Remove the unused player image?", "It’s only for the Podman that you don’t use "
-                  "now. If you change to that one again, it’s downloaded again. The players, their "
-                  "games and their saves stay as they are.", (),
-                  [("Cancel", self.open), ("Remove", lambda: self.updater.change(
-                      "Removing the unused player image", ["--remove-unused-image"], self.open))])
+        self.ask("Remove the unused player image?", "It’s only for the Podman that you don’t use "
+                 "now. If you change to that one again, it’s downloaded again. The players, their "
+                 "games and their saves stay as they are.",
+                 [("Cancel", self.show), ("Remove", lambda: self.updater.change(
+                     "Removing the unused player image", ["--remove-unused-image"], self.show))])
