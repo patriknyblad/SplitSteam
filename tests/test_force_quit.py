@@ -198,10 +198,10 @@ class WatcherTests(unittest.TestCase):
     def test_while_the_menu_has_the_controller(self):
         found, _ = self.watch()
         for _ in range(200):  # until it knows the controller
-            if force_quit_pads := self.watcher.pads:
+            if self.devices[0] in self.watcher.pads:
                 break
             time.sleep(0.02)
-        self.assertIn(self.devices[0], force_quit_pads)
+        self.assertIn(self.devices[0], self.watcher.pads)
         down, up = (inputs.EVENT.pack(0, 0, inputs.EV_KEY, GUIDE, value) for value in (1, 0))
         self.watcher.hear(self.devices[0], (up + down) * force_quit.PRESSES)
         self.watcher.hear(self.devices[2], down)  # unknown, and no problem

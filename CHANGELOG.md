@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+- In Game Mode, closing SplitSteam takes you back to Steam, and no longer to a black screen that says "Abort game"
+
 ## 0.11.0
 
 - SplitSteam is built for Bazzite and SteamOS, and now also installs on other Linux systems that have what it needs. If something is missing, the installer says what, and can add it with rpm-ostree, dnf, apt, pacman or zypper

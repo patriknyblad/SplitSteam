@@ -12,7 +12,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, drives, inputs, library, lobby, own_kwin, paths, session, shortcuts,
+from . import (artwork, cleaner, drives, game_end, inputs, library, lobby, own_kwin, paths, session, shortcuts,
                storage, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
@@ -42,6 +42,8 @@ def cmd_play(args):
         except Exception:
             tell(traceback.format_exc())
             return 1
+        finally:
+            game_end.report(tell)
 
 
 def cmd_stop(_args):
