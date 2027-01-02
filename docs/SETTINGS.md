@@ -2,7 +2,7 @@
 
 SplitSteam needs no settings. It fits itself to your screen, and finds your games in the usual places. Use them
 if you want something else. Players, screens and the picture's shape aren't here. You choose those on the join
-screen. It also has a page "Settings", for `podman` and `share_games`.
+screen. It also has a page "Settings", for `podman`, `share_games` and `gyro`.
 
 Open the file with:
 
@@ -27,6 +27,7 @@ It's `~/.config/splitsteam/config`. The installer also offers to open it. To cha
 | [`refresh`](#refresh) | Pictures per second | What your screen does |
 | [`layout`](#layout) | How the screen is split the first time | `side-by-side` |
 | [`gamescope_args`](#gamescope_args) | Extra options for Gamescope | None |
+| [`gyro`](#gyro) | Gyro and touchpads of PlayStation controllers. Being tested | `no` |
 | [`podman`](#podman) | Which Podman runs the players | `auto` |
 
 ## folders
@@ -105,6 +106,16 @@ options, for all players. The example makes a smaller picture look sharper with 
 
 For people who know what they do: a wrong option keeps the players from starting. Then remove it, and look at
 `splitsteam logs p1`.
+
+## gyro
+
+    gyro=yes
+
+For PS4 and PS5 controllers: gives each player's Steam all that the controller has, such as gyro, touchpad and lights.
+
+- **It's being tested.** We don't know yet how well it works. Turn it off again if a controller misbehaves.
+- While the SplitSteam menu is open, games can react to what you press there.
+- It doesn't make the Steam Controller work yet. [The plan](specs/gyro-and-touchpads.md) says what is missing.
 
 ## podman
 

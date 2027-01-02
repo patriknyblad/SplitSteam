@@ -73,6 +73,13 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(paths.config(paths.CONFIG)["share_games"], "yes")
         self.assertEqual(self.room.page.dialog()["buttons"], ["Back"])  # nothing to restart for
 
+    def test_gyro(self):
+        self.assertIn("Off", self.rows()["Gyro and touchpads"])
+        self.choose("Gyro and touchpads")
+        self.assertEqual(paths.config(paths.CONFIG)["gyro"], "yes")
+        self.assertIn("On", self.rows()["Gyro and touchpads"])
+        self.assertIn("Restart SplitSteam", self.room.page.dialog()["buttons"])
+
     def test_a_file_that_cannot_be_changed(self):
         with mock.patch.object(paths, "change_setting", side_effect=PermissionError("read-only")):
             self.choose("This PC’s games and files")

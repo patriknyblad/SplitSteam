@@ -89,11 +89,14 @@ class Settings:
 
     def open(self, focus=0):
         now, kind = chosen(), self.kind()
-        changed = any(now[key] != self.before[key] for key in ("podman", "share_games"))
+        changed = any(now[key] != self.before[key] for key in ("podman", "share_games", "gyro"))
         shared = now["share_games"] != "no"
         rows = [("Podman", podman_name(kind), self.choose_podman),
                 ("This PC’s games and files", "Shared with the players" if shared else
-                 "Not shared. The players download their own", self.toggle_sharing),
+                 "Not shared. The players download their own", lambda: self.toggle("share_games", 1)),
+                ("Gyro and touchpads", "On. This is still being tested" if now["gyro"] == "yes" else
+                 "Off. For PS4 and PS5 controllers, and still being tested",
+                 lambda: self.toggle("gyro", 2)),
                 ("Other settings", "", self.show_others),
                 ("Versions", f"SplitSteam {paths.version()}", self.show_versions)]
         unused = "pc" if kind == "own" else "own"
@@ -116,23 +119,22 @@ class Settings:
     def restart(self):
         self.updater.restart = ""  # without a notice
 
-    def toggle_sharing(self):
-        value = "yes" if chosen()["share_games"] == "no" else "no"
+    def toggle(self, name, focus):
         try:
-            paths.change_setting("share_games", value)
+            paths.change_setting(name, "no" if chosen()[name] == "yes" else "yes")
         except OSError as error:
             self.show("The setting couldn’t be changed", str(error), (), [("Back", self.open)])
             return
-        self.open(1)
+        self.open(focus)
 
     def show_others(self):
         text = "\n".join([*others(chosen()), "", "To change them, run “splitsteam settings” on "
                           "the desktop. It opens this file, which explains them:",
                           str(paths.CONFIG)])
-        self.show("Other settings", text, (), [("Back", lambda: self.open(2))])
+        self.show("Other settings", text, (), [("Back", lambda: self.open(3))])
 
     def show_versions(self):
-        self.show("Versions", "\n".join(versions()), (), [("Back", lambda: self.open(3))])
+        self.show("Versions", "\n".join(versions()), (), [("Back", lambda: self.open(4))])
 
     def choose_podman(self):
         text = "SplitSteam runs each player in a container, and Podman does that."

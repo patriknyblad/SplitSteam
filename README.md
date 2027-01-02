@@ -45,8 +45,8 @@ You need:
 
 - An x86_64 PC with AMD graphics. SplitSteam is built for Bazzite and SteamOS, but should run on
   other Linux systems too, such as Fedora, Arch and Ubuntu 24.04
-- One to sixteen controllers, ideally Xbox-type. Gyro, touchpads and the Steam Controller
-  don't work yet
+- One to sixteen controllers, ideally Xbox-type. The Steam Controller doesn't work yet, and gyro and
+  touchpads are still being tested
 - Normally a Steam account for each screen. The same account can be on several, but Steam
   decides what it may play at the same time
 

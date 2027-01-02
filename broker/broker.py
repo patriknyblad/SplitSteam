@@ -7,6 +7,7 @@ directory, /dev/splitsteam/pN, mounted in the container as /dev/input. The broke
 creates device nodes there for:
   * the physical controllers assigned to that player
   * every virtual pad that player's Steam creates through /dev/uinput
+With "raw", a controller's hidraw file is there too, which has its gyro and touchpads.
 A controller that has joined, but isn't assigned yet, has a directory of its own,
 /dev/splitsteam/cN. The join screen reads it there.
 The PC's own Steam loses those devices until the session ends. Otherwise it would
@@ -14,6 +15,7 @@ react to the players' buttons too, above all to Guide.
 
 Protocol: one JSON object per line.
   {"cmd": "start"}                    begin a session, owned by this connection
+  {"cmd": "start", "raw": true}       the same, and players also get the hidraw files
   {"cmd": "listen", "on": true}       from now on, a press on a free controller joins
   {"cmd": "assign", "pad": 3, "player": "p1"}   give a joined controller to a player
   {"cmd": "assign", "pad": 3, "player": null}   take it back, to its own directory
@@ -137,6 +139,18 @@ def nodes_of(input_dir):
         if numbers:
             major, minor = numbers.split(":")
             nodes[child.name] = (int(major), int(minor))
+    return nodes
+
+
+def raw_nodes(input_dir):
+    """Return {node name: (major, minor)} for a physical pad's hidraw files."""
+    nodes = {}
+    if not is_uinput(input_dir):  # .../<HID device>/input/inputN
+        for child in input_dir.parents[1].glob("hidraw/hidraw*"):
+            numbers = read(child / "dev")
+            if numbers:
+                major, minor = numbers.split(":")
+                nodes[child.name] = (int(major), int(minor))
     return nodes
 
 
@@ -420,8 +434,9 @@ class Session:
     hw provides the functions above; the tests pass a fake.
     """
 
-    def __init__(self, hw, uid, gid, emit):
+    def __init__(self, hw, uid, gid, emit, raw=False):
         self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
+        self.raw = raw       # players also get the hidraw files
         self.pads = {}       # number -> Pad, for all that have joined
         self.players = {}    # number -> player, once assigned
         self.joining = False
@@ -532,7 +547,8 @@ class Session:
 
         wanted = {place: {} for place in self.nodes}
         for path, (place, *_) in devices.items():
-            for name, numbers in self.hw.nodes_of(path).items():
+            raw = self.hw.raw_nodes(path) if self.raw else {}
+            for name, numbers in {**self.hw.nodes_of(path), **raw}.items():
                 wanted[place][name] = (path, numbers)
         # Remove everywhere before adding, so that a node that changed owner is
         # never in two places. Comparing the path as well catches a pad that
@@ -589,6 +605,11 @@ def parse_command(line):
     if command not in ("start", "listen", "assign", "release", "status", "stop"):
         raise ProtocolError("unknown command")
     arguments = []
+    if command == "start":
+        raw = message.pop("raw", False)
+        if not isinstance(raw, bool):
+            raise ProtocolError("raw must be true or false")
+        arguments.append(raw)
     if command in ("assign", "release"):
         number = message.pop("pad", None)
         if type(number) is not int:  # True is an int too, for isinstance
@@ -724,7 +745,7 @@ class Broker:
                 raise ProtocolError("a session is already running")
             self.owner = client
             self.session = Session(self.hw, self.uid, client.gid,
-                                   lambda event: self.event(client, event))
+                                   lambda event: self.event(client, event), *arguments)
             print("session started", flush=True)
         elif client is not self.owner:
             raise ProtocolError("this connection has no session")

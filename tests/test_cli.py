@@ -289,6 +289,62 @@ exit 3
             self.assertFalse((data / "p1/home" / games.STEAM
                               / "steamapps/appmanifest_400.acf").exists(), "taken back")
 
+    def test_raw_controllers(self):
+        with mock.patch.object(session, "share_pc", lambda settings, players, say:
+                               {player: ["-v", "x"] for player in players}):
+            self.assertEqual(session.options(paths.DEFAULTS, ["p1"], None), {"p1": ["-v", "x"]})
+            self.assertEqual(session.options({**paths.DEFAULTS, "gyro": "yes"}, ["p1"], None),
+                             {"p1": ["-v", "x", "-e", "SDL_HIDAPI_UDEV=0"]})
+        said, calls = [], []
+
+        def link(codes, ended=None):
+            codes = iter(codes)
+            with mock.patch.object(session.time, "sleep"), \
+                    mock.patch.object(paths, "podman_command", lambda: ["podman"]), \
+                    mock.patch.object(session.subprocess, "run", lambda command, **_: calls.append(
+                        command) or mock.Mock(returncode=next(codes), stderr="no container\n")):
+                session.link_raw_controllers("p2", mock.Mock(poll=lambda: ended), said.append)
+
+        link([125, 125, 0])  # the container takes a moment
+        self.assertEqual(calls, [["podman", "exec", "--detach", "--user", "0", "splitsteam-p2",
+                                  "raw-controllers.sh"]] * 3)
+        link([], ended=1)
+        self.assertEqual(said, [])
+        link([125] * session.RAW_TRIES)
+        self.assertIn("p2 has no gyro or touchpads: no container", said[0])
+
+    def test_links_to_raw_controllers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            given, seen = Path(folder, "given"), Path(folder, "seen")
+            given.mkdir()
+            seen.mkdir()
+            (given / "event3").touch()
+            (given / "hidraw3").write_text("one")
+
+            def until(check):
+                for _ in range(100):
+                    if check():
+                        return
+                    time.sleep(0.05)
+                self.fail(f"only {list(seen.iterdir())}")
+
+            with subprocess.Popen([REPO / "container/raw-controllers.sh", given, seen]) as helper:
+                try:
+                    until(lambda: (seen / "hidraw3").exists())
+                    self.assertEqual([path.name for path in seen.iterdir()], ["hidraw3"])
+                    before = (seen / "hidraw3").lstat().st_ino
+                    time.sleep(1.2)
+                    self.assertEqual((seen / "hidraw3").lstat().st_ino, before, "only if it changed")
+                    # It came back between two looks.
+                    (given / "new").write_text("two")
+                    (given / "new").replace(given / "hidraw3")
+                    until(lambda: (seen / "hidraw3").lstat().st_ino != before)
+                    self.assertEqual((seen / "hidraw3").read_text(), "two")
+                    (given / "hidraw3").unlink()
+                    until(lambda: not list(seen.iterdir()))
+                finally:
+                    helper.kill()
+
     def test_a_restart_that_fails_leaves_the_others(self):
         running = {"p1": mock.Mock(returncode=0), "p2": mock.Mock(returncode=0)}
         polls = iter([None] * 5)

@@ -26,7 +26,7 @@ class FakeHardware:
     """Pads as pipes, player directories as dictionaries."""
 
     def __init__(self):
-        self.pads, self.virtual, self.numbers = [], {}, {}
+        self.pads, self.virtual, self.numbers, self.raw = [], {}, {}, {}
         self.pipes = {}
         self.dirs = None
         self.added = []
@@ -52,6 +52,9 @@ class FakeHardware:
 
     def nodes_of(self, path):
         return self.numbers.get(path, {})
+
+    def raw_nodes(self, path):
+        return self.raw.get(path, {})
 
     def read(self, path):
         return "Virtual pad"
@@ -174,7 +177,8 @@ class MatchTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def test_valid(self):
-        self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", []))
+        self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", [False]))
+        self.assertEqual(broker.parse_command(b'{"cmd":"start","raw":true}'), ("start", [True]))
         self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":16,"player":"p8"}'),
                          ("assign", [16, "p8"]))
         self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":1,"player":null}'),
@@ -188,7 +192,7 @@ class CommandTests(unittest.TestCase):
                      b'{"cmd":"assign","pad":true,"player":"p1"}', b'{"cmd":"release","pad":"1"}',
                      b'{"cmd":"listen"}', b'{"cmd":"listen","on":1}',
                      b'{"cmd":"release","pad":1,"player":"p1"}',
-                     b'{"cmd":"start","path":"/etc"}', b"[" * 900):
+                     b'{"cmd":"start","path":"/etc"}', b'{"cmd":"start","raw":1}', b"[" * 900):
             with self.subTest(line=line), self.assertRaises(broker.ProtocolError):
                 broker.parse_command(line)
 
@@ -260,6 +264,9 @@ class HideTests(unittest.TestCase):
         (self.dev / "0003:054C/hidraw/hidraw4").mkdir(parents=True)
         self.assertEqual(broker.host_nodes(pad),
                          [Path("/dev/input/event7"), Path("/dev/hidraw4")])
+        (self.dev / "0003:054C/hidraw/hidraw4/dev").write_text("243:4\n")
+        self.assertEqual(broker.raw_nodes(pad), {"hidraw4": (243, 4)})
+        self.assertEqual(broker.raw_nodes(Path("/sys/devices/virtual/input/input9")), {})
 
     def revoked(self, action, *programs):
         """Do it while these (name, open file) programs run. Returns what lost its file."""
@@ -371,6 +378,25 @@ class SessionTests(unittest.TestCase):
         self.joined()
         self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}, "p2": {"event2": (13, 66)}})
         self.assertEqual(self.broker.session.listening, {})
+
+    def test_raw_files_only_if_asked(self):
+        for raw, expected in ((False, {"event1": (13, 65)}),
+                              (True, {"event1": (13, 65), "hidraw1": (243, 1)})):
+            with self.subTest(raw=raw):
+                session = broker.Session(self.hw, 1000, 1000, lambda event: None, raw)
+                one, two = pad(1, phys="a"), pad(2, phys="b")
+                self.hw.pads, self.hw.raw = [], {one.path: {"hidraw1": (243, 1)},
+                                                 two.path: {"hidraw2": (243, 2)}}
+                self.hw.plug(one, 1)
+                self.hw.plug(two, 2)  # nobody has joined with it
+                session.pads[1] = one
+                session.assign(1, "p1")
+                self.assertEqual(self.used(), {"p1": expected})
+                session.assign(1, "p2")
+                self.assertEqual(self.used(), {"p2": expected})
+                self.hw.unplug(one)
+                session.tick()
+                self.assertEqual(self.used(), {})
 
     def test_several_controllers_for_one_player(self):
         client = self.joined()

@@ -86,6 +86,8 @@ over a virtual LAN.
 - That folder is on devtmpfs because `/run` is mounted `nodev`.
 - udev events do not reach containers. SDL uses inotify instead
   (`SDL_JOYSTICK_DISABLE_UDEV=1`).
+- Gyro and touchpads are in a controller's raw file, `hidraw`. With `gyro=yes`, the broker gives it to the player too, and
+  `raw-controllers.sh` links it into the container's `/dev`. `docs/specs/gyro-and-touchpads.md` has what is missing.
 - The PC's own Steam would react to the players' pads too. While a pad is a
   player's, the broker takes the PC's device files away from Steam: `hide` for the
   permissions, `revoke` for files that are already open. Steam ignores a pad that is
@@ -161,6 +163,7 @@ over a virtual LAN.
 
     make -j4 check  # shellcheck, bash -n, Python unit tests
     tests/image_layers.py IMAGE --flatpak   # needs Podman. CI runs it when the image changes
+    tests/raw_controllers.py IMAGE   # a virtual controller and our real broker. Only for CI
     tests/own_podman.sh FILE   # our own Podman, from scripts/podman.sh. As an ordinary user
     make package    # build the release files into dist/
 

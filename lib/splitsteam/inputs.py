@@ -168,9 +168,12 @@ def presses(device, data):
 
 
 def seen_inside(player):
-    """List the input devices from inside a running container, or None."""
+    """List the input devices from inside a running container, or None.
+
+    Without links: raw-controllers.sh makes them, and the files are in the list anyway.
+    """
     script = ('for f in /dev/input/* /dev/hidraw*; do '
-              '[ ! -e "$f" ] || stat -c "%n %t:%T" "$f"; done')
+              '[ -L "$f" ] || [ ! -e "$f" ] || stat -c "%n %t:%T" "$f"; done')
     try:
         done = subprocess.run([*paths.podman_command(), "exec", container(player), "sh", "-c", script],
                               check=False, capture_output=True, text=True, timeout=10)

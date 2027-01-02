@@ -437,3 +437,21 @@ On Bazzite, which has a Podman of its own.
 | 209 | The same in Game Mode, and after restarting the PC | It starts | |
 | 210 | Change back to "This PC's" | Quick, without a download | |
 | 211 | In Settings, remove the unused player image | The row is gone. `podman images` still has SplitSteam's image, because that one is used | |
+
+## Gyro and touchpads
+
+With a PS4 or PS5 controller, and Steam Input on for that controller in the players' Steam. First without it: once with a cable, and
+once over Bluetooth if that works for you.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 212 | In Settings on the join screen, turn on "Gyro and touchpads", and choose "Restart SplitSteam" | It starts again. The controller joins as before | |
+| 213 | Start with two screens. In that player's Steam, open Settings, Controller | The controller has its real name, and there is something to set for gyro | |
+| 214 | Give a game a layout with the gyro as mouse or stick, and move the controller | The picture follows. Nothing happens on the other screen | |
+| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. Look if the pointer of the PC moves too, and say so | |
+| 216 | While playing, turn the controller off and on | It's back for the same player, and the gyro works again | |
+| 217 | Open the menu with Guide three times, and go around in it | The menu works. Say if the game reacts at the same time. We expect that it does | |
+| 218 | Give the controller to the other player in the menu | Its gyro works there, and no longer for the first player | |
+| 219 | End the session | The PC's Steam has the controller again, with gyro | |
+
+If 213 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.
