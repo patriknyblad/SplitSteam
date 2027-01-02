@@ -109,6 +109,26 @@ the players' network, and a second storage folder. It's 72 MB, and 29 MB to down
   release too.
 - On [Android](droiddeck.md#why-not-podman-on-android) it doesn't help, because the kernel there has no user namespaces.
 
+### The setting `podman`
+
+| | |
+|---|---|
+| `podman=auto` | The default. The PC's Podman if it's 4.3 or newer, and ours otherwise |
+| `podman=own` | Always ours, also if the PC has one |
+
+It's for trying ours on a PC that has both, and a way out if a system update breaks the PC's. So
+it must work without the PC's Podman.
+
+- The installer reads it, and downloads our Podman if it's needed. After changing it, run the installer
+  again. Until then, SplitSteam says so and doesn't start.
+- Ours has its own storage, so the player image is downloaded again. The installer says how large that is, and asks.
+- The players, with their games and saves, stay where they are. Both can use them.
+- After changing it, the installer offers to remove the image from the storage that isn't used any more. It
+  never removes the PC's Podman.
+- `splitsteam doctor` says which one is used, and its version.
+
+If ours turns out to be more reliable, it can become the default, as our own KWin did.
+
 ### One file with everything
 
 For a PC without internet, or to keep: one file with the installer, SplitSteam, Podman and the player image. It behaves
@@ -173,6 +193,8 @@ Each one is useful by itself, also on Bazzite.
   track of who has tested what.
 
 ## Open questions
+
+- How does SELinux on Bazzite and Fedora treat a Podman that isn't the system's? `podman=own` on our Bazzite PC will tell.
 
 - Does a busy PC make our KWin stutter, because it has no higher priority?
 
