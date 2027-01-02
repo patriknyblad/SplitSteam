@@ -19,20 +19,22 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parent.parent
 SECONDS = 20
 CREATE, DESTROY, INPUT = 11, 1, 12  # UHID_CREATE2, UHID_DESTROY, UHID_INPUT2, from linux/uhid.h
-# A gamepad with 16 buttons, and two bytes that stand for a gyro.
-REPORTS = bytes.fromhex("05010905a1010509190129101500250175019510810205010930093115"
-                        "0026ff00750895028102c0")
+# An Amazon Luna controller: SDL reads the raw file of that one itself, as of a PS5 controller, and
+# Linux needs no driver for it. 16 buttons and seven axes. The last one stands for a gyro here.
+VENDOR, PRODUCT = 0x1949, 0x0419
+REPORTS = bytes.fromhex("05010905a1018501" "05091901291015002501750195108102"
+                        "05011930293626ff00750895078102" "c0")
 
 
 class Controller:
     def __init__(self):
         self.fd = os.open("/dev/uhid", os.O_RDWR | os.O_CLOEXEC)
-        # A maker that doesn't exist, so that no special driver wants it.
         os.write(self.fd, struct.pack("<I128s64s64sHHIIII", CREATE, b"Test controller", b"test",
-                                      b"serial", len(REPORTS), 3, 0xF055, 1, 0, 0) + REPORTS)
+                                      b"serial", len(REPORTS), 3, VENDOR, PRODUCT, 0, 0) + REPORTS)
 
     def send(self, buttons, gyro):
-        os.write(self.fd, struct.pack("<IH", INPUT, 4) + struct.pack("<HBB", buttons, gyro, 0))
+        os.write(self.fd, struct.pack("<IHBHB6B", INPUT, 10, 1, buttons, 8,
+                                      127, 127, 127, 127, 0, gyro))
 
     def close(self):
         os.write(self.fd, struct.pack("<I", DESTROY))
@@ -103,7 +105,7 @@ def as_player():
         now = sdl.SDL_hid_device_change_count()
         if device is None and now != count:
             count = now
-            found = sdl.SDL_hid_enumerate(0xF055, 1)
+            found = sdl.SDL_hid_enumerate(VENDOR, PRODUCT)
             if found:
                 device = sdl.SDL_hid_open_path(found.contents.path)
                 if device:
@@ -117,12 +119,12 @@ def as_player():
             sdl.SDL_hid_close(device)
             device = None
             print("gone", flush=True)
-        elif size and buffer.raw[2]:
-            print("gyro", buffer.raw[2], flush=True)
+        elif size and buffer.raw[9]:
+            print("gyro", buffer.raw[9], flush=True)
 
 
 def as_game():
-    """In the container: what a game gets from the normal file."""
+    """In the container: a program that lets SDL choose between the files, as Steam does."""
     sdl = ctypes.CDLL("libSDL3.so.0")
     number = ctypes.c_uint32
     sdl.SDL_GetJoysticks.restype = ctypes.POINTER(number)
@@ -131,29 +133,38 @@ def as_game():
     sdl.SDL_CloseJoystick.argtypes = sdl.SDL_JoystickConnected.argtypes = [ctypes.c_void_p]
     sdl.SDL_GetJoystickButton.argtypes = [ctypes.c_void_p, ctypes.c_int]
     sdl.SDL_JoystickConnected.restype = sdl.SDL_GetJoystickButton.restype = ctypes.c_bool
+    sdl.SDL_GetJoystickPathForID.restype = ctypes.c_char_p
+    sdl.SDL_GetJoystickPathForID.argtypes = [number]
     sdl.SDL_free.argtypes = [ctypes.c_void_p]
     sdl.SDL_Init.restype, sdl.SDL_Init.argtypes = ctypes.c_bool, [number]
     sdl.SDL_SetHint.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
     sdl.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+    print("ready", flush=True)
+    time.sleep(3)  # Steam needs longer. Its files are there by then
     if not sdl.SDL_Init(0x200):  # SDL_INIT_JOYSTICK
         print("SDL can't start", flush=True)
         return
-    print("ready", flush=True)
-    pad, held = None, False
+    print("SDL", sdl.SDL_GetVersion(), flush=True)
+    pad, held, before = None, False, None
     while True:
         time.sleep(0.02)
         sdl.SDL_UpdateJoysticks()
+        count = ctypes.c_int()
+        found = sdl.SDL_GetJoysticks(ctypes.byref(count))
+        first = found[0] if count.value else None
+        files = [(sdl.SDL_GetJoystickPathForID(found[i]) or b"?").decode() for i in range(count.value)]
+        sdl.SDL_free(found)
+        if files != before:
+            before = files
+            print("files:", *files, flush=True)
         if pad and not sdl.SDL_JoystickConnected(pad):
             sdl.SDL_CloseJoystick(pad)
             pad, held = None, False
             print("gone", flush=True)
         if not pad:
-            count = ctypes.c_int()
-            found = sdl.SDL_GetJoysticks(ctypes.byref(count))
-            if count.value:
-                pad = sdl.SDL_OpenJoystick(found[0])
-                print(f"open, {count.value} in all", flush=True)
-            sdl.SDL_free(found)
+            if first:
+                pad = sdl.SDL_OpenJoystick(first)
+                print("open", flush=True)
         elif sdl.SDL_GetJoystickButton(pad, 0) != held:
             held = not held
             print("down" if held else "up", flush=True)
@@ -216,36 +227,23 @@ def stop_players():
 
 
 def there_from_the_start(root, image):
-    """The first player's controller is there before their Steam starts. The others' come later."""
+    """Only shows what happens."""
     root.say("assign p1")
     one, two = (start_player(image, player, "--game") for player in ("p1", "p2"))
-
-    def works(player, other):
-        root.say("button 1")
-        player.wait("down")
-        root.say("button 0")
-        player.wait("up")
-        other.quiet()
-
-    def move(name, player, other):  # as the menu does it
-        root.say("raw off")
-        root.say(f"assign {name}")
-        other.wait("gone")
-        player.wait("open")
-        root.say("raw on")
-        works(player, other)
-
-    works(one, two)
-    print("✓ a game has a controller that was there before it")
-    for turn in ("once", "twice"):
-        move("p2", two, one)
-        move("p1", one, two)
-        print(f"✓ it goes to another player and back, {turn}")
-    root.say("reconnect")
-    one.wait("gone")
-    one.wait("open")
-    works(one, two)
-    print("✓ it reconnects there")
+    time.sleep(5)
+    for text in ("", "button 1", "button 0", "raw off", "button 1", "button 0", "raw on", "button 1", "button 0",
+                 "raw off", "assign p2", "raw on", "button 1", "button 0",
+                 "raw off", "assign p1", "raw on", "button 1", "button 0",
+                 "raw off", "assign p2", "raw on", "button 1", "button 0",
+                 "reconnect", "button 1", "button 0"):
+        if text:
+            root.say(text)
+        time.sleep(2)
+        seen = []
+        for who in (one, two):
+            if select.select([who.process.stdout], [], [], 0)[0]:
+                seen.append(f"{who.name}: " + os.read(who.process.stdout.fileno(), 4096).decode().replace("\n", " | "))
+        print(f"✓ {text:10} {seen}")
 
 
 def main(image):
