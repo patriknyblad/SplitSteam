@@ -293,8 +293,12 @@ exit 3
         with mock.patch.object(session, "share_pc", lambda settings, players, say:
                                {player: ["-v", "x"] for player in players}):
             self.assertEqual(session.options(paths.DEFAULTS, ["p1"], None), {"p1": ["-v", "x"]})
-            self.assertEqual(session.options({**paths.DEFAULTS, "gyro": "yes"}, ["p1"], None),
-                             {"p1": ["-v", "x", "-e", "SDL_HIDAPI_UDEV=0"]})
+            for folder, mounts in (("/nowhere", []), ("/", [
+                    "--mount", "type=tmpfs,tmpfs-mode=755,notmpcopyup,destination=/"])):
+                with mock.patch.object(session, "RAW_LIST", Path(folder)):
+                    self.assertEqual(
+                        session.options({**paths.DEFAULTS, "gyro": "yes"}, ["p1"], None),
+                        {"p1": ["-v", "x", "-e", "SDL_HIDAPI_UDEV=0", *mounts]})
         said, calls = [], []
 
         def link(codes, ended=None):
@@ -315,9 +319,10 @@ exit 3
 
     def test_links_to_raw_controllers(self):
         with tempfile.TemporaryDirectory() as folder:
-            given, seen = Path(folder, "given"), Path(folder, "seen")
-            given.mkdir()
-            seen.mkdir()
+            given, seen, listed, devices = (Path(folder, name) for name in
+                                            ("given", "seen", "listed", "devices"))
+            for each in (given, seen, listed, devices, devices / "0:0"):  # 0:0: no device
+                each.mkdir()
             (given / "event3").touch()
             (given / "hidraw3").write_text("one")
 
@@ -332,11 +337,13 @@ exit 3
                 info = (seen / "hidraw3").lstat()
                 return info.st_ino, info.st_ctime_ns
 
-            with subprocess.Popen([REPO / "container/raw-controllers.sh", given, seen]) as helper:
+            with subprocess.Popen([REPO / "container/raw-controllers.sh", given, seen, listed,
+                                   devices]) as helper:
                 try:
                     until(lambda: (seen / "hidraw3").exists())
                     self.assertEqual([path.name for path in seen.iterdir()], ["hidraw3"])
-                    before = link()
+                    self.assertEqual((listed / "hidraw3").resolve(), (devices / "0:0").resolve())
+                    before, event = link(), (given / "event3").stat().st_mtime_ns
                     time.sleep(1.2)
                     self.assertEqual(link(), before, "only if it changed")
                     # It came back between two looks.
@@ -345,7 +352,8 @@ exit 3
                     until(lambda: (seen / "hidraw3").exists() and link() != before)
                     self.assertEqual((seen / "hidraw3").read_text(), "two")
                     (given / "hidraw3").unlink()
-                    until(lambda: not list(seen.iterdir()))
+                    until(lambda: not list(seen.iterdir()) and not list(listed.iterdir()))
+                    until(lambda: (given / "event3").stat().st_mtime_ns != event)
                 finally:
                     helper.kill()
 

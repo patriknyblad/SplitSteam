@@ -22,6 +22,7 @@ REVEAL_SECONDS = 2  # from a player's process to a picture
 JOIN_SECONDS = 10  # only without the join screen
 RESTART_NOTE = ".splitsteam-restart"  # in the home folder, from container/power-menu.sh
 CLOSING_NOTE = ".splitsteam-closing"
+RAW_LIST = Path("/sys/class/hidraw")
 RAW_TRIES = 60  # twice a second, for a container to start
 STOP_SECONDS = 15  # Steam needs a moment to save its state
 NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
@@ -325,7 +326,11 @@ def share_pc(settings, players, say):
 
 def options(settings, players, say):
     """Podman's options for each player: the PC's games and files, and raw controllers."""
-    raw = ["-e", "SDL_HIDAPI_UDEV=0"] if settings["gyro"] == "yes" else []  # as for joysticks above
+    raw = []
+    if settings["gyro"] == "yes":
+        raw = ["-e", "SDL_HIDAPI_UDEV=0"]  # as for joysticks above
+        if RAW_LIST.is_dir():  # an empty list of raw controllers, for raw-controllers.sh
+            raw += ["--mount", f"type=tmpfs,tmpfs-mode=755,notmpcopyup,destination={RAW_LIST}"]
     return {player: [*found, *raw] for player, found in share_pc(settings, players, say).items()}
 
 

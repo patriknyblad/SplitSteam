@@ -29,8 +29,10 @@ and simple vibration. So each player gets the raw file of their own controllers 
   player's folder, next to the normal ones. When the controller moves, programs that have it open lose it. Linux can do that
   since 6.12.
 - **When the menu opens,** the broker takes the raw files away from all players, and gives them back after it has closed. A
-  program can keep a normal file for itself, as the menu does, but not a raw one. The normal file stays, so Steam still
-  has a controller, only without gyro and touchpads, and nobody presses anything on it.
+  program can keep a normal file for itself, as the menu does, but not a raw one. The normal file stays, and Steam
+  changes to that one within a second. So it still has a controller, only without gyro and touchpads, and nobody presses anything on it.
+- **When the menu closes,** the normal file goes away, and the raw one comes back. The normal one follows 1.5 seconds later. Steam
+  ignores it then, because it already has the controller. The other way around, it would see two.
 - **The PC's pointer:** a PlayStation controller's touchpad is a device of its own for Linux, and the desktop uses it as a
   mouse. The broker takes that from the desktop for the whole session.
 - **Steam looks for raw files in `/dev`,** but our folder is the container's `/dev/input`. Only root in the container may
@@ -38,6 +40,9 @@ and simple vibration. So each player gets the raw file of their own controllers 
   to date.
 - **No messages from udev reach a container.** Steam's library for controllers, SDL, can watch `/dev` instead.
   `SDL_HIDAPI_UDEV=0` tells it to.
+- **SDL's list of raw files comes from `/sys/class/hidraw`,** and that would be the PC's, with every controller. If SDL can't
+  open one of them, it never tries again, and ignores the normal file too. So that folder is empty in a container, and
+  `raw-controllers.sh` puts in only what is there.
 
 ## The Steam Controller
 
@@ -69,7 +74,8 @@ What we found in the code of Linux and SDL. Nothing of it has been tried.
 
 ## Open questions
 
-- Does Steam use the raw file in a container? A small test with SDL runs in CI, but that isn't Steam.
-- What does a game notice when the menu takes the raw file away for a moment? Steam may make a new virtual pad, and some games
+- Does Steam use the raw file in a container? A test with SDL runs in CI, but that isn't Steam.
+- What does a game notice when Steam changes between the two files? For Steam, the controller goes away and comes back, both
+  when the menu opens and when it closes. Steam may make a new virtual pad, and some games
   never notice that a controller came back.
 - Games with their own support for the PS5 controller read the raw file directly. Does that work through Proton here?
