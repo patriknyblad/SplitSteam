@@ -44,7 +44,8 @@ When two goals conflict, these decide:
 - Should run on other Linux systems with systemd too.
 - Wanted: [Nvidia and Intel graphics](specs/graphics-cards.md), an
   [image for a drive that you take to a friend](specs/portable-drive.md), and, if it's fast enough,
-  [Macs](specs/apple-silicon.md) and [other ARM computers](specs/arm.md).
+  [Macs](specs/apple-silicon.md), [other ARM computers](specs/arm.md) and
+  [Android handhelds](specs/droiddeck.md).
 - The goal: [any Linux PC](specs/run-anywhere.md), also without Steam or KDE on it.
 
 ## What it won't do
@@ -94,6 +95,7 @@ Each system and each kind of hardware needs somebody who can test it.
 - [Portable drive](specs/portable-drive.md): an image that starts on a friend's PC, with SplitSteam in it
 - [ARM](specs/arm.md): one installer for both kinds of processors
 - [Macs with Apple Silicon](specs/apple-silicon.md): in Valve's SteamOS for ARM
+- [Android, with DroidDeck](specs/droiddeck.md): several Steams in an app that runs one
 - [Run anywhere](specs/run-anywhere.md): need less from the PC, until any Linux will do
 
 **More devices**

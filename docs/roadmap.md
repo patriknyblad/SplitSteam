@@ -36,6 +36,9 @@ other systems, which the portable drive makes easy.
 
 **Done when** two screens run on a PC with GNOME, without Steam and without KDE, and on Ubuntu, Fedora and Arch.
 
+Then step 5: **our own Podman,** for PCs that have none. It was tried and does all that we need. After
+that, nobody needs a package manager, and one file can have everything in it.
+
 ### 2. A portable drive, by hand
 
 Step 1 of [portable drive](specs/portable-drive.md): both versions of Bazzite on an external drive, with
@@ -104,12 +107,17 @@ Bluetooth, and can change that from the menu while they play. Voice chat hears o
 
 ### To explore: Batocera
 
-The last steps of [run anywhere](specs/run-anywhere.md): no desktop, no systemd, and our own Podman.
+Step 6 of [run anywhere](specs/run-anywhere.md): no desktop, no systemd, and our own Podman.
 
 ### To explore: a Mac
 
 The first two steps in [Macs with Apple Silicon](specs/apple-silicon.md). We have a Mac to try it on.
 They tell if it's worth building. Nothing else waits for it.
+
+### To explore: Android, with DroidDeck
+
+The steps in [Android, with DroidDeck](specs/droiddeck.md). We have an AYN Thor to try it on. The first two show if two
+Steams can run at once there. Nothing else waits for it.
 
 ## Before version 1.0
 
