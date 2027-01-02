@@ -45,19 +45,28 @@ with these differences:
 
 ### Settings
 
-A few things to change, and what is used now. Everything else stays in [the file](../SETTINGS.md), which explains it.
+One page, from top to bottom:
 
-- **Podman:** the PC's, or [SplitSteam's own](run-anywhere.md#podman). It says the version of each. If the PC has none, there
-  is nothing to choose, and it says why.
+1. **What SplitSteam is,** for somebody who forgot, and where to read more: the project's page on GitHub.
+2. **What it uses on this PC:** the versions of SplitSteam, Podman, Gamescope, KWin and Mesa, and the PC's system and kernel. One line
+   for each says what we use it for, so that people learn how SplitSteam works.
+3. **The settings.** Each has a title, a description, what is used now, and its choices next to each other.
+4. **What is only in [the file](../SETTINGS.md),** and how to open that.
+
+The settings are:
+
+- **Podman:** the PC's, or [SplitSteam's own](run-anywhere.md#podman). It asks first, because it can take minutes. If the PC has
+  none, there is nothing to choose, and it says why.
 - **This PC's games and files:** shared with the players, or not.
-- **Other settings:** what the file says, and how to open it.
-- **Versions:** SplitSteam, Podman, Gamescope, KWin, Mesa, and the PC's system and kernel. So they are in one place, and not
-  on the first page.
-- **Remove the unused player image,** if the Podman that isn't used has one.
+- **Gyro and touchpads:** [being tested](gyro-and-touchpads.md).
+- **Unused player image:** to remove it, if the Podman that isn't used has one.
 
-Changes count from the next start. As soon as there is one, "Restart SplitSteam" is there and chosen.
+How it works:
 
-It only changes its own line in the file. All others stay as they are.
+- Up and down go from one setting to the next, and the page moves along. Left and right change it, as on the first page.
+- Changes count from the next start. Until then, a setting says both: what is used now, and what comes after a restart.
+- As soon as there is a change, "Restart SplitSteam" is at the bottom, and below the last setting it's chosen.
+- It only changes its own line in the file. All others stay as they are.
 
 ## When something is special
 

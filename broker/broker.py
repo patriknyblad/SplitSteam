@@ -7,6 +7,7 @@ directory, /dev/splitsteam/pN, mounted in the container as /dev/input. The broke
 creates device nodes there for:
   * the physical controllers assigned to that player
   * every virtual pad that player's Steam creates through /dev/uinput
+  * if asked for, those controllers' hidraw files, which have their gyro and touchpads
 A controller that has joined, but isn't assigned yet, has a directory of its own,
 /dev/splitsteam/cN. The join screen reads it there.
 The PC's own Steam loses those devices until the session ends. Otherwise it would
@@ -15,6 +16,8 @@ react to the players' buttons too, above all to Guide.
 Protocol: one JSON object per line.
   {"cmd": "start"}                    begin a session, owned by this connection
   {"cmd": "listen", "on": true}       from now on, a press on a free controller joins
+  {"cmd": "raw", "on": true}          players also get the hidraw files, until "on" is false.
+                                      The PC's pointer no longer follows a pad's touchpad
   {"cmd": "assign", "pad": 3, "player": "p1"}   give a joined controller to a player
   {"cmd": "assign", "pad": 3, "player": null}   take it back, to its own directory
   {"cmd": "release", "pad": 3}        give a controller back to the PC
@@ -50,6 +53,7 @@ IDLE_SECONDS = 30  # exit when unused; systemd starts us again on demand
 MAX_LINE = 1024
 MAX_CLIENTS = 8
 
+BTN_LEFT = 0x110
 BTN_SOUTH = 0x130
 EV_KEY = 1
 EVENT = struct.Struct("llHHi")
@@ -138,6 +142,27 @@ def nodes_of(input_dir):
             major, minor = numbers.split(":")
             nodes[child.name] = (int(major), int(minor))
     return nodes
+
+
+def raw_nodes(input_dir):
+    """Return {node name: (major, minor)} for a physical pad's hidraw files."""
+    nodes = {}
+    if not is_uinput(input_dir):  # .../<HID device>/input/inputN
+        for child in input_dir.parents[1].glob("hidraw/hidraw*"):
+            numbers = read(child / "dev")
+            if numbers:
+                major, minor = numbers.split(":")
+                nodes[child.name] = (int(major), int(minor))
+    return nodes
+
+
+def pointer_nodes(input_dir):
+    """Return the PC's device files of a physical pad's touchpad, which moves its pointer."""
+    if is_uinput(input_dir):
+        return []
+    return [DEV / "input" / name for other in input_dir.parent.glob("input*")
+            if other != input_dir and has_key(read(other / "capabilities/key"), BTN_LEFT)
+            for name in nodes_of(other)]
 
 
 def open_events(input_dir):
@@ -315,8 +340,8 @@ def tell_driver(driver, action, device):
         print(f"can't {action} {device}: {error.strerror}", flush=True)
 
 
-def revoke(nodes, uid):
-    """Disconnect the PC's own Steam, if it already has these files open.
+def revoke(nodes, uid, program="steam"):
+    """Disconnect the PC's own Steam, if it already has these files open. None: any program.
 
     The players are safe: their containers have files of their own, in ROOT.
     """
@@ -327,8 +352,8 @@ def revoke(nodes, uid):
         except OSError:
             continue
         targets[info.st_dev, info.st_ino] = node
-    # Only Steam. Others, such as Sunshine, may need the pads they made.
-    revoke_files(targets, uid, "steam")
+    # Normally only Steam. Others, such as Sunshine, may need the pads they made.
+    revoke_files(targets, uid, program)
 
 
 def revoke_files(targets, uid, program=None):
@@ -422,6 +447,8 @@ class Session:
 
     def __init__(self, hw, uid, gid, emit):
         self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
+        self.with_raw = False    # players also get the hidraw files
+        self.no_pointer = False  # touchpads don't move the PC's pointer. Stays on
         self.pads = {}       # number -> Pad, for all that have joined
         self.players = {}    # number -> player, once assigned
         self.joining = False
@@ -438,6 +465,11 @@ class Session:
 
     def listen(self, on):
         self.joining = on
+        self.tick()
+
+    def raw(self, on):
+        self.with_raw = on
+        self.no_pointer |= on
         self.tick()
 
     def assign(self, number, player):
@@ -468,6 +500,9 @@ class Session:
     def _hide(self, paths):
         """Hide exactly these input devices from the PC's own Steam."""
         nodes = {node: path for path in paths for node in self.hw.host_nodes(path)}
+        pointers = {node: path for path in paths for node in self.hw.pointer_nodes(path)
+                    } if self.no_pointer else {}
+        nodes |= pointers
         released = set()
         for node in self.hidden.keys() - nodes.keys():
             path, *before = self.hidden.pop(node)
@@ -483,6 +518,8 @@ class Session:
                 fresh.append(node)
         if fresh:
             self.hw.revoke(fresh, self.uid)
+        if found := [node for node in fresh if node in pointers]:
+            self.hw.revoke(found, self.uid, None)  # from the desktop too
 
     def _listen(self, pads, owned):
         """Listen to free pads, keeping the ones already open."""
@@ -532,7 +569,8 @@ class Session:
 
         wanted = {place: {} for place in self.nodes}
         for path, (place, *_) in devices.items():
-            for name, numbers in self.hw.nodes_of(path).items():
+            raw = self.hw.raw_nodes(path) if self.with_raw and place in PLAYERS else {}
+            for name, numbers in {**self.hw.nodes_of(path), **raw}.items():
                 wanted[place][name] = (path, numbers)
         # Remove everywhere before adding, so that a node that changed owner is
         # never in two places. Comparing the path as well catches a pad that
@@ -586,7 +624,7 @@ def parse_command(line):
     if not isinstance(message, dict):
         raise ProtocolError("not an object")
     command = message.pop("cmd", None)
-    if command not in ("start", "listen", "assign", "release", "status", "stop"):
+    if command not in ("start", "listen", "assign", "raw", "release", "status", "stop"):
         raise ProtocolError("unknown command")
     arguments = []
     if command in ("assign", "release"):
@@ -599,7 +637,7 @@ def parse_command(line):
         if player is not None and player not in PLAYERS:
             raise ProtocolError("unknown player")
         arguments.append(player)
-    if command == "listen":
+    if command in ("listen", "raw"):
         on = message.pop("on", None)
         if not isinstance(on, bool):
             raise ProtocolError("on must be true or false")
@@ -730,7 +768,7 @@ class Broker:
             raise ProtocolError("this connection has no session")
         elif command == "stop":
             self.end_session()
-        else:  # listen, assign or release
+        else:  # listen, raw, assign or release
             getattr(self.session, command)(*arguments)
         return {}
 

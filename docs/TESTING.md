@@ -429,11 +429,32 @@ On Bazzite, which has a Podman of its own.
 
 | # | Do this | Expected | Result |
 |---|---|---|---|
-| 204 | Update, and start | All is as before. On the join screen, "Settings" says Podman is "This PC's" | |
-| 205 | Open Settings and "Versions" | Versions of SplitSteam, Podman, Gamescope, KWin, Mesa and the system. None is "unknown" | |
+| 204 | Update, and start | All is as before. On the join screen, "Settings" says "Now: This PC's" for Podman | |
+| 205 | Open Settings | On top is what SplitSteam is, and below that what it uses, with a line that says what for: SplitSteam, Podman, Gamescope, KWin, Mesa and the system. None is "unknown" | |
 | 206 | Turn off "This PC's games and files", and choose "Restart SplitSteam" | It starts again by itself. The players don't see the PC's games. Turn it on again the same way | |
 | 207 | Choose "SplitSteam's own" for Podman, wait, and restart | The join screen appears again. Two players start, with their logins and games. If not, run `splitsteam settings podman=auto` and send `splitsteam logs play` and `splitsteam logs install` | |
 | 208 | With that, play the same game over the LAN, use non-Steam games, and close with "End for everyone" | All of it works, and Steam's library comes back without "Abort game" | |
 | 209 | The same in Game Mode, and after restarting the PC | It starts | |
 | 210 | Change back to "This PC's" | Quick, without a download | |
-| 211 | In Settings, remove the unused player image | The row is gone. `podman images` still has SplitSteam's image, because that one is used | |
+| 211 | In Settings, choose "Remove…" for the unused player image | The row is gone. `podman images` still has SplitSteam's image, because that one is used | |
+| 221 | In Settings, go down with the controller to the end, and up again | The page moves along, and what is chosen is always visible. At the end are Back and the settings that are only in the file | |
+| 222 | Change two settings with left and right, without a restart between them | Each says what is used now, in yellow with what comes after a restart. "Restart SplitSteam" is at the bottom | |
+
+## Gyro and touchpads
+
+With a PS4 or PS5 controller, and Steam Input on for that controller in the players' Steam. First without it: once with a cable, and
+once over Bluetooth if that works for you.
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 212 | In Settings on the join screen, turn on "Gyro and touchpads", and choose "Restart SplitSteam" | It starts again. The controller joins as before | |
+| 213 | Start with two screens. In that player's Steam, open Settings, Controller | The controller has its real name, and there is something to set for gyro | |
+| 214 | Give a game a layout with the gyro as mouse or stick, and move the controller | The picture follows. Nothing happens on the other screen | |
+| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. The PC's pointer doesn't move | |
+| 216 | While playing, turn the controller off and on | It's back for the same player, and the gyro works again | |
+| 217 | Open the menu with Guide three times, and go around in it | The menu works. The game doesn't react, also not to gyro and touchpad | |
+| 218 | Close the menu, and play on | Buttons, sticks and gyro work in the same game within a few seconds. Say which game, and if Steam shows a message | |
+| 219 | Give the controller to the other player in the menu | Its gyro works there, and no longer for the first player | |
+| 220 | End the session | The PC's Steam has the controller again, with gyro, and its touchpad moves the PC's pointer as before | |
+
+If 213 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.

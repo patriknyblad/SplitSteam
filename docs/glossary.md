@@ -10,6 +10,7 @@ How SplitSteam uses these words. Use the same ones on the screen, in the docs an
 - **Tile**: the rectangle on the TV that a screen takes.
 - **Controller**: a real gamepad. P1, P2 and so on are controllers, in capitals, and not players.
 - **Virtual pad**: a gamepad that Steam Input makes up from a real one. Games see this one.
+- **Raw file**: the file of a controller with everything that it sends, such as gyro. Linux calls it `hidraw`.
 - **Session**: from the start of SplitSteam until everything is cleaned up.
 - **The PC**: the computer itself, its user, and that user's own Steam. Also called the host.
 

@@ -25,7 +25,8 @@ OLDEST_PODMAN = (4, 3)
 
 # An empty size or refresh rate means: whatever fits the screen.
 DEFAULTS = {"layout": "side-by-side", "width": "", "height": "", "refresh": "",
-            "gamescope_args": "", "share_games": "yes", "folders": "", "podman": "auto"}
+            "gamescope_args": "", "share_games": "yes", "folders": "", "podman": "auto",
+            "gyro": "no"}
 # Where the PC's games and their files usually are. What a PC doesn't have is skipped.
 FOLDERS = "~:/run/media:/media:/var/mnt:/mnt:/var/lib/flatpak"
 # The player image has its own of these. The second ones also with everything in them.
@@ -146,6 +147,8 @@ def config(path=CONFIG):
         raise Problem(f"share_games in {path} must be yes or no")
     if settings["podman"] not in ("auto", "own"):
         raise Problem(f"podman in {path} must be auto or own")
+    if settings["gyro"] not in ("yes", "no"):
+        raise Problem(f"gyro in {path} must be yes or no")
     for folder in folders(settings):
         if not can_share(folder):
             raise Problem(f"folders in {path} has one that can't be shared: {folder}")
@@ -219,6 +222,13 @@ SETTINGS = f"""# SplitSteam's settings. You don't need any of them.
 # How the screen is split, until you choose something else on the join screen:
 # side-by-side, top-bottom, or columns and rows, such as 2x2.
 #layout=top-bottom
+
+
+# ---- Being tested ----
+
+# Gyro and touchpads of PS4 and PS5 controllers, and everything else that Steam can do with
+# them. We don't know yet how well it works.
+#gyro=yes
 
 
 # ---- For experts ----

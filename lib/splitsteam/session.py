@@ -22,6 +22,7 @@ REVEAL_SECONDS = 2  # from a player's process to a picture
 JOIN_SECONDS = 10  # only without the join screen
 RESTART_NOTE = ".splitsteam-restart"  # in the home folder, from container/power-menu.sh
 CLOSING_NOTE = ".splitsteam-closing"
+RAW_TRIES = 60  # twice a second, for a container to start
 STOP_SECONDS = 15  # Steam needs a moment to save its state
 NOTICE_VARIABLE = "SPLITSTEAM_NOTICE"  # for the join screen, after an update
 HOST_STEAM_VARIABLES = ("LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT")
@@ -305,6 +306,30 @@ def share_pc(settings, players, say):
     return {player: steam[player] + other[player] for player in players}
 
 
+def options(settings, players, say):
+    """Podman's options for each player: the PC's games and files, and raw controllers."""
+    raw = ["-e", "SDL_HIDAPI_UDEV=0"] if settings["gyro"] == "yes" else []  # as for joysticks above
+    return {player: [*found, *raw] for player, found in share_pc(settings, players, say).items()}
+
+
+def link_raw_controllers(player, process, say):
+    """Let Steam find the controllers' raw files. process is the player's container.
+
+    Runs as the container's root, and ends with the container.
+    """
+    command = [*paths.podman_command(), "exec", "--detach", "--user", "0", container(player),
+               "raw-controllers.sh"]
+    for _ in range(RAW_TRIES):  # the container isn't there at once
+        if process.poll() is not None:
+            return
+        done = subprocess.run(command, check=False, stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True)
+        if not done.returncode:
+            return
+        time.sleep(0.5)
+    say(f"   ⚠️  {player} has no gyro or touchpads: {done.stderr.strip()}")
+
+
 def start_player(player, image, sizes, extra):
     """sizes is what picture() returns, and extra has Podman's options."""
     runtime = os.environ["XDG_RUNTIME_DIR"]
@@ -351,7 +376,7 @@ def restart_player(player, image, settings, sizes, say):
     subprocess.run([*paths.podman_command(), "rm", "--force", "--ignore", container(player)],
                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     collect_pc_games([player], say)
-    return start_player(player, image, sizes, share_pc(settings, [player], say)[player])
+    return start_player(player, image, sizes, options(settings, [player], say)[player])
 
 
 class Table:
@@ -386,7 +411,9 @@ class Table:
     def start(self):
         sizes = {player: self.sizes(player) for player in self.players}
         self.running |= start_players(self.image, sizes,
-                                      share_pc(self.settings, self.players, self.say))
+                                      options(self.settings, self.players, self.say))
+        for player in self.players:
+            self.link_raw(player)
 
     def start_again(self, player):
         """For one who restarts or comes in later. The others keep playing."""
@@ -397,7 +424,13 @@ class Table:
             self.say(f"   ⚠️  {player} can't start: {error}")
             return False
         self.codes.pop(player, None)
+        self.link_raw(player)
         return True
+
+    def link_raw(self, player):
+        if self.settings["gyro"] == "yes":
+            threading.Thread(target=link_raw_controllers, daemon=True,
+                             args=(player, self.running[player], self.say)).start()
 
     # --- The join screen, behind and in front of the players
 
@@ -459,6 +492,7 @@ class Table:
         self.say("⏸️  The menu is open")
         self.names = room.names = lobby.steam_names()  # someone may have logged in
         room.open(self.active, lobby.memory_available())
+        self.raw(False)
         self.opened = True
         try:
             self.open_window()
@@ -481,8 +515,18 @@ class Table:
             self.way_out.menu.clear()
         if action == "exit":
             return False
+        self.raw(True)  # only now: what closed the menu has been let go
         self.resume()
         return True
+
+    def raw(self, on):
+        """Whether the games get gyro, touchpads and all else from the controllers' raw files.
+
+        Nobody can silence a raw file as inputs.grab does, so the broker takes it away. The
+        normal one stays, so that Steam still has a controller.
+        """
+        if self.settings["gyro"] == "yes":
+            self.broker.ask("raw", on=on)
 
     def resume(self):
         """Do what they chose in the menu. Those who stay only get another place."""
@@ -660,6 +704,8 @@ def play(say, layout=None):
               own_kwin.opened(image, start_logged, say) as screen,
               contextlib.closing(BrokerClient()) as broker):
             broker.ask("start")
+            if settings["gyro"] == "yes":
+                broker.ask("raw", on=True)
             window = room = None
             updater = update.Updater(lock, notice)
             try:

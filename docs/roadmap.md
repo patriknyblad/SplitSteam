@@ -133,7 +133,8 @@ Steams can run at once there. Nothing else waits for it.
 - **Remember controllers.** The player on each screen is remembered, but not who holds which
   controller. Joining takes one press, so this only helps if people always use the same one.
 - **Turn off Steam Input by ourselves** for the entry in the PC's Steam. Now the user has to.
-- **Gyro, touchpads and the Steam Controller.** They need more than the normal controller files.
+- **[Gyro, touchpads and the Steam Controller](specs/gyro-and-touchpads.md).** A first test with PlayStation controllers is
+  built, and off. What we learn from it decides the rest.
 - **The Steam Deck's own controls** as one of the controllers.
 
 - **A friend's installed games** on the portable drive, only to read.

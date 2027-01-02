@@ -5,6 +5,9 @@ about what the player notices.
 
 ## Unreleased
 
+- Settings is now one page: what SplitSteam is, which software it uses and what for, and each setting with its choices and what is used now
+- First test of gyro and touchpads on PS4 and PS5 controllers. It's off. Turn it on in Settings on the join screen
+
 ## 0.12.0
 
 - New page "Settings" on the join screen: choose which Podman is used and if the players see this PC's games, and look up all versions

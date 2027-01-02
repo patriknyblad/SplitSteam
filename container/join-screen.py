@@ -29,6 +29,8 @@ TYPING = {0xff52: "up", 0xff54: "down", 0xff51: "left", 0xff53: "right",
 KEYBOARD = (10, 10, 10, 10, 4, 4)  # keys in each row, as lib/splitsteam/update.py sends them
 BUTTONS = 2  # in a dialog
 ROWS = 8  # in a list, as lib/splitsteam/cleaner.py sends them
+# On the Settings page, as lib/splitsteam/settings.py sends them.
+ITEMS, OPTIONS, FACTS, IN_FILE = 5, 4, 8, 5
 PR_SET_DUMPABLE = 4  # from linux/prctl.h
 LINES_ON_SCREEN = 42  # the size of all text follows from this
 
@@ -98,6 +100,22 @@ button.row.focused { outline-offset: 0; }  /* the next row would cover it */
 button.row.plain { background: none; border: 0.08em solid #29323f; }
 button.key { font-size: 1.15em; padding: 0.35em 0; }
 .hint { color: #dfe4ec; }
+scrolledwindow, viewport { background: none; border: none; }
+scrollbar { background: none; border: none; padding: 0; margin-left: 1em; }
+scrollbar slider { background: #5b6473; border: none; border-radius: 0.3em; margin: 0;
+                   min-width: 0.4em; min-height: 3em; }
+.list { padding: 0.3em; }  /* or the outlines are cut off */
+.fact { color: #a9b2c0; }
+.use { color: #a9b2c0; font-size: 0.9em; }
+.setting { background: #1b222d; border-radius: 0.8em; padding: 0.7em 1.2em; }
+.setting.focused { outline: 0.22em solid #ffffff; }
+.now { font-weight: 700; }
+.now.later { color: #ffd34d; }
+.segments { background: #05070b; border-radius: 0.8em; padding: 0.25em; }
+.segments button { background: none; padding: 0.4em 1.1em; }
+.segments button:hover { background: #29323f; }
+.segments button.chosen { background: #f2f4f8; }
+.segments button.alone { background: #29323f; }
 .cursor { font-size: 0.85em; font-weight: 800; margin: -0.75em -0.5em 0 0; }
 .tile .cursor { margin: 0; }
 .new { background: #22364a; border-radius: 0.6em; padding: 0.5em 1.2em; }
@@ -131,6 +149,13 @@ def load():
             "gtk_widget_set_margin_bottom": (None, p, i),
             "gtk_grid_attach": (None, p, p, i, i, i, i), "gtk_grid_remove": (None, p, p),
             "gdk_keyval_to_unicode": (c_uint, c_uint),
+            "gtk_widget_add_tick_callback": (c_uint, p, p, p, p),
+            "gtk_widget_compute_bounds": (b, p, p, POINTER(ctypes.c_float * 4)),
+            "gtk_scrolled_window_get_vadjustment": (p, p),
+            "gtk_adjustment_get_value": (ctypes.c_double, p),
+            "gtk_adjustment_get_page_size": (ctypes.c_double, p),
+            "gtk_adjustment_get_upper": (ctypes.c_double, p),
+            "gtk_adjustment_set_value": (None, p, ctypes.c_double),
             "gtk_event_controller_key_new": (p,), "gtk_window_fullscreen": (None, p),
             "gtk_window_fullscreen_on_monitor": (None, p, p), "gtk_window_present": (None, p),
             "gdk_display_get_default": (p,), "gdk_display_get_monitors": (p, p),
@@ -270,7 +295,7 @@ def interface(size, shape):
     return ('<interface><object class="GtkWindow" id="window">'
             '<property name="title">SplitSteam</property>'
             f'<property name="decorated">0</property>'
-            f'{box([page, dialog(size), waits()], vertical=True)}'
+            f'{box([page, dialog(size), settings(size), waits()], vertical=True)}'
             '</object></interface>')
 
 
@@ -326,6 +351,72 @@ def dialog(size):
         more='<property name="valign">center</property><property name="vexpand">1</property>'
              '<property name="visible">0</property>')
     return page.replace('class="GtkBox"', 'class="GtkBox" id="dialog"', 1)
+
+
+def named(name, widget):
+    """Give a box a name, to find it later."""
+    return widget.replace('class="GtkBox"', f'class="GtkBox" id="{name}"', 1)
+
+
+def settings(size):
+    """The Settings page: what SplitSteam is, what it uses, and what can be changed.
+
+    Only the middle scrolls, so that the buttons are always there.
+    """
+    wide = '<property name="hexpand">1</property>'
+    middle = '<property name="valign">center</property>'
+
+    def fact(name, width, more=()):
+        line = box([
+            label("fact", f"{name}-name", more=f'<property name="width-request">{width * size}</property>'
+                                               '<property name="yalign">0</property>'),
+            label("", f"{name}-text", more=wide)], spacing=size // 2)
+        return named(name, box([line, *more], vertical=True))
+
+    def setting(number):
+        segments = box([button(f"option-{number}-{option}", "",
+                               [label("", f"option-{number}-{option}-text").replace(
+                                   '<property name="wrap">1</property>', "")], size)
+                        for option in range(OPTIONS)], classes="segments", more=middle)
+        return named(f"setting-{number}", box([
+            box([label("heading", f"setting-{number}-title"),
+                 label("info", f"setting-{number}-text"),
+                 label("now", f"setting-{number}-now")],
+                vertical=True, spacing=size // 6, more=middle + wide),
+            named(f"segments-{number}", segments)], spacing=2 * size, classes="setting"))
+
+    half = FACTS // 2
+    facts = box([box([fact(f"fact-{number}", 7, [label("use", f"fact-{number}-use")])
+                      for number in numbers], vertical=True, spacing=size // 3) for numbers in (range(half), range(half, FACTS))],
+                spacing=2 * size, more='<property name="homogeneous">1</property>')
+    content = named("settings-list", box([
+        box([label("dialog-text", "about"), label("now", "link")],
+            vertical=True, spacing=size // 4),
+        box([label("heading", text="What it uses on this PC"), facts],
+            vertical=True, spacing=size // 3, classes="panel"),
+        label("heading", "settings-note"),
+        *(setting(number) for number in range(ITEMS)),
+        box([label("heading", text="Only in the settings file"),
+             *(fact(f"file-{number}", 15) for number in range(IN_FILE)),
+             label("info", "file-how")],
+            vertical=True, spacing=size // 5, classes="panel"),
+    ], vertical=True, spacing=round(size * 0.6), classes="list"))
+    page = box([
+        label("title", text="SplitSteam"),
+        '<child><object class="GtkScrolledWindow" id="scroller">'
+        '<property name="hscrollbar-policy">never</property>'
+        '<property name="overlay-scrolling">0</property>'  # so that you see that there is more
+        '<property name="propagate-natural-height">1</property>'
+        f'{content}</object></child>',
+        box([button(f"settings-button-{number}", "",
+                    [label("", f"settings-button-{number}-text")], size)
+             for number in range(BUTTONS)], spacing=size,
+            more='<property name="halign">center</property>'),
+        label("hint", "settings-hint", more='<property name="halign">center</property>'),
+    ], vertical=True, spacing=round(size * 0.7), classes="page",
+        more='<property name="valign">center</property><property name="vexpand">1</property>'
+             '<property name="visible">0</property>')
+    return named("settings-page", page)
 
 
 def chip(number):
@@ -411,6 +502,9 @@ def hint(state):
 def keys(state):
     if state["dialog"] and state["dialog"]["keys"]:
         return "D-pad or left stick: choose   ·   A / ✕: type   ·   B / ○: delete"
+    if state["dialog"] and state["dialog"].get("settings"):
+        return ("Up and down: choose   ·   Left and right: change   ·   A / ✕: select   ·   "
+                "B / ○: back")
     if state["dialog"]:
         buttons = state["dialog"]["buttons"]
         back = next((word for word in ("Cancel", "Later") if word in buttons), "Back").lower()
@@ -472,11 +566,16 @@ class Window:
         words |= {f"player-{number}": f"player {number}" for number in range(SCREENS)}
         words |= {f"row-{number}": f"row {number}" for number in range(ROWS)}
         words |= {f"button-{number}": f"button {number}" for number in range(BUTTONS)}
+        words |= {f"settings-button-{number}": f"button {number}" for number in range(BUTTONS)}
+        words |= {f"option-{number}-{option}": f"option {number} {option}"
+                  for number in range(ITEMS) for option in range(OPTIONS)}
         words |= {f"key-{row}-{column}": f"click {row} {column}"
                   for row, count in enumerate(KEYBOARD) for column in range(count)}
         for name, word in words.items():
             self.connect(self.get(name), "clicked", CFUNCTYPE(None, c_void_p, c_void_p),
                          lambda _button, _data, word=word: tell(word))
+        self.shown_at, self.ticks = None, 0  # where the Settings page is scrolled to
+        self.tick = CFUNCTYPE(c_int, c_void_p, c_void_p, c_void_p)(self.scroll)
         keys = gtk.gtk_event_controller_key_new()
         gtk.gtk_widget_add_controller(self.window, keys)
         self.connect(keys, "key-pressed",
@@ -551,6 +650,75 @@ class Window:
             self.text(f"button-{number}-text", dialog["buttons"][number] if shown else "")
             self.style(f"button-{number}", *(focused if number == dialog["focus"] else ()))
 
+    def show_settings(self, dialog, chooser):
+        """Show what lib/splitsteam/settings.py describes."""
+        focused = ("focused", self.by(chooser))
+        self.text("about", dialog["about"])
+        self.text("link", dialog["link"])
+        self.text("settings-note", dialog["note"])
+        self.text("file-how", dialog["how"])
+        for kind, count, facts in (("fact", FACTS, dialog["facts"]),
+                                   ("file", IN_FILE, dialog["file"])):
+            for number in range(count):
+                self.visible(f"{kind}-{number}", number < len(facts))
+                if number < len(facts):
+                    self.text(f"{kind}-{number}-name", facts[number][0])
+                    self.text(f"{kind}-{number}-text", facts[number][1])
+                    if kind == "fact":
+                        self.text(f"fact-{number}-use", facts[number][2])
+        items = dialog["settings"]
+        for number in range(ITEMS):
+            self.visible(f"setting-{number}", number < len(items))
+            if number >= len(items):
+                continue
+            item = items[number]
+            self.style(f"setting-{number}", *(focused if number == dialog["focus"] else ()))
+            self.text(f"setting-{number}-title", item["title"])
+            self.text(f"setting-{number}-text", item["text"])
+            self.text(f"setting-{number}-now", item["now"])
+            self.visible(f"setting-{number}-now", item["now"])
+            self.style(f"setting-{number}-now", item["later"] and "later")
+            self.visible(f"segments-{number}", item["options"])
+            for option in range(OPTIONS):
+                shown = option < len(item["options"])
+                self.visible(f"option-{number}-{option}", shown)
+                self.text(f"option-{number}-{option}-text", item["options"][option] if shown else "")
+                self.style(f"option-{number}-{option}", option == item["chosen"] and "chosen",
+                           item["chosen"] is None and "alone")
+        for number in range(BUTTONS):
+            shown = number < len(dialog["buttons"])
+            self.visible(f"settings-button-{number}", shown)
+            self.text(f"settings-button-{number}-text", dialog["buttons"][number] if shown else "")
+            self.style(f"settings-button-{number}",
+                       *(focused if number == dialog["focus"] - len(items) else ()))
+        place = dialog["focus"], len(items)
+        if place != self.shown_at:  # not otherwise, or it would undo a mouse wheel
+            self.shown_at = place
+            if not self.ticks:
+                gtk.gtk_widget_add_tick_callback(self.window, self.tick, None, None)
+            self.ticks = 2  # only then everything has its new place
+
+    def scroll(self, *_):
+        """Called for each picture. Bring what is chosen into view."""
+        self.ticks -= 1
+        if self.ticks > 0:
+            return 1
+        self.ticks = 0
+        if not self.shown_at:
+            return 0
+        focus, items = self.shown_at
+        bar = gtk.gtk_scrolled_window_get_vadjustment(self.get("scroller"))
+        value, page = gtk.gtk_adjustment_get_value(bar), gtk.gtk_adjustment_get_page_size(bar)
+        bounds = (ctypes.c_float * 4)()
+        if focus >= items:  # the buttons: the end of the page
+            value = gtk.gtk_adjustment_get_upper(bar)
+        elif gtk.gtk_widget_compute_bounds(self.get(f"setting-{focus}"), self.get("settings-list"),
+                                           ctypes.byref(bounds)):
+            top, bottom = bounds[1] - self.size / 2, bounds[1] + bounds[3] + self.size / 2
+            value = max(min(value if focus else 0, top), bottom - page)
+        gtk.gtk_adjustment_set_value(bar, value)  # GTK keeps it inside the page
+        return 0
+
     @staticmethod
     def by(number):
         return number and f"by-{(number - 1) % len(COLORS) + 1}"
@@ -607,6 +775,8 @@ class Window:
     def show_backdrop(self, state):
         self.visible("page", False)
         self.visible("dialog", False)
+        self.visible("settings-page", False)
+        self.shown_at = None
         self.visible("waits", True)
         self.style("window", "backdrop")
         grid, places = self.get("waits"), state["places"]
@@ -628,12 +798,19 @@ class Window:
             return
         self.visible("waits", False)
         self.style("window", state["running"] and "over")
-        self.visible("dialog", state["dialog"])
+        settings = bool(state["dialog"] and state["dialog"].get("settings"))
+        self.visible("settings-page", settings)
+        self.visible("dialog", state["dialog"] and not settings)
         self.visible("page", not state["dialog"])
         self.typing = bool(state["dialog"] and state["dialog"]["keys"])
-        if state["dialog"]:
+        if settings:
+            self.show_settings(state["dialog"], state["chooser"])
+        else:
+            self.shown_at = None
+        if state["dialog"] and not settings:
             self.show_dialog(state["dialog"], state["chooser"])
         self.text("dialog-hint", hint(state))
+        self.text("settings-hint", hint(state))
         self.text("update-text", state["update"])
         self.arrange(state)
         cursors = self.show_cursors(state)

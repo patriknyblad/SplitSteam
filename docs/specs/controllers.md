@@ -25,7 +25,7 @@ This is what SplitSteam depends on most.
 
 ## Out of scope
 
-- Gyro, touchpads and the Steam Controller. They need raw access to the device
+- Gyro, touchpads and the Steam Controller. They have [their own spec](gyro-and-touchpads.md)
 - Mapping buttons. Steam Input does that, for each player
 
 ## Decisions

@@ -26,7 +26,8 @@ class FakeHardware:
     """Pads as pipes, player directories as dictionaries."""
 
     def __init__(self):
-        self.pads, self.virtual, self.numbers = [], {}, {}
+        self.pads, self.virtual, self.numbers, self.raw = [], {}, {}, {}
+        self.pointers, self.taken = {}, []
         self.pipes = {}
         self.dirs = None
         self.added = []
@@ -52,6 +53,12 @@ class FakeHardware:
 
     def nodes_of(self, path):
         return self.numbers.get(path, {})
+
+    def pointer_nodes(self, path):
+        return self.pointers.get(path, [])
+
+    def raw_nodes(self, path):
+        return self.raw.get(path, {})
 
     def read(self, path):
         return "Virtual pad"
@@ -85,8 +92,11 @@ class FakeHardware:
     def show(self, node, number, mode):
         self.modes[node] = mode
 
-    def revoke(self, nodes, uid):
-        self.revoked += nodes
+    def revoke(self, nodes, uid, program="steam"):
+        if program:
+            self.revoked += nodes
+        else:
+            self.taken += nodes
 
     def replug(self, paths):
         self.replugged += sorted(paths)
@@ -175,6 +185,7 @@ class MatchTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     def test_valid(self):
         self.assertEqual(broker.parse_command(b'{"cmd":"start"}'), ("start", []))
+        self.assertEqual(broker.parse_command(b'{"cmd":"raw","on":true}'), ("raw", [True]))
         self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":16,"player":"p8"}'),
                          ("assign", [16, "p8"]))
         self.assertEqual(broker.parse_command(b'{"cmd":"assign","pad":1,"player":null}'),
@@ -188,7 +199,7 @@ class CommandTests(unittest.TestCase):
                      b'{"cmd":"assign","pad":true,"player":"p1"}', b'{"cmd":"release","pad":"1"}',
                      b'{"cmd":"listen"}', b'{"cmd":"listen","on":1}',
                      b'{"cmd":"release","pad":1,"player":"p1"}',
-                     b'{"cmd":"start","path":"/etc"}', b"[" * 900):
+                     b'{"cmd":"start","path":"/etc"}', b'{"cmd":"raw","on":1}', b'{"cmd":"raw"}', b"[" * 900):
             with self.subTest(line=line), self.assertRaises(broker.ProtocolError):
                 broker.parse_command(line)
 
@@ -260,6 +271,19 @@ class HideTests(unittest.TestCase):
         (self.dev / "0003:054C/hidraw/hidraw4").mkdir(parents=True)
         self.assertEqual(broker.host_nodes(pad),
                          [Path("/dev/input/event7"), Path("/dev/hidraw4")])
+        (self.dev / "0003:054C/hidraw/hidraw4/dev").write_text("243:4\n")
+        self.assertEqual(broker.raw_nodes(pad), {"hidraw4": (243, 4)})
+        self.assertEqual(broker.raw_nodes(Path("/sys/devices/virtual/input/input9")), {})
+
+    def test_only_the_touchpad_moves_the_pointer(self):
+        inputs = self.dev / "0003:054C/input"
+        # From a PS5 controller: buttons, touchpad, motion sensors.
+        for number, keys in ((9, "7fdb000000000000 0 0 0 0"), (10, "2420 10000 0 0 0 0"), (11, "0")):
+            (inputs / f"input{number}/event{number}").mkdir(parents=True)
+            (inputs / f"input{number}/event{number}/dev").write_text(f"13:{number}")
+            (inputs / f"input{number}/capabilities").mkdir()
+            (inputs / f"input{number}/capabilities/key").write_text(keys)
+        self.assertEqual(broker.pointer_nodes(inputs / "input9"), [Path("/dev/input/event10")])
 
     def revoked(self, action, *programs):
         """Do it while these (name, open file) programs run. Returns what lost its file."""
@@ -371,6 +395,51 @@ class SessionTests(unittest.TestCase):
         self.joined()
         self.assertEqual(self.used(), {"p1": {"event1": (13, 65)}, "p2": {"event2": (13, 66)}})
         self.assertEqual(self.broker.session.listening, {})
+
+    def test_raw_files_only_if_asked(self):
+        quiet = {"event1": (13, 65)}
+        for raw, expected in ((False, quiet), (True, {**quiet, "hidraw1": (243, 1)})):
+            with self.subTest(raw=raw):
+                session = broker.Session(self.hw, 1000, 1000, lambda event: None)
+                if raw:
+                    session.raw(True)
+                one, two = pad(1, phys="a"), pad(2, phys="b")
+                self.hw.pads, self.hw.raw = [], {one.path: {"hidraw1": (243, 1)},
+                                                 two.path: {"hidraw2": (243, 2)}}
+                self.hw.plug(one, 1)
+                self.hw.plug(two, 2)  # nobody has joined with it
+                session.pads[1] = one
+                session.tick()
+                self.assertEqual(self.used(), {"c1": quiet})  # the join screen doesn't need it
+                session.assign(1, "p1")
+                self.assertEqual(self.used(), {"p1": expected})
+                session.assign(1, "p2")
+                self.assertEqual(self.used(), {"p2": expected})
+                session.raw(False)  # the menu. The normal file stays as it is
+                self.assertEqual(self.used(), {"p2": quiet})
+                self.assertEqual(self.hw.added.count("event1"), 3)
+                self.hw.added.clear()
+                self.hw.unplug(one)
+                session.tick()
+                self.assertEqual(self.used(), {})
+
+    def test_the_pcs_pointer(self):
+        session = broker.Session(self.hw, 1000, 1000, lambda event: None)
+        one = pad(1, phys="a")
+        self.hw.plug(one, 1)
+        self.hw.pointers[one.path] = ["event5"]
+        self.hw.modes["event5"] = 0o660
+        session.pads[1] = one
+        session.tick()
+        self.assertEqual((self.hw.modes["event5"], self.hw.taken), (0o660, []))
+        session.raw(True)
+        session.raw(False)  # the menu doesn't give it back
+        self.assertEqual((self.hw.modes["event5"], self.hw.taken), (0o600, ["event5"]))
+        self.assertEqual(self.used(), {"c1": {"event1": (13, 65)}})
+        self.assertEqual(self.hw.replugged, [])
+        session.close()
+        self.assertEqual(self.hw.modes["event5"], 0o660)
+        self.assertEqual(self.hw.replugged, [one.path])
 
     def test_several_controllers_for_one_player(self):
         client = self.joined()

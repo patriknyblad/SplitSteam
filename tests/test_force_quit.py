@@ -239,7 +239,7 @@ class WatcherTests(unittest.TestCase):
                     mock.patch.object(session.Table, "watch", watch), \
                     mock.patch.object(tiling, "Tiler"), \
                     mock.patch.dict(os.environ, XDG_RUNTIME_DIR="/tmp"):
-                session.run_players(None, "image", {"share_games": "no", "width": "", "height": "",
+                session.run_players(None, "image", {"share_games": "no", "gyro": "no", "width": "", "height": "",
                                                     "refresh": "", "gamescope_args": ""},
                                     lobby.Choices(1), tiling.FALLBACK, lambda _: None, None)
         finally:
