@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.13.0
+
 - Settings is now one page: what SplitSteam is, which software it uses and what for, and each setting with its choices and what is used now
 - First test of gyro and touchpads on PS4 and PS5 controllers. It's off. Turn it on in Settings on the join screen
 
