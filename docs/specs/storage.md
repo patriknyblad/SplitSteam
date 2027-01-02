@@ -6,7 +6,10 @@
 
 - A page on the join screen, and `splitsteam storage` in a terminal. Both can do the same.
 - First a list of players with their sizes, and what SplitSteam itself takes, once for all.
-- If deleting frees less than the size, because the PC has the same files, it says both.
+- The first number is always what deleting frees. If the PC or another player uses the same files, those come after it:
+  "0.3 GB + 80.0 GB shared".
+- Each game says "Also on this PC" or "Not on this PC". After removing one of the first, the
+  player gets the PC's the next time, without downloading. The question says which it is.
 - For each player:
   - remove games
   - clear caches
@@ -15,7 +18,7 @@
   - reinstall Steam
   - delete the player
 - Games, changes and data are lists. Delete one entry, or all of them with the first row. Sort by
-  size, largest first, or by name.
+  what deleting frees, the most first, or by name.
 - A list opens on its first entry, so that "all" is never chosen by accident.
 - It always asks: what is deleted, for which player, what is lost, and what comes back by itself.
 - Only before a session starts.

@@ -170,8 +170,17 @@ saves and settings, goes into a layer of their own. The PC's files never change.
 | What a player changes in those | For each player |
 | Logins, saves, settings, and Proton's data for each game | For each player |
 
-If deleting something frees less than its size, the rest is still used by the PC. Each of
-these does one thing, for one player, and asks first:
+The first number is what you get back by deleting something, and lists start with what frees the most. "Shared" is what
+the PC or another player still uses, so deleting doesn't free that.
+
+Each game says if it's also on the PC:
+
+- **Also on this PC:** if you remove it, the player gets the PC's the next time, without downloading it. That's the
+  easiest way to get space back. It doesn't if you set `share_games=no`.
+- **Not on this PC:** only a player has it. To play it again, they have to download it.
+
+Games that a player only uses from the PC aren't in the list, because they take no space. What the player changed in
+them is under "Undo changes to the PC's files". Each of these does one thing, for one player, and asks first:
 
 - **Remove games** deletes one game from that player. If the PC has it too, the player
   gets it again the next time.

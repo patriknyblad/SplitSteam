@@ -407,3 +407,18 @@ system, with AMD graphics. Write down its name and version.
 | 196 | Part 2, on another AMD PC | The same logins and games. Controllers work | |
 | 197 | Part 3, and start the PC with the RTX 3080 | The desktop appears. Send what part 4 asks for | |
 | 198 | Start the AMD PC again, and choose the version for AMD | The desktop appears, and SplitSteam still works | |
+
+## Back to Steam
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 199 | Restart the PC into Game Mode, start SplitSteam, play, and choose "End for everyone" | Steam's library appears within a few seconds, without "Abort game". If not, send `splitsteam logs play` | Fail, 2027-01-02, before the fix |
+| 200 | Start it again, and let all players choose "Shut down" | The same | |
+| 201 | Start it again, and close it with five presses of Guide or Select | The same | |
+
+## Storage by what it frees
+
+| # | Do this | Expected | Result |
+|---|---|---|---|
+| 202 | Open Storage, a player, and "Remove games" | The game that frees the most is first. Each says "Also on this PC" or "Not on this PC", and that's right | |
+| 203 | Remove one that is also on this PC, and start that player | The game is in their library, without downloading | |

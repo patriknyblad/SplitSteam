@@ -12,7 +12,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import (artwork, cleaner, drives, inputs, library, lobby, own_kwin, paths, session, shortcuts,
+from . import (artwork, cleaner, drives, game_end, inputs, library, lobby, own_kwin, paths, session, shortcuts,
                storage, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem
@@ -42,6 +42,8 @@ def cmd_play(args):
         except Exception:
             tell(traceback.format_exc())
             return 1
+        finally:
+            game_end.report(tell)
 
 
 def cmd_stop(_args):
@@ -232,7 +234,7 @@ def show_player(name, scan):
         if items:
             say(f"{title}, for {option}:")
         for item in items:
-            detail = f"  {item['detail']}" if item.get("detail") else ""
+            detail = f"  ({cleaner.detail(item)})" if cleaner.detail(item) else ""
             line(cleaner.amount(item["size"], item.get("back", item["size"])),
                  f"{shlex.quote(item['id'])}  {item['name']}{detail}")
     say("The rest:")

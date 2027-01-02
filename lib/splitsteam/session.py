@@ -11,7 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import (cleaner, desktop, drives, force_quit, game_mode, games, layers, lobby, own_kwin, paths,
+from . import (cleaner, desktop, drives, force_quit, game_end, game_mode, games, layers, lobby, own_kwin, paths,
                shortcuts, tiling, update)
 from .client import BrokerClient
 from .paths import PLAYERS, Problem, container
@@ -147,6 +147,7 @@ def check_ready(image):
     if not os.access("/dev/uinput", os.W_OK):
         raise Problem("/dev/uinput is not writable, so Steam Input can't work.\n"
                       "Restart the PC. If that doesn't help, run the installer again")
+    game_end.start_podman()
     paths.check_storage()
     if subprocess.run([*paths.podman_command(), "image", "exists", image], check=False).returncode:
         raise Problem("the player image is missing. Run the installer again to repair it")

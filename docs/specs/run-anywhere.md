@@ -66,6 +66,8 @@ KDE is used.
   with our connection, also after a crash. In Game Mode, that is up to Steam.
 - If it doesn't start, SplitSteam says so and ends. `splitsteam logs kwin` has the details.
 - It closes when SplitSteam ends, also after a crash, so no empty window stays in front.
+- **Steam sees when it ends.** It waits for everything that a game started. Podman keeps one process for as long as
+  the PC is on, so systemd starts that one. What is left anyway is named in `splitsteam logs play`.
 - On the desktop it fills the screen, and takes the size and the scale from there.
 
 - **Which window is whose:** we go by process numbers. KWin's container shares the PC's list of processes, so

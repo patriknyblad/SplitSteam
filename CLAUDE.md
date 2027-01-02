@@ -62,6 +62,8 @@ over a virtual LAN.
 - `~/.local/share/splitsteam/storage` links to another drive, if one was chosen. The
   players and the image are there. So run Podman through `paths.podman_command()` and
   `"${PODMAN[@]}"`, and never create a folder where a missing drive should be.
+- Steam waits for everything that a game leaves running. So systemd starts Podman's own lasting process, before we
+  use Podman (`game_end.py`). Nothing else of ours may outlive `play`.
 - All installer output goes through the helpers in `install.sh`, so the style
   stays consistent.
 

@@ -17,10 +17,17 @@ class Row(NamedTuple):
 
 
 def amount(size, back):
-    """The size, and what you'd really get back if that is less."""
+    """What you'd really get back, and what something else, such as the PC, still uses."""
     if size - back < 1_000_000:
         return storage.text(size)
-    return f"{storage.text(size)}, frees {storage.text(back)}"
+    return f"{storage.text(back)} + {storage.text(size - back)} shared"
+
+
+def detail(item):
+    """What a list says about one entry."""
+    if "on_pc" in item:
+        return "Also on this PC" if item["on_pc"] else "Not on this PC"
+    return item.get("detail", "")
 
 
 class Question(NamedTuple):
@@ -40,8 +47,10 @@ def remove_game(game):
     folder = game["id"].startswith("folder ")
     text = ("The files of this game are deleted from this player. ")
     if not folder:
-        text += ("If the PC has it too, the player gets it back the next time. Otherwise they can "
-                 "download it again. ")
+        text += {True: "The PC has it too, so the player gets that one the next time. ",
+                 False: "The PC doesn't have it, so to play it again, they have to download it. ",
+                 None: "If the PC has it too, the player gets it back the next time. Otherwise "
+                       "they can download it again. "}[game.get("on_pc")]
     return Question(f"Remove {game['name']}?", text + "Saves that the game keeps in its own "
                     "folder, and not in Steam Cloud, are lost.\nThe PC and the other players "
                     "keep theirs.", "Remove", f"game {game['id']}")
@@ -141,7 +150,7 @@ class Cleaner:
         scan = self.scans.get(self.player)
         if self.page in LISTS:
             title, about_one, about_all = ASK[self.page]
-            items = scan[self.page]  # the largest first
+            items = scan[self.page]  # what frees the most first
             if self.by_name:
                 items = sorted(items, key=lambda item: item["name"].casefold())
             return [*([
@@ -152,7 +161,7 @@ class Cleaner:
                 Row(f"Sorted by {'name' if self.by_name else 'size'}",
                     f"Choose this to sort by {'size' if self.by_name else 'name'}", "", self.sort)
             ] if len(items) > 1 else []),
-                *(Row(item["name"], item.get("detail", ""),
+                *(Row(item["name"], detail(item),
                       amount(item["size"], item.get("back", item["size"])),
                       lambda item=item: self.ask(about_one(item))) for item in items)]
         if self.page == "player":
@@ -193,11 +202,11 @@ class Cleaner:
             return "Storage", text
         name = self.name(self.player) if self.player else ""
         if self.page == "player":
-            return name, ("Files that are shared with the PC take no space of their own, so "
-                          "deleting those frees less.")
+            return name, ("Deleting frees the first number. What is shared is still used by the PC "
+                          "or another player.")
         if self.page == "games":
-            return f"{name}: games", ("Choose a game to remove it from this player only. If it "
-                                           "frees less, it's shared with the PC.")
+            return f"{name}: games", ("Choose a game to remove it from this player only. Removing "
+                                      "frees the first number. What is shared stays on the PC.")
         if self.page == "data":
             return f"{name}: data of Windows games", "Choose a game to delete its data."
         if self.page == "changes":
