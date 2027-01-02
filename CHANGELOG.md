@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.12.0
+
 - New page "Settings" on the join screen: choose which Podman is used and if the players see this PC's games, and look up all versions
 - SplitSteam brings its own Podman, so a PC without one needs no package for it. If your PC has Podman, nothing changes, and you can choose
 - `splitsteam settings NAME=VALUE` changes a setting without opening the file
