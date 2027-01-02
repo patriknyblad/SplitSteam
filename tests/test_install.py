@@ -113,9 +113,8 @@ class InstallerTest(unittest.TestCase):
         for version in ("0.2.0", "0.3.0", "0.4.0"):
             source = Path(cls.shared.name, "source")
             shutil.copytree(REPO, source, ignore=shutil.ignore_patterns(".git", "dist"))
-            (source / "VERSION").write_text(version + "\n")
-            (source / "CHANGELOG.md").write_text(
-                f"# Changelog\n\n## {version}\n\n- News in {version}\n- More\n\n## 0.0.1\n\n- Old\n")
+            notes = Path(cls.shared.name, "notes")
+            notes.write_text(f"- News in {version}\n- More\n")
             if version == "0.4.0":
                 with open(source / "broker/broker.py", "a") as file:
                     file.write("# new broker\n")
@@ -123,7 +122,8 @@ class InstallerTest(unittest.TestCase):
                 [REPO / "scripts/package.sh", source,
                  Path(cls.shared.name, f"releases/download/v{version}")],
                 check=True, capture_output=True,
-                env={**os.environ, "IMAGE": digest(version), "IMAGE_LAYERS": layers(version),
+                env={**os.environ, "VERSION": version, "NOTES": str(notes),
+                     "IMAGE": digest(version), "IMAGE_LAYERS": layers(version),
                      "PODMAN_FILE": "{}/podman-{}-x86_64.tar.gz".format(
                          cls.shared.name, "6.3.0" if version == "0.4.0" else "6.2.1")})
             shutil.rmtree(source)

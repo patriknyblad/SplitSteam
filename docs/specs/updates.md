@@ -31,4 +31,12 @@ Only needed if the broker changed. `sudo` asks for it, and the join screen passe
 
 - **The normal installer does the work,** so there is one way to install that has to be right.
 - **Updates stay small.** The large part of the player image is reused until its packages change.
-- **A new version has notes for players.** They say what you notice, not what we did.
+- **A new version has notes for players.** They say what you notice, not what we did. They are the
+  titles of the changes, so each change gets a title for players.
+- **What we release is what we tested.** The same files are installed and played with before they
+  are published, and a version only exists as a tag.
+- **Versions for testing,** such as 0.14.0-test.1, are never offered. From there, updates lead to the
+  next normal version. To install one:
+
+      V=0.14.0-test.1
+      curl -fsSL https://github.com/patriknyblad/splitsteam/releases/download/v$V/install.sh | bash -s -- --version $V

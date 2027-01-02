@@ -1,28 +1,52 @@
 name: release
 
-# Releases a tag such as v0.1.0, which must match VERSION. The tag workflow
-# makes the tag and starts this on it, because GitHub doesn't send push events
-# for tags that a workflow pushes.
+# Builds the files of a tag such as v0.14.0, tests exactly those on a real installation, and then
+# publishes them. The version and its news are in the tag. The tag workflow makes the tag and starts
+# this on it. If something fails here, nothing is published, and this can be run again on the tag.
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
   packages: write
 
+concurrency: release
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # with the tags
 
-      # The tag workflow has already run the tests on this commit.
-      - name: Does the tag match VERSION?
+      - name: Read the tag
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
-          [[ $GITHUB_REF == "refs/tags/v$(< VERSION)" ]] ||
-            { echo "::error::$GITHUB_REF isn't the tag for VERSION, v$(< VERSION)"; exit 1; }
+          fail() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF == refs/tags/v* ]] || fail "Run this on a tag, not $TAG."
+          # The checkout only has the commit that it points to, without its text.
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          [[ $(git cat-file -t "refs/tags/$TAG") == tag ]] || fail "$TAG has no text. The tag workflow makes one."
+          git tag --list --format='%(contents:body)' "$TAG" > notes.md
+          cat notes.md
+          echo "NOTES=notes.md" >> "$GITHUB_ENV"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          if [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            git merge-base --is-ancestor HEAD origin/main || fail "$TAG isn't on main."
+            newest=$(git tag --list 'v*' | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n 1)
+            [[ $newest == "$TAG" ]] || fail "$newest is newer than $TAG."
+            echo "KIND=--latest" >> "$GITHUB_ENV"
+          elif [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+$ ]]; then
+            echo "KIND=--prerelease" >> "$GITHUB_ENV"  # never the latest one
+          else
+            fail "$TAG isn't a version."
+          fi
+
+      - name: Unit tests
+        run: make -j4 --output-sync check
 
       - name: Publish the player image, if it changed
         env:
@@ -31,6 +55,7 @@ jobs:
           name=ghcr.io/${GITHUB_REPOSITORY,,}
           podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
           scripts/image.sh "$name" | tee -a "$GITHUB_ENV"
+          podman logout ghcr.io  # from here on, as everyone else
 
       # A new package can start out private, and then nobody could install it.
       - name: Check that anyone can pull the image
@@ -46,10 +71,24 @@ jobs:
       - name: Build the release files
         run: SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) make package
 
+      - name: Install, update, play and uninstall
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends acl > /dev/null
+          tests/real_pc.py dist logs
+
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pictures and logs
+          path: logs
+          if-no-files-found: ignore
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sed -n 's/^note=/- /p' dist/release.txt > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
-            --title "SplitSteam $(< VERSION)" --notes-file notes.md
+          (cd dist && sha256sum --check SHA256SUMS)  # still what was tested
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag "$KIND" \
+            --title "SplitSteam $VERSION" --notes-file notes.md

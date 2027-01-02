@@ -1,7 +1,9 @@
 # Hardware tests
 
-Fill in the result, the date and the version. Automated tests cover the
-installer's logic and the broker's logic, not anything below.
+Fill in the result, the date and the version. Each pull request is also installed, updated, played
+and uninstalled on a computer of GitHub, with two virtual controllers on a desktop
+([real_pc.py](../tests/real_pc.py)). That one has no graphics card, and stand-ins for Steam and
+Gamescope, so it says nothing about games, Steam itself, speed, Game Mode or real controllers.
 
 Numbers never change, and those of removed tests aren't used again. Some tests that have a result
 describe an older version.

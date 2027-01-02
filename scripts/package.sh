@@ -1,6 +1,8 @@
 #!/bin/bash
 # Build the files of a release. Usage: scripts/package.sh [SOURCE] [OUTPUT]
 #
+# VERSION       such as 0.14.0, or 0.14.0-test.1. The source doesn't know it
+# NOTES         a file with what is new, as lines that start with "- "
 # PODMAN_FILE   our own Podman, from scripts/podman.sh
 # scripts/image.sh prints both of these:
 # IMAGE         the player image, pinned by digest: ghcr.io/x/y@sha256:...
@@ -20,14 +22,10 @@ podman=${podman#podman-}
     { echo "bad IMAGE_LAYERS: $IMAGE_LAYERS" >&2; exit 1; }
 image_size=$(tr , '\n' <<< "$IMAGE_LAYERS" | awk -F: '{ sum += $3 } END { printf "%.0f", sum }')
 
-version=$(< "$source/VERSION")
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "bad VERSION: $version" >&2; exit 1; }
-
-# The bullet points under this version's heading in the changelog.
-notes=$(awk -v heading="## $version" '
-    /^## / { inside = ($0 == heading); next }
-    inside && /^- / { print substr($0, 3) }' "$source/CHANGELOG.md")
-[[ -n $notes ]] || { echo "CHANGELOG.md has no notes for $version" >&2; exit 1; }
+version=${VERSION:?set it to the version, such as 0.14.0}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-test\.[0-9]+)?$ ]] || { echo "bad VERSION: $version" >&2; exit 1; }
+notes=$(sed -n 's/^- //p' "${NOTES:?set it to a file with what is new}")
+[[ -n $notes ]] || { echo "$NOTES has no lines that start with \"- \"" >&2; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
@@ -36,8 +34,9 @@ mkdir -p "$output" "$work/$name"
 
 # What a user's machine needs. The image is pulled, so container/ is not here.
 tar -C "$source" --exclude=__pycache__ -cf - \
-    VERSION LICENSE README.md CHANGELOG.md install.sh bin lib broker kwin \
+    LICENSE README.md install.sh bin lib broker kwin \
     art/steam | tar -C "$work/$name" -xf -
+echo "$version" > "$work/$name/VERSION"
 chmod -R u=rwX,go=rX "$work/$name"
 
 {

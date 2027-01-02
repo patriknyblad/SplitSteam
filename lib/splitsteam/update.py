@@ -18,7 +18,7 @@ from pathlib import Path
 from . import paths
 
 RELEASES_URL = "https://github.com/patriknyblad/splitsteam"
-VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+VERSION = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-test\.([0-9]+))?")
 NOTES_SHOWN = 5
 STOP_SECONDS = 20  # installing the controller service must not be cut off
 PR_SET_DUMPABLE = 4  # from linux/prctl.h
@@ -43,7 +43,11 @@ def read_release(text):
 
 
 def newer(version, than):
-    return [int(part) for part in version.split(".")] > [int(part) for part in than.split(".")]
+    """0.14.0-test.1 comes before 0.14.0. Any version is newer than what was never released."""
+    def order(text):
+        found = VERSION.fullmatch(text)
+        return [float(part or "inf") for part in found.groups()] if found else []
+    return order(version) > order(than)
 
 
 class Task:

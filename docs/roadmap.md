@@ -2,7 +2,7 @@
 
 What is done and what is next. The specs in [specs/](specs/) say how each feature should behave,
 [TESTING.md](TESTING.md) has the results on real hardware, and the
-[changelog](../CHANGELOG.md) what changed in each version.
+[releases](https://github.com/patriknyblad/splitsteam/releases) what changed in each version.
 
 ## Done
 

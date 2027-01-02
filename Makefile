@@ -13,6 +13,6 @@ lint:
 $(TESTS):
 	python3 -W error $@ --buffer
 
-# Needs PODMAN_FILE, IMAGE and IMAGE_LAYERS; see scripts/package.sh.
+# Needs VERSION, NOTES, PODMAN_FILE, IMAGE and IMAGE_LAYERS; see scripts/package.sh.
 package:
 	scripts/package.sh . dist

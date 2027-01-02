@@ -1,0 +1,55 @@
+#!/usr/bin/python3
+"""Stands in for Gamescope: one window in the player's colour, until its program ends.
+
+Like the real one, it's the process that has the window, and it's called gamescope.
+"""
+import ctypes
+import os
+import socket
+import subprocess
+import sys
+
+COLORS = {"p1": "#c82828", "p2": "#2828c8", "p3": "#28a028"}  # real_session.py has these too
+
+words = sys.argv[1:]
+wanted = ("--backend", "-W", "-H", "-w", "-h", "-r", "--xwayland-count", "-b", "-e", "--")
+if missing := [word for word in wanted if word not in words]:
+    sys.exit(f"gamescope is started without {missing}: {words}")
+width, height = (int(words[words.index(flag) + 1]) for flag in ("-W", "-H"))
+
+gtk, glib = ctypes.CDLL("libgtk-4.so.1"), ctypes.CDLL("libglib-2.0.so.0")
+pointer = ctypes.c_void_p
+for name, result, *arguments in (
+        ("gtk_window_new", pointer), ("gtk_css_provider_new", pointer),
+        ("gdk_display_get_default", pointer),
+        ("gtk_css_provider_load_from_string", None, pointer, ctypes.c_char_p),
+        ("gtk_style_context_add_provider_for_display", None, pointer, pointer, ctypes.c_uint),
+        ("gtk_window_set_title", None, pointer, ctypes.c_char_p),
+        ("gtk_window_set_decorated", None, pointer, ctypes.c_int),
+        ("gtk_window_set_default_size", None, pointer, ctypes.c_int, ctypes.c_int),
+        ("gtk_window_present", None, pointer)):
+    function = getattr(gtk, name)
+    function.restype, function.argtypes = result, arguments
+if not gtk.gtk_init_check():
+    with socket.socket(socket.AF_UNIX) as connection:
+        connection.connect(os.environ["WAYLAND_DISPLAY"])  # says what is wrong, if it's that
+    sys.exit("no display")
+css = gtk.gtk_css_provider_new()
+color = COLORS[os.environ["SPLITSTEAM_PLAYER"]]
+gtk.gtk_css_provider_load_from_string(css, f"window {{ background: {color}; }}".encode())
+gtk.gtk_style_context_add_provider_for_display(gtk.gdk_display_get_default(), css, 900)
+window = gtk.gtk_window_new()
+gtk.gtk_window_set_title(window, b"gamescope")
+gtk.gtk_window_set_decorated(window, 0)
+gtk.gtk_window_set_default_size(window, width, height)
+gtk.gtk_window_present(window)
+
+program = subprocess.Popen(words[words.index("--") + 1:], env={**os.environ, "DISPLAY": ":0"})
+while program.poll() is None:
+    while glib.g_main_context_iteration(None, 0):
+        pass
+    try:
+        program.wait(0.02)
+    except subprocess.TimeoutExpired:
+        pass
+sys.exit(program.returncode)

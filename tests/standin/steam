@@ -1,0 +1,75 @@
+#!/usr/bin/python3
+"""Stands in for Steam: reads its controllers, and makes a virtual one as Steam Input does.
+
+It writes down in ~/heard what it gets: "NAME CODE VALUE" for each button, and the same press
+comes out of the virtual controller. "steam -shutdown" ends it, as with the real one.
+"""
+import fcntl
+import os
+import signal
+import struct
+import sys
+import time
+from pathlib import Path
+
+PID = Path("/tmp/steam.pid")
+EVENT = struct.Struct("llHHi")
+EV_SYN, EV_KEY = 0, 1
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_DEV_SETUP, UI_DEV_CREATE = 0x40045564, 0x40045565, 0x405c5503, 0x5501
+BUTTONS = range(0x130, 0x13f)
+
+if "-shutdown" in sys.argv:
+    os.kill(int(PID.read_text()), signal.SIGTERM)
+    sys.exit()
+if "-gamepadui" not in sys.argv:
+    sys.exit(f"unexpected: {sys.argv}")
+
+player = os.environ["SPLITSTEAM_PLAYER"]
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+PID.write_text(str(os.getpid()))
+virtual = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+fcntl.ioctl(virtual, UI_SET_EVBIT, EV_KEY)
+for button in BUTTONS:
+    fcntl.ioctl(virtual, UI_SET_KEYBIT, button)
+fcntl.ioctl(virtual, UI_DEV_SETUP,
+            struct.pack("HHHH80sI", 3, 0x28de, 0x11ff, 1, f"Virtual {player}".encode(), 0))
+fcntl.ioctl(virtual, UI_DEV_CREATE)
+
+pads = {}  # path -> (number of the file, fd, name)
+with open(Path.home() / "heard", "a", buffering=1) as heard:
+    print("started", file=heard)
+    while True:
+        found = {}
+        for path in Path("/dev/input").glob("event*"):
+            try:
+                found[path] = path.stat().st_rdev
+            except OSError:
+                pass
+        for path in [each for each, (number, *_) in pads.items() if found.get(each) != number]:
+            os.close(pads.pop(path)[1])
+        for path in found.keys() - pads.keys():
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                name = bytearray(80)
+                fcntl.ioctl(fd, 0x80504506, name)  # EVIOCGNAME
+            except OSError:
+                continue  # still being handed over
+            pads[path] = found[path], fd, name.decode().strip("\0")
+            print("found", pads[path][2], file=heard)
+        for path, (_, fd, name) in list(pads.items()):
+            try:
+                data = os.read(fd, EVENT.size * 64)
+            except BlockingIOError:
+                continue
+            except OSError:
+                os.close(pads.pop(path)[1])
+                print("lost", name, file=heard)
+                continue
+            for _, _, kind, code, value in EVENT.iter_unpack(data):
+                if kind != EV_KEY:
+                    continue
+                print(name, hex(code), value, file=heard)
+                if not name.startswith("Virtual") and code in BUTTONS:
+                    os.write(virtual, EVENT.pack(0, 0, EV_KEY, code, value)
+                             + EVENT.pack(0, 0, EV_SYN, 0, 0))
+        time.sleep(0.02)

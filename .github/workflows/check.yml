@@ -1,6 +1,7 @@
 name: check
 
-# Not again after a merge: the tag workflow checks main before a release.
+# A pull request can only be merged if "ready", the last job here, has passed. Not again after a
+# merge, because the branch had to be up to date. The release workflow tests what it releases.
 on:
   pull_request:
   workflow_dispatch:
@@ -8,8 +9,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  check:
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -118,3 +123,62 @@ jobs:
               /org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true || true
             sleep 1
             grep -x -e -shutdown /tmp/called'
+
+  # Installs it on this very computer, updates, plays, goes back and uninstalls. Always, because
+  # anything can break that.
+  pc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # with the tags, for the next version
+      - name: Get what this computer doesn't have
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends acl > /dev/null
+      - name: Pack our own Podman
+        run: scripts/podman.sh podman-out | tee -a "$GITHUB_ENV"
+      - name: Get or build the player image
+        run: |
+          name=ghcr.io/${GITHUB_REPOSITORY,,}
+          player=player-$(git rev-parse HEAD:container)
+          if ! skopeo inspect --raw "docker://$name:$player" > /dev/null 2>&1; then
+            # Nobody has released it, so it goes to a registry of our own.
+            docker run --quiet --detach --publish 127.0.0.1:5000:5000 mirror.gcr.io/library/registry:2
+            printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' |
+              sudo tee /etc/containers/registries.conf.d/test.conf
+            base=base-$(git rev-parse HEAD:container/base)
+            skopeo copy --quiet "docker://$name:$base" "docker://localhost:5000/splitsteam:$base" ||
+              echo "The big part is new too"
+            name=localhost:5000/splitsteam
+          fi
+          scripts/image.sh "$name" | tee -a "$GITHUB_ENV"
+      - name: Build the release files
+        run: |
+          scripts/next-version.sh patch check > next.txt
+          cat next.txt
+          tail -n +2 next.txt > notes.md
+          VERSION=$(head -n 1 next.txt) NOTES=notes.md make package
+      - name: Install, update, play and uninstall
+        run: tests/real_pc.py dist logs
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pictures and logs
+          path: logs
+          if-no-files-found: ignore
+
+  # The only one that the rules of main have to know.
+  ready:
+    runs-on: ubuntu-latest
+    needs: [unit, podman, image, pc]
+    if: always()
+    steps:
+      - name: Did everything pass?
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ $RESULTS == "success success success success" ]]
