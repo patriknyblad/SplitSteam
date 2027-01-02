@@ -227,7 +227,7 @@ SETTINGS = f"""# SplitSteam's settings. You don't need any of them.
 # ---- Being tested ----
 
 # Gyro and touchpads of PS4 and PS5 controllers, and everything else that Steam can do with
-# them. We don't know yet how well it works. Games can react while the menu is open.
+# them. We don't know yet how well it works.
 #gyro=yes
 
 

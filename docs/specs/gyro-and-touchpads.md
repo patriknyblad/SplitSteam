@@ -20,16 +20,19 @@ and simple vibration. So each player gets the raw file of their own controllers 
 
 1. **A test with PlayStation controllers.** Built, and off. `gyro=yes`, or "Gyro and touchpads" in Settings on the join screen,
    turns it on. It answers whether Steam in a container finds and uses a raw file.
-2. **The full version for PlayStation controllers:** the menu, and the PC's pointer. Then it's always on.
+2. **The full version for PlayStation controllers:** the menu, and the PC's pointer. Built. Once it was tried, it's always on.
 3. **The Steam Controller.**
-
-Until step 2, the menu doesn't keep the raw file from Steam. So a game can react while you use the menu.
 
 ## How it works
 
 - **The broker** already knows the raw file of a controller, to hide it from the PC's Steam. It puts a file for it into the
   player's folder, next to the normal ones. When the controller moves, programs that have it open lose it. Linux can do that
   since 6.12.
+- **When the menu opens,** the broker takes the raw files away from all players, and gives them back after it has closed. A
+  program can keep a normal file for itself, as the menu does, but not a raw one. The normal file stays, so Steam still
+  has a controller, only without gyro and touchpads, and nobody presses anything on it.
+- **The PC's pointer:** a PlayStation controller's touchpad is a device of its own for Linux, and the desktop uses it as a
+  mouse. The broker takes that from the desktop for the whole session.
 - **Steam looks for raw files in `/dev`,** but our folder is the container's `/dev/input`. Only root in the container may
   write to `/dev`. So `raw-controllers.sh` runs there as that root, which is nobody special on the PC, and keeps links up
   to date.
@@ -59,11 +62,14 @@ What we found in the code of Linux and SDL. Nothing of it has been tried.
 - **Steam gets the whole raw file,** and we don't translate gyro or touchpads ourselves. So all features work, also of
   controllers that we don't know.
 - **The PC's Steam still loses the controller.** Two Steams that write to one controller would disturb each other.
+- **The raw file is taken away in the menu, and not replaced.** A copy of the controller that we could silence would mean that the
+  broker passes on everything that is pressed, and knows what each kind of controller sends. If games lose the controller after the menu, we
+  have to think again.
 - **Off until it was tried on real hardware.** Then the setting goes away, or stays as a way out.
 
 ## Open questions
 
 - Does Steam use the raw file in a container? A small test with SDL runs in CI, but that isn't Steam.
-- What does a game notice when the menu takes the raw file away for a moment?
-- Does the PC's pointer move when somebody uses a PlayStation controller's touchpad?
+- What does a game notice when the menu takes the raw file away for a moment? Steam may make a new virtual pad, and some games
+  never notice that a controller came back.
 - Games with their own support for the PS5 controller read the raw file directly. Does that work through Proton here?

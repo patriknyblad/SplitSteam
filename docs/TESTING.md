@@ -448,10 +448,11 @@ once over Bluetooth if that works for you.
 | 212 | In Settings on the join screen, turn on "Gyro and touchpads", and choose "Restart SplitSteam" | It starts again. The controller joins as before | |
 | 213 | Start with two screens. In that player's Steam, open Settings, Controller | The controller has its real name, and there is something to set for gyro | |
 | 214 | Give a game a layout with the gyro as mouse or stick, and move the controller | The picture follows. Nothing happens on the other screen | |
-| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. Look if the pointer of the PC moves too, and say so | |
+| 215 | Move a finger over the touchpad, in a game and in Steam | It does what the layout says. The PC's pointer doesn't move | |
 | 216 | While playing, turn the controller off and on | It's back for the same player, and the gyro works again | |
-| 217 | Open the menu with Guide three times, and go around in it | The menu works. Say if the game reacts at the same time. We expect that it does | |
-| 218 | Give the controller to the other player in the menu | Its gyro works there, and no longer for the first player | |
-| 219 | End the session | The PC's Steam has the controller again, with gyro | |
+| 217 | Open the menu with Guide three times, and go around in it | The menu works. The game doesn't react, also not to gyro and touchpad | |
+| 218 | Close the menu, and play on | Buttons, sticks and gyro work in the same game within a few seconds. Say which game, and if Steam shows a message | |
+| 219 | Give the controller to the other player in the menu | Its gyro works there, and no longer for the first player | |
+| 220 | End the session | The PC's Steam has the controller again, with gyro, and its touchpad moves the PC's pointer as before | |
 
 If 213 fails, send `~/.local/share/splitsteam/players/p1/home/.local/share/Steam/logs/controller.txt`, with the number of that player.

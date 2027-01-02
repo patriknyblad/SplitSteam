@@ -43,10 +43,11 @@ def as_root(uid, gid):
     """The controller and the broker. Takes one command in each line."""
     sys.path.insert(0, str(REPO / "broker"))
     import broker  # pylint: disable=import-outside-toplevel
-    session = broker.Session(broker, uid, gid, lambda event: print(json.dumps(event), flush=True), True)
+    session = broker.Session(broker, uid, gid, lambda event: print(json.dumps(event), flush=True))
     controller = Controller()
     try:
         session.listen(True)
+        session.raw(True)
         while True:
             ready = select.select([sys.stdin, *session.listening], [], [], 0.2)[0]
             for fd in ready:
@@ -65,6 +66,8 @@ def as_root(uid, gid):
                 controller.send(0, int(values[0]))
             elif command == "assign":
                 session.assign(1, values[0])
+            elif command == "raw":
+                session.raw(values[0] == "on")
             elif command == "reconnect":
                 controller.close()
                 controller = Controller()
@@ -191,6 +194,18 @@ def main(image):
         two.wait("gyro 78")
         one.quiet()
         print("✓ it moves to another player, and the first one loses it")
+
+        root.say("raw off")
+        two.wait("gone")
+        root.say("gyro 80")
+        two.quiet()
+        root.say("gyro 0")
+        root.say("raw on")
+        two.wait("open")
+        root.say("gyro 81")
+        two.wait("gyro 81")
+        one.quiet()
+        print("✓ nothing gets through while the menu is open, and it works again after that")
 
         root.say("reconnect")
         two.wait("gone")

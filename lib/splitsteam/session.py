@@ -492,6 +492,7 @@ class Table:
         self.say("⏸️  The menu is open")
         self.names = room.names = lobby.steam_names()  # someone may have logged in
         room.open(self.active, lobby.memory_available())
+        self.raw(False)
         self.opened = True
         try:
             self.open_window()
@@ -514,8 +515,18 @@ class Table:
             self.way_out.menu.clear()
         if action == "exit":
             return False
+        self.raw(True)  # only now: what closed the menu has been let go
         self.resume()
         return True
+
+    def raw(self, on):
+        """Whether the games get gyro, touchpads and all else from the controllers' raw files.
+
+        Nobody can silence a raw file as inputs.grab does, so the broker takes it away. The
+        normal one stays, so that Steam still has a controller.
+        """
+        if self.settings["gyro"] == "yes":
+            self.broker.ask("raw", on=on)
 
     def resume(self):
         """Do what they chose in the menu. Those who stay only get another place."""
@@ -692,7 +703,9 @@ def play(say, layout=None):
         with (stay_awake(say), open_drives(settings, say) as settings,
               own_kwin.opened(image, start_logged, say) as screen,
               contextlib.closing(BrokerClient()) as broker):
-            broker.ask("start", **({"raw": True} if settings["gyro"] == "yes" else {}))
+            broker.ask("start")
+            if settings["gyro"] == "yes":
+                broker.ask("raw", on=True)
             window = room = None
             updater = update.Updater(lock, notice)
             try:

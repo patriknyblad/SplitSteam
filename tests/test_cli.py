@@ -465,6 +465,15 @@ exit 3
         self.assertNotIn(None, [call.kwargs.get("player", "") for call in self.asked])
         self.assertEqual(self.pads(), {1: "p1", 2: "p2"})
 
+    def test_the_menu_silences_raw_controllers(self):
+        order = []
+        with mock.patch.dict(paths.DEFAULTS, gyro="yes"):
+            self.menu(lambda room, table: order.extend(table.broker.ask.call_args_list))
+        self.assertEqual(order, [mock.call("raw", on=False)])  # before anything is chosen
+        self.assertEqual(self.asked[-1], mock.call("raw", on=True))
+        self.menu(lambda room, table: None)
+        self.assertNotIn("raw", [call.args[0] for call in self.asked])
+
     def test_a_player_joins(self):
         def change(room, _table):
             room.set_screens(3)
