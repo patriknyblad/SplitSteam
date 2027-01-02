@@ -144,19 +144,16 @@ def as_game():
     if not sdl.SDL_Init(0x200):  # SDL_INIT_JOYSTICK
         print("SDL can't start", flush=True)
         return
-    print("SDL", sdl.SDL_GetVersion(), flush=True)
-    pad, held, before = None, False, None
+    pad, held = None, False
     while True:
         time.sleep(0.02)
         sdl.SDL_UpdateJoysticks()
         count = ctypes.c_int()
         found = sdl.SDL_GetJoysticks(ctypes.byref(count))
         first = found[0] if count.value else None
-        files = [(sdl.SDL_GetJoystickPathForID(found[i]) or b"?").decode() for i in range(count.value)]
         sdl.SDL_free(found)
-        if files != before:
-            before = files
-            print("files:", *files, flush=True)
+        if count.value > 1:
+            print("more than one controller", flush=True)
         if pad and not sdl.SDL_JoystickConnected(pad):
             sdl.SDL_CloseJoystick(pad)
             pad, held = None, False
@@ -164,7 +161,7 @@ def as_game():
         if not pad:
             if first:
                 pad = sdl.SDL_OpenJoystick(first)
-                print("open", flush=True)
+                print("open", sdl.SDL_GetJoystickPathForID(first).decode(), flush=True)
         elif sdl.SDL_GetJoystickButton(pad, 0) != held:
             held = not held
             print("down" if held else "up", flush=True)
@@ -185,9 +182,10 @@ class Lines:
                 self.all += [line.decode() for line in lines]
                 if not data:
                     break
-            if any(wanted in line for line in self.all):
-                self.all = []
-                return
+            for number, line in enumerate(self.all):
+                if wanted in line:
+                    del self.all[:number + 1]
+                    return
         raise SystemExit(f"❌ {self.name} never said {wanted!r}, but: {self.all}")
 
     def quiet(self):
@@ -212,7 +210,8 @@ def start_player(image, player, what):
          "--security-opt", "seccomp=unconfined", "--security-opt", "unmask=ALL",
          "-v", f"/dev/splitsteam/{player}:/dev/input:rw,dev", "-v", f"{REPO}:/repo:ro",
          "-e", "XDG_RUNTIME_DIR=/tmp/xdg", "-e", "SDL_HIDAPI_UDEV=0",
-         "-e", "SDL_JOYSTICK_DISABLE_UDEV=1", image,
+         "-e", "SDL_JOYSTICK_DISABLE_UDEV=1",
+         "--mount", "type=tmpfs,tmpfs-mode=755,notmpcopyup,destination=/sys/class/hidraw", image,
          "python3", "/repo/tests/raw_controllers.py", what],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE))
     lines.wait("ready")
@@ -226,24 +225,63 @@ def stop_players():
                    check=False, stdout=subprocess.DEVNULL)
 
 
-def there_from_the_start(root, image):
-    """Only shows what happens."""
+def steam_follows(root, image):
+    """It reads the raw file, and the normal one while the menu is open. Never both, and never none.
+
+    The first player's controller is there before their Steam starts. The others' come later.
+    """
     root.say("assign p1")
     one, two = (start_player(image, player, "--game") for player in ("p1", "p2"))
-    time.sleep(5)
-    for text in ("", "button 1", "button 0", "raw off", "button 1", "button 0", "raw on", "button 1", "button 0",
-                 "raw off", "assign p2", "raw on", "button 1", "button 0",
-                 "raw off", "assign p1", "raw on", "button 1", "button 0",
-                 "raw off", "assign p2", "raw on", "button 1", "button 0",
-                 "reconnect", "button 1", "button 0"):
-        if text:
-            root.say(text)
-        time.sleep(2)
-        seen = []
-        for who in (one, two):
-            if select.select([who.process.stdout], [], [], 0)[0]:
-                seen.append(f"{who.name}: " + os.read(who.process.stdout.fileno(), 4096).decode().replace("\n", " | "))
-        print(f"✓ {text:10} {seen}")
+
+    def works(player, other):
+        time.sleep(3)  # until the normal file is there too
+        root.say("button 1")
+        player.wait("down")
+        root.say("button 0")
+        player.wait("up")
+        player.quiet()
+        other.quiet()
+
+    one.wait("open /dev/hidraw")
+    works(one, two)
+    print("✓ Steam has a controller that was there before it")
+    for turn in ("once", "twice"):
+        root.say("raw off")
+        one.wait("gone")
+        one.wait("open /dev/input")
+        root.say("raw on")
+        one.wait("gone")
+        one.wait("open /dev/hidraw")
+        works(one, two)
+        print(f"✓ it has it again after the menu, {turn}")
+        for name, player, other in (("p2", two, one), ("p1", one, two)):
+            root.say("raw off")
+            other.wait("gone")
+            other.wait("open /dev/input")
+            root.say(f"assign {name}")
+            other.wait("gone")
+            player.wait("open /dev/input")
+            root.say("raw on")
+            player.wait("gone")
+            player.wait("open /dev/hidraw")
+            works(player, other)
+        print(f"✓ it goes to another player in the menu and back, {turn}")
+    root.say("raw off")
+    one.wait("open /dev/input")
+    root.say("assign p2")
+    two.wait("open /dev/input")
+    root.say("assign p1")
+    one.wait("open /dev/input")
+    root.say("raw on")
+    one.wait("open /dev/hidraw")
+    two.wait("gone")
+    works(one, two)
+    print("✓ it goes away and back while the menu is open")
+    root.say("reconnect")
+    one.wait("gone")
+    one.wait("open /dev/hidraw")
+    works(one, two)
+    print("✓ it reconnects there")
 
 
 def main(image):
@@ -307,7 +345,7 @@ def main(image):
         one.quiet()
         print("✓ it comes back to the same player")
         stop_players()
-        there_from_the_start(root, image)
+        steam_follows(root, image)
     finally:
         root.process.stdin.close()
         root.process.wait(SECONDS)

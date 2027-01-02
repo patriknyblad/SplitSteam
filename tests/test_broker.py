@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -368,6 +369,13 @@ class SessionTests(unittest.TestCase):
     def tick(self):
         self.broker.session.tick()
 
+    def wait(self):
+        """Until a player also gets a controller's normal file."""
+        later = time.monotonic() + broker.RAW_FIRST_SECONDS
+        patch = mock.patch.object(broker.time, "monotonic", lambda: later)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def used(self):
         """The directories that have something in them."""
         return {place: nodes for place, nodes in self.hw.dirs.items() if nodes}
@@ -411,13 +419,21 @@ class SessionTests(unittest.TestCase):
                 session.pads[1] = one
                 session.tick()
                 self.assertEqual(self.used(), {"c1": quiet})  # the join screen doesn't need it
-                session.assign(1, "p1")
-                self.assertEqual(self.used(), {"p1": expected})
-                session.assign(1, "p2")
-                self.assertEqual(self.used(), {"p2": expected})
+                for player in ("p1", "p2"):
+                    session.assign(1, player)
+                    if raw:  # Steam has to see that one first
+                        session.tick()
+                        self.assertEqual(self.used(), {player: {"hidraw1": (243, 1)}})
+                        self.wait()
+                        session.tick()
+                    self.assertEqual(self.used(), {player: expected})
                 session.raw(False)  # the menu. The normal file stays as it is
                 self.assertEqual(self.used(), {"p2": quiet})
                 self.assertEqual(self.hw.added.count("event1"), 3)
+                session.raw(raw)
+                self.assertEqual(self.used(), {"p2": {"hidraw1": (243, 1)} if raw else quiet})
+                session.raw(False)  # at once again: nobody waits for the normal file
+                self.assertEqual(self.used(), {"p2": quiet})
                 self.hw.added.clear()
                 self.hw.unplug(one)
                 session.tick()

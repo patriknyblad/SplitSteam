@@ -49,6 +49,7 @@ PADS = tuple(f"c{number}" for number in range(1, 17))
 SYS_INPUT = Path("/sys/class/input")
 POLL_SECONDS = 0.5
 REPLUG_SECONDS = 1
+RAW_FIRST_SECONDS = 1.5  # raw-controllers.sh looks every 0.5 s
 IDLE_SECONDS = 30  # exit when unused; systemd starts us again on demand
 MAX_LINE = 1024
 MAX_CLIENTS = 8
@@ -448,6 +449,7 @@ class Session:
     def __init__(self, hw, uid, gid, emit):
         self.hw, self.uid, self.gid, self.emit = hw, uid, gid, emit
         self.with_raw = False    # players also get the hidraw files
+        self.raw_since = {}      # (path, player) -> when that player got its hidraw file
         self.no_pointer = False  # touchpads don't move the PC's pointer. Stays on
         self.pads = {}       # number -> Pad, for all that have joined
         self.players = {}    # number -> player, once assigned
@@ -568,9 +570,14 @@ class Session:
             devices[path] = (player, self.hw.read(path / "name"), "virtual", None)
 
         wanted = {place: {} for place in self.nodes}
+        before, self.raw_since, now = self.raw_since, {}, time.monotonic()
         for path, (place, *_) in devices.items():
-            raw = self.hw.raw_nodes(path) if self.with_raw and place in PLAYERS else {}
-            for name, numbers in {**self.hw.nodes_of(path), **raw}.items():
+            nodes = self.hw.nodes_of(path)
+            if self.with_raw and place in PLAYERS and (raw := self.hw.raw_nodes(path)):
+                # Steam takes whichever file it sees first, and two would be two controllers.
+                since = self.raw_since[path, place] = before.get((path, place), now)
+                nodes = {**nodes, **raw} if now - since >= RAW_FIRST_SECONDS else raw
+            for name, numbers in nodes.items():
                 wanted[place][name] = (path, numbers)
         # Remove everywhere before adding, so that a node that changed owner is
         # never in two places. Comparing the path as well catches a pad that
