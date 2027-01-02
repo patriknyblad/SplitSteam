@@ -84,8 +84,20 @@ if (( failed )) && [[ -e $top/rule ]]; then
     echo "busybox as crun: $(exec -a cat "$(readlink -f "$d/../../x/bin/crun")" /proc/self/attr/current)"
     labels() { ps -eo pid,ppid,label:40,args | grep -E '[s]leep 3|[p]odman|[c]run' | cut -c1-220; }
     echo "- our Podman"; "$top/podman/podman" unshare sleep 3 & sleep 1; labels; wait
-    echo "- without the script"; HOME=$top "$d/podman" unshare sleep 3 & sleep 1; labels; wait
-    echo "- version 2"; sudo apparmor_parser --replace "$top/rule"; "$top/podman/podman" unshare cat /proc/self/attr/current
+    fake=$(readlink -f "$d/../../x/bin/crun"); cp "$fake" "${fake%crun}podman"; fakep=${fake%crun}podman
+    uname -r; ls -lai "$d/podman" "$fake"; getfattr -d -m - "$d/podman" "$fake"; file "$d/podman" "$d/crun" "$fake"
+    echo "busybox as podman, from sh: $(sh -c "exec $fakep cat /proc/self/attr/current"; "$fakep" cat /proc/self/attr/current)"
+    echo "in our userns: $("$top/podman/podman" unshare "$fake" cat /proc/self/attr/current)"
+    "$top/podman/podman" unshare grep -E "NoNew|Seccomp|CapBnd" /proc/self/status
+    mkdir -p "$d/../../y/bin"; cp "$d/podman" "$d/../../y/bin/podman"; cp "$d/podman" "$top/elsewhere"
+    envs=(env CONTAINERS_CONF="$top/podman/containers.conf" CONTAINERS_STORAGE_CONF="$top/podman/storage.conf" XDG_DATA_HOME="$top/podman/data")
+    for p in "$d/podman" "$(readlink -f "$d/../../y/bin/podman")"; do
+        echo "directly $p: $("${envs[@]}" "$p" --root "$top/podman/data/n" --runroot "$runtime/n" --tmpdir "$runtime/tmp" unshare cat /proc/self/attr/current 2>&1)"
+        mkdir -p -m 700 "$top/rt"
+        echo "no pause $p: $("${envs[@]}" XDG_RUNTIME_DIR="$top/rt" "$p" --root "$top/podman/data/n" --runroot "$top/rt/n" --tmpdir "$top/rt/tmp" unshare cat /proc/self/attr/current 2>&1)"
+        (trap '' PIPE; "$p" --help > >(sleep 2; cat > /dev/null) & q=$!; kill -STOP $q; sleep 0.2; ps -o pid,stat,label:40,args -p $q; kill -CONT $q)
+    done
+    echo "system's: $(podman unshare cat /proc/self/attr/current)"; cat /etc/apparmor.d/podman /etc/apparmor.d/crun
     sudo dmesg | grep -i 'apparmor=' | tail -n 20 | cut -c1-330
     sudo sh -c 'grep -H . /sys/kernel/security/apparmor/policy/profiles/splitsteam-podman*/attach /sys/kernel/security/apparmor/policy/profiles/*podman*/mode'
     echo "--- the same with the system's Podman"
