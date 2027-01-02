@@ -111,6 +111,11 @@ The last steps of [run anywhere](specs/run-anywhere.md): no desktop, no systemd,
 The first two steps in [Macs with Apple Silicon](specs/apple-silicon.md). We have a Mac to try it on.
 They tell if it's worth building. Nothing else waits for it.
 
+### To explore: Android, with DroidDeck
+
+The steps in [Android, with DroidDeck](specs/droiddeck.md). The first is to read its code. The second needs an Android
+handheld, and shows if two Steams can run at once there. Nothing else waits for it.
+
 ## Before version 1.0
 
 - No open tests in [TESTING.md](TESTING.md) for deleting, uninstalling and emulator saves, because
