@@ -5,6 +5,8 @@ about what the player notices.
 
 ## Unreleased
 
+## 0.13.3
+
 - Steam's screen saver no longer starts in Game Mode while you play
 
 ## 0.13.2
